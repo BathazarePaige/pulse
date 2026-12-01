@@ -1,0 +1,34 @@
+@gateway = http://localhost:8080
+
+### Create an organization
+# @name create
+POST {{gateway}}/v1/organizations
+Content-Type: application/json
+
+{ "name": "Acme Inc", "slug": "acme" }
+
+### Read it back
+# @name get
+GET {{gateway}}/v1/organizations/{{create.response.body.id}}
+
+### An ID nobody has
+# @name missing
+GET {{gateway}}/v1/organizations/019b0000-0000-7000-8000-000000000000
+
+### The same slug again
+# @name again
+POST {{gateway}}/v1/organizations
+Content-Type: application/json
+
+{ "name": "Another Acme", "slug": "acme" }
+
+### A slug that isn't one
+# @name badSlug
+POST {{gateway}}/v1/organizations
+Content-Type: application/json
+
+{ "name": "Acme Inc", "slug": "Acme Inc!" }
+
+### Is the gateway ready?
+# @name ready
+GET {{gateway}}/readyz

@@ -1,0 +1,123 @@
+package rpc
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
+)
+
+// stub is an OrganizationService whose GetOrganization does whatever the test says.
+type stub struct {
+	identityv1connect.UnimplementedOrganizationServiceHandler
+	get func(ctx context.Context) error
+}
+
+func (s stub) GetOrganization(
+	ctx context.Context, _ *identityv1.GetOrganizationRequest,
+) (*identityv1.GetOrganizationResponse, error) {
+	return &identityv1.GetOrganizationResponse{}, s.get(ctx)
+}
+
+// serve runs get behind our handler options, on a real server that speaks h2c.
+// It returns the server's address, and everything the handler logs.
+func serve(t *testing.T, get func(ctx context.Context) error) (string, *bytes.Buffer) {
+	logs := new(bytes.Buffer)
+	log := slog.New(slog.NewJSONHandler(logs, nil))
+	mux := http.NewServeMux()
+	mux.Handle(identityv1connect.NewOrganizationServiceHandler(stub{get: get}, HandlerOptions(log)))
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Config.Protocols = new(http.Protocols)
+	srv.Config.Protocols.SetUnencryptedHTTP2(true)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv.URL, logs
+}
+
+var quiet = slog.New(slog.DiscardHandler)
+
+func TestRequestID(t *testing.T) {
+	var got string
+	var hasDeadline bool
+	url, logs := serve(t, func(ctx context.Context) error {
+		got = RequestID(ctx)
+		_, hasDeadline = ctx.Deadline()
+		return nil
+	})
+	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
+	ctx := WithRequestID(t.Context(), "from-the-gateway")
+	if _, err := client.GetOrganization(ctx, &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "from-the-gateway" || !strings.Contains(logs.String(), `"request_id":"from-the-gateway"`) {
+		t.Fatalf("the handler saw request ID %q, and logged %s", got, logs)
+	}
+	if !hasDeadline {
+		t.Fatal("the caller's deadline didn't reach the handler")
+	}
+	if _, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 26 {
+		t.Fatalf("a call without an ID should get a new one, got %q", got)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		get     func(ctx context.Context) error
+		code    connect.Code
+		message string
+		logged  string
+	}{
+		{"a coded error passes through",
+			func(context.Context) error { return connect.NewError(connect.CodeNotFound, errors.New("no org")) },
+			connect.CodeNotFound, "no org", `"code":"not_found"`},
+		{"a plain error becomes internal",
+			func(context.Context) error { return errors.New("pq: password authentication failed") },
+			connect.CodeInternal, "internal error", "password authentication failed"},
+		{"a panic becomes internal",
+			func(context.Context) error { panic("nil map") },
+			connect.CodeInternal, "internal error", `"panic":"nil map"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			url, logs := serve(t, tt.get)
+			client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
+			_, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{})
+			var cerr *connect.Error
+			if !errors.As(err, &cerr) || cerr.Code() != tt.code || cerr.Message() != tt.message {
+				t.Fatalf("got %v, want %s: %s", err, tt.code, tt.message)
+			}
+			if !strings.Contains(logs.String(), tt.logged) {
+				t.Fatalf("the log should have %s, got %s", tt.logged, logs)
+			}
+		})
+	}
+}
+
+// A handler that never answers: the client gives up at its deadline, and doesn't hang.
+func TestDeadline(t *testing.T) {
+	url, _ := serve(t, func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	client := identityv1connect.NewOrganizationServiceClient(httpClient, url,
+		connect.WithInterceptors(deadline(50*time.Millisecond)))
+	start := time.Now()
+	_, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{})
+	if connect.CodeOf(err) != connect.CodeDeadlineExceeded || time.Since(start) > time.Second {
+		t.Fatalf("got %v after %s, want deadline_exceeded after 50ms", err, time.Since(start))
+	}
+}
