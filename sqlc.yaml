@@ -1,0 +1,15 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/identity/migrations
+    queries: internal/identity/queries
+    gen:
+      go:
+        package: db
+        out: internal/identity/db
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: { import: uuid, type: UUID }
+          - db_type: timestamptz
+            go_type: { import: time, type: Time }

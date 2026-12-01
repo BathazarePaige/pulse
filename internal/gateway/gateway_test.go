@@ -70,7 +70,7 @@ func TestStatuses(t *testing.T) {
 			method, path, _ := strings.Cut(tt.route, " ")
 			req := httptest.NewRequest(method, path, strings.NewReader(`{"name":"Acme Inc","slug":"acme"}`))
 			rec := httptest.NewRecorder()
-			New(slog.New(slog.DiscardHandler), &fakeOrgs{err: tt.err}).Handler().ServeHTTP(rec, req)
+			New(slog.New(slog.DiscardHandler), &fakeOrgs{err: tt.err}, nil).Handler().ServeHTTP(rec, req)
 			body := rec.Body.String()
 			if rec.Code != tt.status || !strings.Contains(body, tt.want) {
 				t.Fatalf("got %d %s, want %d with %s", rec.Code, body, tt.status, tt.want)
@@ -88,7 +88,7 @@ func TestBadBody(t *testing.T) {
 		orgs := &fakeOrgs{}
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/organizations", strings.NewReader(body))
-		New(slog.New(slog.DiscardHandler), orgs).Handler().ServeHTTP(rec, req)
+		New(slog.New(slog.DiscardHandler), orgs, nil).Handler().ServeHTTP(rec, req)
 		var p problem
 		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
 			t.Fatal(err)

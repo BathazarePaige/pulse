@@ -72,7 +72,7 @@ func coded(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrSlugTaken):
+	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrMemberExists):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	}
 	return err

@@ -32,3 +32,32 @@ Content-Type: application/json
 ### Is the gateway ready?
 # @name ready
 GET {{gateway}}/readyz
+
+### A second organization
+# @name globex
+POST {{gateway}}/v1/organizations
+Content-Type: application/json
+
+{ "name": "Globex", "slug": "globex" }
+
+### Ada joins Acme
+# @name ada
+POST {{gateway}}/v1/organizations/{{create.response.body.id}}/members
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "role": "owner" }
+
+### Hank joins Globex
+# @name hank
+POST {{gateway}}/v1/organizations/{{globex.response.body.id}}/members
+Content-Type: application/json
+
+{ "email": "hank@globex.test", "role": "owner" }
+
+### Who's in Acme?
+# @name acmeMembers
+GET {{gateway}}/v1/organizations/{{create.response.body.id}}/members
+
+### Who's in Globex?
+# @name globexMembers
+GET {{gateway}}/v1/organizations/{{globex.response.body.id}}/members

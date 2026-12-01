@@ -46,3 +46,17 @@ func TestLoadNeeds(t *testing.T) {
 		t.Fatalf("got %v, want an error about IDENTITY_URL", err)
 	}
 }
+
+// On a laptop, the service and its migrations log in as two different roles.
+func TestDevRoles(t *testing.T) {
+	c, err := Load("identity", ":8081", func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.DatabaseURL, "//identity_app:") {
+		t.Fatalf("the service logs in with %s", c.DatabaseURL)
+	}
+	if !strings.Contains(c.MigrateURL, "//identity_owner:") {
+		t.Fatalf("the migrations log in with %s", c.MigrateURL)
+	}
+}

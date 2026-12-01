@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A member is one person in an organization: an email and a role.
+service MemberService {
+  rpc AddMember(AddMemberRequest) returns (AddMemberResponse);
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
+}
+
+message Member {
+  string id = 1;
+  string email = 2;
+  string role = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message AddMemberRequest {
+  // The tenant, as the caller typed it. A signed token replaces this field soon.
+  string organization_id = 1;
+  string email = 2;
+  string role = 3;
+}
+
+message AddMemberResponse {
+  Member member = 1;
+}
+
+message ListMembersRequest {
+  string organization_id = 1;
+}
+
+message ListMembersResponse {
+  repeated Member members = 1;
+}

@@ -35,8 +35,9 @@ func run() error {
 	defer stop()
 
 	orgs := rpc.NewClient(identityv1connect.NewOrganizationServiceClient, cfg.IdentityURL, log)
+	members := rpc.NewClient(identityv1connect.NewMemberServiceClient, cfg.IdentityURL, log)
 
 	srv := server.New(log)
-	srv.Handle("/v1/", gateway.New(log, orgs).Handler())
+	srv.Handle("/v1/", gateway.New(log, orgs, members).Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }
