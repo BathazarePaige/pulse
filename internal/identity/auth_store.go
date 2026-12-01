@@ -1,0 +1,184 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// A User is a person who can log in. It belongs to no tenant.
+type User struct {
+	ID           uuid.UUID
+	Email        string
+	PasswordHash string
+	VerifiedAt   *time.Time
+	CreatedAt    time.Time
+}
+
+// A Session is one login: a user, working in one organization, until it expires.
+type Session struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	ExpiresAt      time.Time
+	Email          string
+	VerifiedAt     *time.Time
+}
+
+// What sign-up and login can say went wrong.
+var (
+	ErrEmailTaken = errors.New("email is already registered")
+	ErrNoUser     = errors.New("no such user")
+	ErrNoSession  = errors.New("no such session")
+	ErrBadLink    = errors.New("this link is used, expired, or was never ours")
+)
+
+// SignUp stores a user, an organization, and the membership that makes the user
+// its owner. All three commit, or none of them does.
+func (s *PostgresStore) SignUp(
+	ctx context.Context, email, hash, name, slug string,
+) (User, Organization, error) {
+	org := Organization{ID: uuid.NewV7(), Name: name, Slug: slug, CreatedAt: time.Now().UTC()}
+	var user db.User
+	// members is behind the row policy, so we work as the tenant we're creating.
+	err := tenant.InTx(tenant.With(ctx, org.ID), s.db, func(tx pgx.Tx) (err error) {
+		q := s.q.WithTx(tx)
+		user, err = q.CreateUser(ctx, db.CreateUserParams{Email: email, PasswordHash: hash})
+		if err != nil {
+			return err
+		}
+		if err = q.CreateOrganization(ctx, db.CreateOrganizationParams(org)); err != nil {
+			return err
+		}
+		return q.AddOwner(ctx, db.AddOwnerParams{TenantID: org.ID, UserID: &user.ID, Email: email})
+	})
+	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		if pgErr.ConstraintName == "users_email_key" {
+			return User{}, org, ErrEmailTaken
+		}
+		return User{}, org, ErrSlugTaken
+	}
+	return User(user), org, err
+}
+
+// UserByEmail returns the user with this email, or ErrNoUser.
+func (s *PostgresStore) UserByEmail(ctx context.Context, email string) (User, error) {
+	row, err := s.q.GetUserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNoUser
+	}
+	return User(row), err
+}
+
+// MemberOf returns the ID of the organization with this slug, when the user is one
+// of its members. Any other case is ErrNotFound: a caller can't tell them apart.
+func (s *PostgresStore) MemberOf(ctx context.Context, userID uuid.UUID, slug string) (uuid.UUID, error) {
+	org, err := s.q.GetOrganizationBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil(), ErrNotFound
+	}
+	if err != nil {
+		return uuid.Nil(), err
+	}
+	// The second place we pick the tenant ourselves: to ask it one question about this user.
+	var member bool
+	err = tenant.InTx(tenant.With(ctx, org.ID), s.db, func(tx pgx.Tx) (err error) {
+		member, err = s.q.WithTx(tx).IsMember(ctx, db.IsMemberParams{TenantID: org.ID, UserID: &userID})
+		return err
+	})
+	if err == nil && !member {
+		err = ErrNotFound
+	}
+	return org.ID, err
+}
+
+// SetPasswordHash replaces a user's password hash.
+func (s *PostgresStore) SetPasswordHash(ctx context.Context, userID uuid.UUID, hash string) error {
+	return s.q.SetPasswordHash(ctx, db.SetPasswordHashParams{ID: userID, PasswordHash: hash})
+}
+
+// CreateSession stores a session under the hash of its token.
+func (s *PostgresStore) CreateSession(
+	ctx context.Context, tokenHash []byte, userID, orgID uuid.UUID, expires time.Time,
+) error {
+	return s.q.CreateSession(ctx, db.CreateSessionParams{
+		TokenHash: tokenHash, UserID: userID, OrganizationID: orgID, ExpiresAt: expires,
+	})
+}
+
+// Session returns the session with this token hash, or ErrNoSession when there's
+// none, or it has expired.
+func (s *PostgresStore) Session(ctx context.Context, tokenHash []byte) (Session, error) {
+	row, err := s.q.GetSession(ctx, tokenHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrNoSession
+	}
+	return Session(row), err
+}
+
+// DeleteSession ends a session. Ending one that's already gone is fine.
+func (s *PostgresStore) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	return s.q.DeleteSession(ctx, tokenHash)
+}
+
+// The two kinds of link we email.
+const (
+	purposeVerify = "verify"
+	purposeReset  = "reset"
+)
+
+// CreateEmailToken stores the hash of a link we're about to email to a user.
+func (s *PostgresStore) CreateEmailToken(
+	ctx context.Context, tokenHash []byte, userID uuid.UUID, purpose string, expires time.Time,
+) error {
+	return s.q.CreateEmailToken(ctx, db.CreateEmailTokenParams{
+		TokenHash: tokenHash, UserID: userID, Purpose: purpose, ExpiresAt: expires,
+	})
+}
+
+// VerifyEmail uses up a verification link, and marks its user's address as confirmed.
+func (s *PostgresStore) VerifyEmail(ctx context.Context, tokenHash []byte) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		link := db.UseEmailTokenParams{TokenHash: tokenHash, Purpose: purposeVerify}
+		userID, err := q.UseEmailToken(ctx, link)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrBadLink
+		}
+		if err != nil {
+			return err
+		}
+		return q.MarkVerified(ctx, userID)
+	})
+}
+
+// ResetPassword uses up a reset link, stores the new password hash, and ends every
+// session the user has. Whoever was logged in with the old password is out.
+func (s *PostgresStore) ResetPassword(ctx context.Context, tokenHash []byte, hash string) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		link := db.UseEmailTokenParams{TokenHash: tokenHash, Purpose: purposeReset}
+		userID, err := q.UseEmailToken(ctx, link)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrBadLink
+		}
+		if err != nil {
+			return err
+		}
+		err = q.SetPasswordHash(ctx, db.SetPasswordHashParams{ID: userID, PasswordHash: hash})
+		if err != nil {
+			return err
+		}
+		if err = q.DeleteUserSessions(ctx, userID); err != nil {
+			return err
+		}
+		// The link came out of their inbox, so the address is theirs.
+		return q.MarkVerified(ctx, userID)
+	})
+}

@@ -9,10 +9,12 @@ import (
 	"syscall"
 
 	"github.com/dev-marker/pulse/internal/identity"
+	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -25,7 +27,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("identity", ":8081", os.Getenv, config.Database, config.JWKS)
+	cfg, err := config.Load("identity", ":8081", os.Getenv,
+		config.Database, config.JWKS, config.Redis, config.Mail)
 	if err != nil {
 		return err
 	}
@@ -40,10 +43,21 @@ func run() error {
 	}
 	defer db.Close()
 
+	rdb, err := redis.Open(ctx, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	store := identity.NewPostgresStore(db)
+	// Four hashes at once is 256 MiB at most, however many people log in.
+	hasher := password.New(password.Default, 4)
+	mailer := identity.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
+	limits := identity.NewThrottle(rdb, log)
+	auth := identity.NewAuthHandler(store, hasher, limits, mailer, log, cfg.PublicURL)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	identity.Mount(srv, store, store, rpc.HandlerOptions(log, tokens))
+	identity.Mount(srv, store, store, auth, rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

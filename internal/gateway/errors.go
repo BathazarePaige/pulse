@@ -12,11 +12,14 @@ import (
 // statuses is the one place a Connect code becomes an HTTP status.
 // A code that isn't here is a 500.
 var statuses = map[connect.Code]int{
-	connect.CodeInvalidArgument:  http.StatusBadRequest,
-	connect.CodeNotFound:         http.StatusNotFound,
-	connect.CodeAlreadyExists:    http.StatusConflict,
-	connect.CodeUnavailable:      http.StatusServiceUnavailable,
-	connect.CodeDeadlineExceeded: http.StatusGatewayTimeout,
+	connect.CodeInvalidArgument:   http.StatusBadRequest,
+	connect.CodeUnauthenticated:   http.StatusUnauthorized,
+	connect.CodePermissionDenied:  http.StatusForbidden,
+	connect.CodeNotFound:          http.StatusNotFound,
+	connect.CodeAlreadyExists:     http.StatusConflict,
+	connect.CodeResourceExhausted: http.StatusTooManyRequests,
+	connect.CodeUnavailable:       http.StatusServiceUnavailable,
+	connect.CodeDeadlineExceeded:  http.StatusGatewayTimeout,
 }
 
 // problem is the JSON body of every error the gateway answers with.
@@ -37,6 +40,10 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 	msg := http.StatusText(status)
 	if cerr := new(connect.Error); status < 500 && errors.As(err, &cerr) {
 		msg = cerr.Message()
+		// How long to wait, when a service said so.
+		if wait := cerr.Meta().Get("Retry-After"); wait != "" {
+			w.Header().Set("Retry-After", wait)
+		}
 	}
 	respond(w, status, problem{Code: code.String(), Message: msg, RequestID: rpc.RequestID(r.Context())})
 }

@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 
-	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
@@ -21,71 +19,42 @@ import (
 type API struct {
 	log     *slog.Logger
 	tokens  *authn.Signer
-	orgs    identityv1connect.OrganizationServiceClient
+	auth    identityv1connect.AuthServiceClient
 	members identityv1connect.MemberServiceClient
+	secure  bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
-// New returns the API. It reaches identity through orgs and members.
+// New returns the API. It reaches identity through auth and members.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
-	orgs identityv1connect.OrganizationServiceClient,
+	auth identityv1connect.AuthServiceClient,
 	members identityv1connect.MemberServiceClient,
+	secure bool,
 ) *API {
-	return &API{log: log, tokens: tokens, orgs: orgs, members: members}
+	return &API{log: log, tokens: tokens, auth: auth, members: members, secure: secure}
 }
 
 // Handler returns every public route, behind the request ID and the log line.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/organizations", a.identify(a.createOrganization))
-	mux.HandleFunc("GET /v1/organizations/{id}", a.identify(a.getOrganization))
-	mux.HandleFunc("POST /v1/organizations/{org}/members", a.identify(a.addMember))
-	mux.HandleFunc("GET /v1/organizations/{org}/members", a.identify(a.listMembers))
-	return a.observe(mux)
-}
+	mux.HandleFunc("POST /v1/signup", a.anonymous(a.signUp))
+	mux.HandleFunc("POST /v1/login", a.anonymous(a.logIn))
+	mux.HandleFunc("POST /v1/logout", a.anonymous(a.logOut))
+	mux.HandleFunc("GET /v1/verify-email", a.anonymous(a.verifyEmail))
+	mux.HandleFunc("POST /v1/password-reset", a.anonymous(a.requestReset))
+	mux.HandleFunc("POST /v1/password-reset/confirm", a.anonymous(a.resetPassword))
+	mux.HandleFunc("GET /v1/me", a.identify(a.me))
+	mux.HandleFunc("GET /v1/members", a.identify(a.listMembers))
+	mux.HandleFunc("POST /v1/members", a.verified(a.addMember))
 
-// organization is the public JSON. It's ours to keep stable, whatever the contract inside does.
-type organization struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-func public(o *identityv1.Organization) organization {
-	return organization{
-		ID: o.GetId(), Name: o.GetName(), Slug: o.GetSlug(), CreatedAt: o.GetCreatedAt().AsTime(),
-	}
-}
-
-func (a *API) createOrganization(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
-		return
-	}
-	req := &identityv1.CreateOrganizationRequest{Name: in.Name, Slug: in.Slug}
-	res, err := a.orgs.CreateOrganization(r.Context(), req)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	w.Header().Set("Location", "/v1/organizations/"+res.GetOrganization().GetId())
-	respond(w, http.StatusCreated, public(res.GetOrganization()))
-}
-
-func (a *API) getOrganization(w http.ResponseWriter, r *http.Request) {
-	req := &identityv1.GetOrganizationRequest{Id: r.PathValue("id")}
-	res, err := a.orgs.GetOrganization(r.Context(), req)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	respond(w, http.StatusOK, public(res.GetOrganization()))
+	// A request that changes something, and comes from another site, stops here.
+	csrf := http.NewCrossOriginProtection()
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := errors.New("this request came from another site")
+		a.fail(w, r, connect.NewError(connect.CodePermissionDenied, err))
+	}))
+	return a.observe(csrf.Handler(mux))
 }
 
 // decode reads one JSON object of at most a megabyte, and refuses fields it doesn't know.

@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -43,6 +44,9 @@ func logging(log *slog.Logger) connect.UnaryInterceptorFunc {
 				"code", code,
 				"ms", time.Since(start).Milliseconds(),
 				"request_id", RequestID(ctx),
+			}
+			if who, ok := authn.From(ctx); ok {
+				attrs = append(attrs, "subject", who.Subject)
 			}
 			if id, ok := tenant.From(ctx); ok {
 				attrs = append(attrs, "tenant", id)

@@ -9,7 +9,10 @@ import (
 
 // Mount serves identity's whole contract on srv. Every service in it goes behind
 // opts, so the test next to this file can prove that none of them was forgotten.
-func Mount(srv *server.Server, orgs Store, members MemberStore, opts connect.HandlerOption) {
+func Mount(
+	srv *server.Server, orgs Store, members MemberStore, auth *AuthHandler, opts connect.HandlerOption,
+) {
 	srv.Handle(identityv1connect.NewOrganizationServiceHandler(NewHandler(orgs), opts))
 	srv.Handle(identityv1connect.NewMemberServiceHandler(NewMemberHandler(members), opts))
+	srv.Handle(identityv1connect.NewAuthServiceHandler(auth, opts))
 }

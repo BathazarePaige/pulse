@@ -1,0 +1,48 @@
+-- name: CreateUser :one
+INSERT INTO users (email, password_hash)
+VALUES ($1, $2)
+RETURNING *;
+
+-- name: GetUserByEmail :one
+SELECT * FROM users WHERE lower(email) = lower($1);
+
+-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = $2 WHERE id = $1;
+
+-- name: GetOrganizationBySlug :one
+SELECT * FROM organizations WHERE slug = $1;
+
+-- name: AddOwner :exec
+INSERT INTO members (tenant_id, user_id, email, role)
+VALUES ($1, $2, $3, 'owner');
+
+-- name: IsMember :one
+SELECT EXISTS (SELECT 1 FROM members WHERE tenant_id = $1 AND user_id = $2);
+
+-- name: CreateSession :exec
+INSERT INTO sessions (token_hash, user_id, organization_id, expires_at)
+VALUES ($1, $2, $3, $4);
+
+-- name: GetSession :one
+SELECT s.user_id, s.organization_id, s.expires_at, u.email, u.verified_at
+FROM sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = $1 AND s.expires_at > now();
+
+-- name: DeleteSession :exec
+DELETE FROM sessions WHERE token_hash = $1;
+
+-- name: DeleteUserSessions :exec
+DELETE FROM sessions WHERE user_id = $1;
+
+-- name: CreateEmailToken :exec
+INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at)
+VALUES ($1, $2, $3, $4);
+
+-- name: UseEmailToken :one
+DELETE FROM email_tokens
+WHERE token_hash = $1 AND purpose = $2 AND expires_at > now()
+RETURNING user_id;
+
+-- name: MarkVerified :exec
+UPDATE users SET verified_at = now() WHERE id = $1 AND verified_at IS NULL;

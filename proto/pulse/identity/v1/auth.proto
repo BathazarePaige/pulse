@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Who somebody is, and which organization they're working in. The gateway is the
+// only caller: it turns these answers into cookies, and cookies into internal tokens.
+service AuthService {
+  // SignUp creates a user, an organization and the membership between them, or none of the three.
+  rpc SignUp(SignUpRequest) returns (SignUpResponse);
+  rpc LogIn(LogInRequest) returns (LogInResponse);
+  rpc LogOut(LogOutRequest) returns (LogOutResponse);
+  // LookupSession says whose session a token is. The gateway asks on every request.
+  rpc LookupSession(LookupSessionRequest) returns (LookupSessionResponse);
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  // RequestPasswordReset answers the same for every email, with an account or without.
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+}
+
+// A session is one login. The token is in here once, when the session is made.
+message Session {
+  string token = 1;
+  string user_id = 2;
+  string email = 3;
+  bool verified = 4;
+  string organization_id = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message SignUpRequest {
+  string email = 1;
+  string password = 2;
+  string organization_name = 3;
+  string organization_slug = 4;
+}
+
+message SignUpResponse {
+  Session session = 1;
+}
+
+message LogInRequest {
+  string email = 1;
+  string password = 2;
+  // One person can belong to several organizations, so a login says which one.
+  string organization_slug = 3;
+  // Where the request came from, as the gateway saw it. Failed logins are counted against it.
+  string client_address = 4;
+}
+
+message LogInResponse {
+  Session session = 1;
+}
+
+message LogOutRequest {
+  string token = 1;
+}
+
+message LogOutResponse {}
+
+message LookupSessionRequest {
+  string token = 1;
+}
+
+message LookupSessionResponse {
+  Session session = 1;
+}
+
+message VerifyEmailRequest {
+  string token = 1;
+}
+
+message VerifyEmailResponse {}
+
+message RequestPasswordResetRequest {
+  string email = 1;
+}
+
+message RequestPasswordResetResponse {}
+
+message ResetPasswordRequest {
+  string token = 1;
+  string new_password = 2;
+}
+
+message ResetPasswordResponse {}

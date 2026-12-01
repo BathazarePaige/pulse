@@ -19,6 +19,10 @@ type Config struct {
 	IdentityURL     string
 	SigningKey      string // the gateway's private key, for internal tokens
 	JWKSURL         string // where the gateway publishes the public half
+	RedisURL        string
+	SMTPAddr        string // the mail server, as host:port
+	MailFrom        string // the address our email comes from
+	PublicURL       string // where the world reaches the gateway: links in emails start with it
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 }
@@ -32,6 +36,8 @@ const (
 	Identity             // the identity service
 	Signing              // the private key that signs internal tokens
 	JWKS                 // the gateway's public keys, to check those tokens
+	Redis                // counters that every copy of a service shares
+	Mail                 // a mail server, a sender, and the public address for links
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -46,6 +52,10 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		IdentityURL: getenv("IDENTITY_URL"),
 		SigningKey:  getenv("TOKEN_SIGNING_KEY"),
 		JWKSURL:     getenv("JWKS_URL"),
+		RedisURL:    getenv("REDIS_URL"),
+		SMTPAddr:    getenv("SMTP_ADDR"),
+		MailFrom:    getenv("MAIL_FROM"),
+		PublicURL:   getenv("PUBLIC_URL"),
 	}
 	var errs []error
 	if err := c.LogLevel.UnmarshalText([]byte(or(getenv("LOG_LEVEL"), "info"))); err != nil {
@@ -62,6 +72,10 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.MigrateURL = or(c.MigrateURL, devURL(service, "owner"))
 		c.IdentityURL = or(c.IdentityURL, "http://localhost:8081")
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
+		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
+		c.SMTPAddr = or(c.SMTPAddr, "localhost:1025")
+		c.MailFrom = or(c.MailFrom, "hello@pulse.test")
+		c.PublicURL = or(c.PublicURL, "http://localhost:8080")
 	case "prod":
 		if c.DatabaseURL == "" && slices.Contains(needs, Database) {
 			errs = append(errs, errors.New("DATABASE_URL is required in prod"))
@@ -77,6 +91,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.JWKSURL == "" && slices.Contains(needs, JWKS) {
 			errs = append(errs, errors.New("JWKS_URL is required in prod"))
+		}
+		if c.RedisURL == "" && slices.Contains(needs, Redis) {
+			errs = append(errs, errors.New("REDIS_URL is required in prod"))
+		}
+		if slices.Contains(needs, Mail) && (c.SMTPAddr == "" || c.MailFrom == "" || c.PublicURL == "") {
+			errs = append(errs, errors.New("SMTP_ADDR, MAIL_FROM and PUBLIC_URL are required in prod"))
 		}
 	default:
 		errs = append(errs, fmt.Errorf("PULSE_ENV: %q is not dev or prod", c.Env))

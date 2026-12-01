@@ -15,6 +15,6 @@ import (
 func TestEveryCallNeedsAToken(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	srv := server.New(log)
-	Mount(srv, nil, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
+	Mount(srv, nil, nil, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
 	rpctest.RequireToken(t, srv, "pulse.identity.v1")
 }

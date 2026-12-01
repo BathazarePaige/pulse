@@ -14,14 +14,15 @@ import (
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 )
 
-// A Member is one person in an organization. There's no login yet, so today a member
-// is an email with a role. Sign-up links real users to it later.
+// A Member is one person in an organization: an email with a role, and the user
+// behind it, once that person has signed up.
 type Member struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID
 	Email     string
 	Role      string
 	CreatedAt time.Time
+	UserID    *uuid.UUID
 }
 
 // ErrMemberExists means the organization already has a member with that email.

@@ -10,12 +10,20 @@ import (
 	"uuid"
 )
 
+type EmailToken struct {
+	TokenHash []byte
+	UserID    uuid.UUID
+	Purpose   string
+	ExpiresAt time.Time
+}
+
 type Member struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID
 	Email     string
 	Role      string
 	CreatedAt time.Time
+	UserID    *uuid.UUID
 }
 
 type Organization struct {
@@ -23,4 +31,20 @@ type Organization struct {
 	Name      string
 	Slug      string
 	CreatedAt time.Time
+}
+
+type Session struct {
+	TokenHash      []byte
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+type User struct {
+	ID           uuid.UUID
+	Email        string
+	PasswordHash string
+	VerifiedAt   *time.Time
+	CreatedAt    time.Time
 }

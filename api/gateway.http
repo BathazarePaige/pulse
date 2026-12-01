@@ -1,63 +1,126 @@
 @gateway = http://localhost:8080
 
-### Create an organization
-# @name create
-POST {{gateway}}/v1/organizations
-Content-Type: application/json
-
-{ "name": "Acme Inc", "slug": "acme" }
-
-### Read it back
-# @name get
-GET {{gateway}}/v1/organizations/{{create.response.body.id}}
-
-### An ID nobody has
-# @name missing
-GET {{gateway}}/v1/organizations/019b0000-0000-7000-8000-000000000000
-
-### The same slug again
-# @name again
-POST {{gateway}}/v1/organizations
-Content-Type: application/json
-
-{ "name": "Another Acme", "slug": "acme" }
-
-### A slug that isn't one
-# @name badSlug
-POST {{gateway}}/v1/organizations
-Content-Type: application/json
-
-{ "name": "Acme Inc", "slug": "Acme Inc!" }
-
-### Is the gateway ready?
-# @name ready
-GET {{gateway}}/readyz
-
-### A second organization
-# @name globex
-POST {{gateway}}/v1/organizations
-Content-Type: application/json
-
-{ "name": "Globex", "slug": "globex" }
-
-### Ada joins Acme
+### Ada signs up, and Acme exists
 # @name ada
-POST {{gateway}}/v1/organizations/{{create.response.body.id}}/members
+POST {{gateway}}/v1/signup
 Content-Type: application/json
 
-{ "email": "ada@acme.test", "role": "owner" }
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
 
-### Hank joins Globex
+### Who am I?
+# @name me
+GET {{gateway}}/v1/me
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Ada adds Grace to her team
+# @name grace
+POST {{gateway}}/v1/members
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "role": "member" }
+
+### Hank signs up, and Globex exists
 # @name hank
-POST {{gateway}}/v1/organizations/{{globex.response.body.id}}/members
+POST {{gateway}}/v1/signup
 Content-Type: application/json
 
-{ "email": "hank@globex.test", "role": "owner" }
+{
+  "email": "hank@globex.test",
+  "password": "staple-battery-horse",
+  "organization": "Globex",
+  "slug": "globex"
+}
 
-### Who's in Acme?
-# @name acmeMembers
-GET {{gateway}}/v1/organizations/{{create.response.body.id}}/members
+### Who's on Ada's team?
+# @name members
+GET {{gateway}}/v1/members
+Cookie: {{ada.response.headers.set-cookie}}
 
-### Who's in Globex?
-# @name globexMembers
-GET {{gateway}}/v1/organizations/{{globex.response.body.id}}/members
+### Who's on Hank's team?
+# @name hankMembers
+GET {{gateway}}/v1/members
+Cookie: {{hank.response.headers.set-cookie}}
+
+### The same question, from nobody
+# @name stranger
+GET {{gateway}}/v1/members
+
+### A page on another site posts with Ada's cookie
+# @name forged
+POST {{gateway}}/v1/members
+Cookie: {{ada.response.headers.set-cookie}}
+Origin: https://evil.test
+Sec-Fetch-Site: cross-site
+Content-Type: application/json
+
+{ "email": "eve@evil.test", "role": "owner" }
+
+### Eve signs up, and asks for Acme's slug
+# @name eve
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "eve@initech.test",
+  "password": "correct-horse-battery",
+  "organization": "Initech",
+  "slug": "acme"
+}
+
+### Ada logs out
+# @name logout
+POST {{gateway}}/v1/logout
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Ada logs in again
+# @name login
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### A wrong password
+# @name wrong
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-staple", "organization": "acme" }
+
+### An email nobody has
+# @name nobody
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "nobody@acme.test", "password": "correct-horse-staple", "organization": "acme" }
+
+### Ada forgot her password
+# @name forgot
+POST {{gateway}}/v1/password-reset
+Content-Type: application/json
+
+{ "email": "ada@acme.test" }
+
+### Somebody asks for an address that has no account
+# @name forgotNobody
+POST {{gateway}}/v1/password-reset
+Content-Type: application/json
+
+{ "email": "nobody@acme.test" }
+
+### The session from Ada's last login
+# @name before
+GET {{gateway}}/v1/me
+Cookie: {{login.response.headers.set-cookie}}
+
+### Ada logs in with her new password
+# @name newLogin
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "battery-staple-correct", "organization": "acme" }

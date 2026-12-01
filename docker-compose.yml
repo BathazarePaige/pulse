@@ -12,3 +12,22 @@ services:
       test: ["CMD", "pg_isready", "-h", "localhost", "-U", "pulse", "-d", "identity"]
       interval: 2s
       retries: 15
+
+  # Counters that every copy of a service shares. Nothing in it is worth keeping,
+  # so it writes nothing to disk.
+  redis:
+    image: redis:8.12.0-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  # A mail server that delivers nothing: every message waits in an inbox on port 8025.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "1025:1025"
+      - "8025:8025"

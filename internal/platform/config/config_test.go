@@ -54,6 +54,13 @@ func TestLoadNeeds(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "JWKS_URL") {
 		t.Fatalf("got %v, want an error about JWKS_URL", err)
 	}
+	// identity counts logins in Redis, and sends email.
+	_, err = Load("identity", ":8081", prod, Redis, Mail)
+	for _, name := range []string{"REDIS_URL", "SMTP_ADDR"} {
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("got %v, want an error about %s", err, name)
+		}
+	}
 }
 
 // On a laptop, the service and its migrations log in as two different roles.
