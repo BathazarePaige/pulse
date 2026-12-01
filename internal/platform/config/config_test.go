@@ -1,0 +1,36 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLoad(t *testing.T) {
+	prod := map[string]string{"PULSE_ENV": "prod", "DATABASE_URL": "postgres://db/identity"}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		wantErr string // "" means no error
+	}{
+		{"laptop defaults", nil, ""},
+		{"prod with a url", prod, ""},
+		{"prod without a url", map[string]string{"PULSE_ENV": "prod"}, "required in prod"},
+		{"unknown env", map[string]string{"PULSE_ENV": "staging"}, "PULSE_ENV"},
+		{"bad log level", map[string]string{"LOG_LEVEL": "loud"}, "LOG_LEVEL"},
+		{"bad timeout", map[string]string{"SHUTDOWN_TIMEOUT": "soon"}, "SHUTDOWN_TIMEOUT"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, err := Load("identity", ":8081", func(k string) string { return tt.env[k] })
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("got %v, want an error about %s", err, tt.wantErr)
+			}
+			if err == nil && (c.HTTPAddr != ":8081" || !strings.HasSuffix(c.DatabaseURL, "/identity")) {
+				t.Fatalf("wrong address or database: %+v", c)
+			}
+		})
+	}
+}
