@@ -12,7 +12,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
-	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 // A Member is one person in an organization. There's no login yet, so today a member
@@ -51,10 +50,6 @@ func NewMemberHandler(store MemberStore) *MemberHandler {
 func (h *MemberHandler) AddMember(
 	ctx context.Context, req *identityv1.AddMemberRequest,
 ) (*identityv1.AddMemberResponse, error) {
-	org, err := uuid.Parse(req.GetOrganizationId())
-	if err != nil {
-		return nil, invalid("organization_id must be a UUID")
-	}
 	addr, err := mail.ParseAddress(req.GetEmail())
 	if err != nil || addr.Name != "" {
 		return nil, invalid("email must be an address like ada@example.com")
@@ -62,7 +57,7 @@ func (h *MemberHandler) AddMember(
 	if !slices.Contains(roles, req.GetRole()) {
 		return nil, invalid("role must be owner, admin or member")
 	}
-	m, err := h.store.AddMember(tenant.With(ctx, org), strings.ToLower(addr.Address), req.GetRole())
+	m, err := h.store.AddMember(ctx, strings.ToLower(addr.Address), req.GetRole())
 	if err != nil {
 		return nil, coded(err)
 	}
@@ -73,11 +68,7 @@ func (h *MemberHandler) AddMember(
 func (h *MemberHandler) ListMembers(
 	ctx context.Context, req *identityv1.ListMembersRequest,
 ) (*identityv1.ListMembersResponse, error) {
-	org, err := uuid.Parse(req.GetOrganizationId())
-	if err != nil {
-		return nil, invalid("organization_id must be a UUID")
-	}
-	members, err := h.store.ListMembers(tenant.With(ctx, org))
+	members, err := h.store.ListMembers(ctx)
 	if err != nil {
 		return nil, coded(err)
 	}

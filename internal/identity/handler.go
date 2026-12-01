@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 // Handler serves OrganizationService, the contract in organizations.proto.
@@ -74,6 +75,8 @@ func coded(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrMemberExists):
 		return connect.NewError(connect.CodeAlreadyExists, err)
+	case errors.Is(err, tenant.ErrNoTenant):
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
 	}
 	return err
 }

@@ -35,7 +35,7 @@ func serve(t *testing.T, get func(ctx context.Context) error) (string, *bytes.Bu
 	logs := new(bytes.Buffer)
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	mux := http.NewServeMux()
-	mux.Handle(identityv1connect.NewOrganizationServiceHandler(stub{get: get}, HandlerOptions(log)))
+	mux.Handle(identityv1connect.NewOrganizationServiceHandler(stub{get: get}, HandlerOptions(log, tokens)))
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetUnencryptedHTTP2(true)
@@ -55,7 +55,7 @@ func TestRequestID(t *testing.T) {
 		return nil
 	})
 	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
-	ctx := WithRequestID(t.Context(), "from-the-gateway")
+	ctx := WithRequestID(signed(t), "from-the-gateway")
 	if _, err := client.GetOrganization(ctx, &identityv1.GetOrganizationRequest{}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRequestID(t *testing.T) {
 	if !hasDeadline {
 		t.Fatal("the caller's deadline didn't reach the handler")
 	}
-	if _, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{}); err != nil {
+	if _, err := client.GetOrganization(signed(t), &identityv1.GetOrganizationRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 26 {
@@ -87,6 +87,9 @@ func TestErrors(t *testing.T) {
 		{"a plain error becomes internal",
 			func(context.Context) error { return errors.New("pq: password authentication failed") },
 			connect.CodeInternal, "internal error", "password authentication failed"},
+		{"a handler out of time says so",
+			func(context.Context) error { return context.DeadlineExceeded },
+			connect.CodeDeadlineExceeded, "context deadline exceeded", `"code":"deadline_exceeded"`},
 		{"a panic becomes internal",
 			func(context.Context) error { panic("nil map") },
 			connect.CodeInternal, "internal error", `"panic":"nil map"`},
@@ -95,7 +98,7 @@ func TestErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			url, logs := serve(t, tt.get)
 			client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
-			_, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{})
+			_, err := client.GetOrganization(signed(t), &identityv1.GetOrganizationRequest{})
 			var cerr *connect.Error
 			if !errors.As(err, &cerr) || cerr.Code() != tt.code || cerr.Message() != tt.message {
 				t.Fatalf("got %v, want %s: %s", err, tt.code, tt.message)
@@ -114,9 +117,9 @@ func TestDeadline(t *testing.T) {
 		return ctx.Err()
 	})
 	client := identityv1connect.NewOrganizationServiceClient(httpClient, url,
-		connect.WithInterceptors(deadline(50*time.Millisecond)))
+		connect.WithInterceptors(bearer(), deadline(50*time.Millisecond)))
 	start := time.Now()
-	_, err := client.GetOrganization(t.Context(), &identityv1.GetOrganizationRequest{})
+	_, err := client.GetOrganization(signed(t), &identityv1.GetOrganizationRequest{})
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded || time.Since(start) > time.Second {
 		t.Fatalf("got %v after %s, want deadline_exceeded after 50ms", err, time.Since(start))
 	}

@@ -45,6 +45,15 @@ func TestLoadNeeds(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "IDENTITY_URL") {
 		t.Fatalf("got %v, want an error about IDENTITY_URL", err)
 	}
+	// The gateway signs internal tokens, and every service checks them.
+	_, err = Load("gateway", ":8080", prod, Signing)
+	if err == nil || !strings.Contains(err.Error(), "TOKEN_SIGNING_KEY") {
+		t.Fatalf("got %v, want an error about TOKEN_SIGNING_KEY", err)
+	}
+	_, err = Load("identity", ":8081", prod, JWKS)
+	if err == nil || !strings.Contains(err.Error(), "JWKS_URL") {
+		t.Fatalf("got %v, want an error about JWKS_URL", err)
+	}
 }
 
 // On a laptop, the service and its migrations log in as two different roles.

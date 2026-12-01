@@ -1,0 +1,42 @@
+// Package authn is how a Pulse service knows who's calling: a short-lived token
+// that the gateway signs, and that every service checks for itself.
+package authn
+
+import (
+	"context"
+	"uuid"
+)
+
+// Claims is what an internal token says about a call.
+type Claims struct {
+	Tenant      uuid.UUID // the nil UUID when the call isn't for a tenant
+	Subject     string    // who's calling
+	Permissions []string  // what they may do
+}
+
+type (
+	claimsKey struct{}
+	tokenKey  struct{}
+)
+
+// With returns a context that knows who's calling.
+func With(ctx context.Context, c Claims) context.Context {
+	return context.WithValue(ctx, claimsKey{}, c)
+}
+
+// From returns who's calling, and false when no token has been verified.
+func From(ctx context.Context) (Claims, bool) {
+	c, ok := ctx.Value(claimsKey{}).(Claims)
+	return c, ok
+}
+
+// WithToken returns a context that carries a signed token, for the calls it makes.
+func WithToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, tokenKey{}, token)
+}
+
+// Token returns the signed token that ctx carries, or "" when it has none.
+func Token(ctx context.Context) string {
+	token, _ := ctx.Value(tokenKey{}).(string)
+	return token
+}

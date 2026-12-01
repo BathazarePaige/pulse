@@ -1,0 +1,50 @@
+// Command pulse is a small tool for the people who run Pulse. Today it does one thing:
+// pulse token signs an internal token, for calling a service by hand.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"uuid"
+
+	"github.com/dev-marker/pulse/internal/platform/authn"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "pulse:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 || args[0] != "token" {
+		return errors.New("usage: pulse token -tenant <organization id> [-sub <who>]")
+	}
+	flags := flag.NewFlagSet("token", flag.ContinueOnError)
+	org := flags.String("tenant", "", "the organization the token works for")
+	sub := flags.String("sub", "operator", "who the token says is calling")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+
+	// The same setting the gateway reads. Whoever holds this key can sign as anyone.
+	key, err := authn.ParseKey(os.Getenv("TOKEN_SIGNING_KEY"))
+	if err != nil {
+		return fmt.Errorf("TOKEN_SIGNING_KEY: %w", err)
+	}
+	claims := authn.Claims{Subject: *sub}
+	if *org != "" {
+		if claims.Tenant, err = uuid.Parse(*org); err != nil {
+			return fmt.Errorf("-tenant: %w", err)
+		}
+	}
+	token, err := authn.NewSigner(key).Sign(claims)
+	if err != nil {
+		return err
+	}
+	fmt.Println(token)
+	return nil
+}

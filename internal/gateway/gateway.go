@@ -14,11 +14,13 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
+	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
 // API holds the public routes, and the clients they call.
 type API struct {
 	log     *slog.Logger
+	tokens  *authn.Signer
 	orgs    identityv1connect.OrganizationServiceClient
 	members identityv1connect.MemberServiceClient
 }
@@ -26,19 +28,20 @@ type API struct {
 // New returns the API. It reaches identity through orgs and members.
 func New(
 	log *slog.Logger,
+	tokens *authn.Signer,
 	orgs identityv1connect.OrganizationServiceClient,
 	members identityv1connect.MemberServiceClient,
 ) *API {
-	return &API{log: log, orgs: orgs, members: members}
+	return &API{log: log, tokens: tokens, orgs: orgs, members: members}
 }
 
 // Handler returns every public route, behind the request ID and the log line.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/organizations", a.createOrganization)
-	mux.HandleFunc("GET /v1/organizations/{id}", a.getOrganization)
-	mux.HandleFunc("POST /v1/organizations/{org}/members", a.addMember)
-	mux.HandleFunc("GET /v1/organizations/{org}/members", a.listMembers)
+	mux.HandleFunc("POST /v1/organizations", a.identify(a.createOrganization))
+	mux.HandleFunc("GET /v1/organizations/{id}", a.identify(a.getOrganization))
+	mux.HandleFunc("POST /v1/organizations/{org}/members", a.identify(a.addMember))
+	mux.HandleFunc("GET /v1/organizations/{org}/members", a.identify(a.listMembers))
 	return a.observe(mux)
 }
 

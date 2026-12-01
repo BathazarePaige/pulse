@@ -32,8 +32,7 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
 		return
 	}
-	// The organization comes from the URL, and we believe it. Not for long.
-	req := &identityv1.AddMemberRequest{OrganizationId: r.PathValue("org"), Email: in.Email, Role: in.Role}
+	req := &identityv1.AddMemberRequest{Email: in.Email, Role: in.Role}
 	res, err := a.members.AddMember(r.Context(), req)
 	if err != nil {
 		a.fail(w, r, err)
@@ -43,7 +42,7 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) listMembers(w http.ResponseWriter, r *http.Request) {
-	req := &identityv1.ListMembersRequest{OrganizationId: r.PathValue("org")}
+	req := &identityv1.ListMembersRequest{}
 	res, err := a.members.ListMembers(r.Context(), req)
 	if err != nil {
 		a.fail(w, r, err)

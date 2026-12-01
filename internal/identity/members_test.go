@@ -7,6 +7,9 @@ import (
 	"time"
 	"uuid"
 
+	"connectrpc.com/connect"
+
+	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -68,5 +71,14 @@ func TestMemberStore(t *testing.T) {
 	_, err = store.AddMember(t.Context(), "eve@acme.test", "owner")
 	if !errors.Is(err, tenant.ErrNoTenant) {
 		t.Fatalf("with no tenant: got %v, want ErrNoTenant", err)
+	}
+}
+
+// A token that's valid but carries no tenant can't touch a tenant's data.
+func TestMembersNeedATenant(t *testing.T) {
+	h := NewMemberHandler(NewPostgresStore(nil)) // no database: the call must stop before it needs one
+	_, err := h.ListMembers(t.Context(), &identityv1.ListMembersRequest{})
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("got %v, want permission_denied", err)
 	}
 }
