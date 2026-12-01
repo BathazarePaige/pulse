@@ -21,18 +21,20 @@ type API struct {
 	tokens  *authn.Signer
 	auth    identityv1connect.AuthServiceClient
 	members identityv1connect.MemberServiceClient
+	roles   identityv1connect.RoleServiceClient
 	secure  bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
-// New returns the API. It reaches identity through auth and members.
+// New returns the API. It reaches identity through auth, members and roles.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
 	auth identityv1connect.AuthServiceClient,
 	members identityv1connect.MemberServiceClient,
+	roles identityv1connect.RoleServiceClient,
 	secure bool,
 ) *API {
-	return &API{log: log, tokens: tokens, auth: auth, members: members, secure: secure}
+	return &API{log: log, tokens: tokens, auth: auth, members: members, roles: roles, secure: secure}
 }
 
 // Handler returns every public route, behind the request ID and the log line.
@@ -46,7 +48,16 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/password-reset/confirm", a.anonymous(a.resetPassword))
 	mux.HandleFunc("GET /v1/me", a.identify(a.me))
 	mux.HandleFunc("GET /v1/members", a.identify(a.listMembers))
-	mux.HandleFunc("POST /v1/members", a.verified(a.addMember))
+	mux.HandleFunc("PUT /v1/members/{id}/role", a.identify(a.changeRole))
+	mux.HandleFunc("DELETE /v1/members/{id}", a.identify(a.removeMember))
+	mux.HandleFunc("GET /v1/invitations", a.identify(a.listInvitations))
+	mux.HandleFunc("POST /v1/invitations", a.verified(a.invite))
+	mux.HandleFunc("DELETE /v1/invitations/{id}", a.identify(a.revokeInvitation))
+	mux.HandleFunc("POST /v1/invitations/accept", a.optional(a.acceptInvitation))
+	mux.HandleFunc("GET /v1/roles", a.identify(a.listRoles))
+	mux.HandleFunc("POST /v1/roles", a.identify(a.createRole))
+	mux.HandleFunc("PUT /v1/roles/{id}", a.identify(a.updateRole))
+	mux.HandleFunc("DELETE /v1/roles/{id}", a.identify(a.deleteRole))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

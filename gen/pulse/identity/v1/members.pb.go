@@ -7,6 +7,7 @@
 package identityv1
 
 import (
+	_ "github.com/dev-marker/pulse/gen/pulse/authz/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -23,9 +24,10 @@ const (
 )
 
 type Member struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Email         string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Email string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	// The name of the member's role: owner, admin, member, or one the organization made.
 	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -90,28 +92,32 @@ func (x *Member) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type AddMemberRequest struct {
+// An invitation that nobody has accepted yet. Its link is in an email, and nowhere else.
+type Invitation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Email         string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
 	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	InvitedBy     string                 `protobuf:"bytes,4,opt,name=invited_by,json=invitedBy,proto3" json:"invited_by,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AddMemberRequest) Reset() {
-	*x = AddMemberRequest{}
+func (x *Invitation) Reset() {
+	*x = Invitation{}
 	mi := &file_pulse_identity_v1_members_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AddMemberRequest) String() string {
+func (x *Invitation) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AddMemberRequest) ProtoMessage() {}
+func (*Invitation) ProtoMessage() {}
 
-func (x *AddMemberRequest) ProtoReflect() protoreflect.Message {
+func (x *Invitation) ProtoReflect() protoreflect.Message {
 	mi := &file_pulse_identity_v1_members_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -123,65 +129,42 @@ func (x *AddMemberRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddMemberRequest.ProtoReflect.Descriptor instead.
-func (*AddMemberRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use Invitation.ProtoReflect.Descriptor instead.
+func (*Invitation) Descriptor() ([]byte, []int) {
 	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *AddMemberRequest) GetEmail() string {
+func (x *Invitation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Invitation) GetEmail() string {
 	if x != nil {
 		return x.Email
 	}
 	return ""
 }
 
-func (x *AddMemberRequest) GetRole() string {
+func (x *Invitation) GetRole() string {
 	if x != nil {
 		return x.Role
 	}
 	return ""
 }
 
-type AddMemberResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Member        *Member                `protobuf:"bytes,1,opt,name=member,proto3" json:"member,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AddMemberResponse) Reset() {
-	*x = AddMemberResponse{}
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AddMemberResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AddMemberResponse) ProtoMessage() {}
-
-func (x *AddMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[2]
+func (x *Invitation) GetInvitedBy() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.InvitedBy
 	}
-	return mi.MessageOf(x)
+	return ""
 }
 
-// Deprecated: Use AddMemberResponse.ProtoReflect.Descriptor instead.
-func (*AddMemberResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *AddMemberResponse) GetMember() *Member {
+func (x *Invitation) GetExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Member
+		return x.ExpiresAt
 	}
 	return nil
 }
@@ -194,7 +177,7 @@ type ListMembersRequest struct {
 
 func (x *ListMembersRequest) Reset() {
 	*x = ListMembersRequest{}
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[3]
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -206,7 +189,7 @@ func (x *ListMembersRequest) String() string {
 func (*ListMembersRequest) ProtoMessage() {}
 
 func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[3]
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -219,7 +202,7 @@ func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListMembersRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{3}
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{2}
 }
 
 type ListMembersResponse struct {
@@ -231,7 +214,7 @@ type ListMembersResponse struct {
 
 func (x *ListMembersResponse) Reset() {
 	*x = ListMembersResponse{}
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[4]
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +226,7 @@ func (x *ListMembersResponse) String() string {
 func (*ListMembersResponse) ProtoMessage() {}
 
 func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_members_proto_msgTypes[4]
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +239,7 @@ func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListMembersResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{4}
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListMembersResponse) GetMembers() []*Member {
@@ -266,28 +249,490 @@ func (x *ListMembersResponse) GetMembers() []*Member {
 	return nil
 }
 
+type InviteMemberRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InviteMemberRequest) Reset() {
+	*x = InviteMemberRequest{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InviteMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InviteMemberRequest) ProtoMessage() {}
+
+func (x *InviteMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InviteMemberRequest.ProtoReflect.Descriptor instead.
+func (*InviteMemberRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *InviteMemberRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *InviteMemberRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+type InviteMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Invitation    *Invitation            `protobuf:"bytes,1,opt,name=invitation,proto3" json:"invitation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InviteMemberResponse) Reset() {
+	*x = InviteMemberResponse{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InviteMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InviteMemberResponse) ProtoMessage() {}
+
+func (x *InviteMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InviteMemberResponse.ProtoReflect.Descriptor instead.
+func (*InviteMemberResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *InviteMemberResponse) GetInvitation() *Invitation {
+	if x != nil {
+		return x.Invitation
+	}
+	return nil
+}
+
+type ListInvitationsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInvitationsRequest) Reset() {
+	*x = ListInvitationsRequest{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInvitationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInvitationsRequest) ProtoMessage() {}
+
+func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInvitationsRequest.ProtoReflect.Descriptor instead.
+func (*ListInvitationsRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{6}
+}
+
+type ListInvitationsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Invitations   []*Invitation          `protobuf:"bytes,1,rep,name=invitations,proto3" json:"invitations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInvitationsResponse) Reset() {
+	*x = ListInvitationsResponse{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInvitationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInvitationsResponse) ProtoMessage() {}
+
+func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInvitationsResponse.ProtoReflect.Descriptor instead.
+func (*ListInvitationsResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListInvitationsResponse) GetInvitations() []*Invitation {
+	if x != nil {
+		return x.Invitations
+	}
+	return nil
+}
+
+type RevokeInvitationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeInvitationRequest) Reset() {
+	*x = RevokeInvitationRequest{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeInvitationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeInvitationRequest) ProtoMessage() {}
+
+func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeInvitationRequest.ProtoReflect.Descriptor instead.
+func (*RevokeInvitationRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RevokeInvitationRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type RevokeInvitationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeInvitationResponse) Reset() {
+	*x = RevokeInvitationResponse{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeInvitationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeInvitationResponse) ProtoMessage() {}
+
+func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeInvitationResponse.ProtoReflect.Descriptor instead.
+func (*RevokeInvitationResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{9}
+}
+
+type ChangeRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MemberId      string                 `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeRoleRequest) Reset() {
+	*x = ChangeRoleRequest{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeRoleRequest) ProtoMessage() {}
+
+func (x *ChangeRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeRoleRequest.ProtoReflect.Descriptor instead.
+func (*ChangeRoleRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ChangeRoleRequest) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+func (x *ChangeRoleRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+type ChangeRoleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Member        *Member                `protobuf:"bytes,1,opt,name=member,proto3" json:"member,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeRoleResponse) Reset() {
+	*x = ChangeRoleResponse{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeRoleResponse) ProtoMessage() {}
+
+func (x *ChangeRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeRoleResponse.ProtoReflect.Descriptor instead.
+func (*ChangeRoleResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ChangeRoleResponse) GetMember() *Member {
+	if x != nil {
+		return x.Member
+	}
+	return nil
+}
+
+type RemoveMemberRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MemberId      string                 `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveMemberRequest) Reset() {
+	*x = RemoveMemberRequest{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveMemberRequest) ProtoMessage() {}
+
+func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveMemberRequest.ProtoReflect.Descriptor instead.
+func (*RemoveMemberRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RemoveMemberRequest) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+type RemoveMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveMemberResponse) Reset() {
+	*x = RemoveMemberResponse{}
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveMemberResponse) ProtoMessage() {}
+
+func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_members_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveMemberResponse.ProtoReflect.Descriptor instead.
+func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_members_proto_rawDescGZIP(), []int{13}
+}
+
 var File_pulse_identity_v1_members_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_members_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpulse/identity/v1/members.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"}\n" +
+	"\x1fpulse/identity/v1/members.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"}\n" +
 	"\x06Member\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
 	"\x04role\x18\x03 \x01(\tR\x04role\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"S\n" +
-	"\x10AddMemberRequest\x12\x14\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xa0\x01\n" +
+	"\n" +
+	"Invitation\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
-	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x01\x10\x02R\x0forganization_id\"F\n" +
-	"\x11AddMemberResponse\x121\n" +
-	"\x06member\x18\x01 \x01(\v2\x19.pulse.identity.v1.MemberR\x06member\"+\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\x12\x1d\n" +
+	"\n" +
+	"invited_by\x18\x04 \x01(\tR\tinvitedBy\x129\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"+\n" +
 	"\x12ListMembersRequestJ\x04\b\x01\x10\x02R\x0forganization_id\"J\n" +
 	"\x13ListMembersResponse\x123\n" +
-	"\amembers\x18\x01 \x03(\v2\x19.pulse.identity.v1.MemberR\amembers2\xc5\x01\n" +
-	"\rMemberService\x12V\n" +
-	"\tAddMember\x12#.pulse.identity.v1.AddMemberRequest\x1a$.pulse.identity.v1.AddMemberResponse\x12\\\n" +
-	"\vListMembers\x12%.pulse.identity.v1.ListMembersRequest\x1a&.pulse.identity.v1.ListMembersResponseB\xc9\x01\n" +
+	"\amembers\x18\x01 \x03(\v2\x19.pulse.identity.v1.MemberR\amembers\"?\n" +
+	"\x13InviteMemberRequest\x12\x14\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email\x12\x12\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\"U\n" +
+	"\x14InviteMemberResponse\x12=\n" +
+	"\n" +
+	"invitation\x18\x01 \x01(\v2\x1d.pulse.identity.v1.InvitationR\n" +
+	"invitation\"\x18\n" +
+	"\x16ListInvitationsRequest\"Z\n" +
+	"\x17ListInvitationsResponse\x12?\n" +
+	"\vinvitations\x18\x01 \x03(\v2\x1d.pulse.identity.v1.InvitationR\vinvitations\")\n" +
+	"\x17RevokeInvitationRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x1a\n" +
+	"\x18RevokeInvitationResponse\"D\n" +
+	"\x11ChangeRoleRequest\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12\x12\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\"G\n" +
+	"\x12ChangeRoleResponse\x121\n" +
+	"\x06member\x18\x01 \x01(\v2\x19.pulse.identity.v1.MemberR\x06member\"2\n" +
+	"\x13RemoveMemberRequest\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\tR\bmemberId\"\x16\n" +
+	"\x14RemoveMemberResponse2\xd3\x05\n" +
+	"\rMemberService\x12n\n" +
+	"\vListMembers\x12%.pulse.identity.v1.ListMembersRequest\x1a&.pulse.identity.v1.ListMembersResponse\"\x10\x8a\xb5\x18\fmembers:read\x12s\n" +
+	"\fInviteMember\x12&.pulse.identity.v1.InviteMemberRequest\x1a'.pulse.identity.v1.InviteMemberResponse\"\x12\x8a\xb5\x18\x0emembers:invite\x12z\n" +
+	"\x0fListInvitations\x12).pulse.identity.v1.ListInvitationsRequest\x1a*.pulse.identity.v1.ListInvitationsResponse\"\x10\x8a\xb5\x18\fmembers:read\x12\x7f\n" +
+	"\x10RevokeInvitation\x12*.pulse.identity.v1.RevokeInvitationRequest\x1a+.pulse.identity.v1.RevokeInvitationResponse\"\x12\x8a\xb5\x18\x0emembers:invite\x12k\n" +
+	"\n" +
+	"ChangeRole\x12$.pulse.identity.v1.ChangeRoleRequest\x1a%.pulse.identity.v1.ChangeRoleResponse\"\x10\x8a\xb5\x18\froles:manage\x12s\n" +
+	"\fRemoveMember\x12&.pulse.identity.v1.RemoveMemberRequest\x1a'.pulse.identity.v1.RemoveMemberResponse\"\x12\x8a\xb5\x18\x0emembers:removeB\xc9\x01\n" +
 	"\x15com.pulse.identity.v1B\fMembersProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (
@@ -302,28 +747,48 @@ func file_pulse_identity_v1_members_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_members_proto_rawDescData
 }
 
-var file_pulse_identity_v1_members_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_pulse_identity_v1_members_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_pulse_identity_v1_members_proto_goTypes = []any{
-	(*Member)(nil),                // 0: pulse.identity.v1.Member
-	(*AddMemberRequest)(nil),      // 1: pulse.identity.v1.AddMemberRequest
-	(*AddMemberResponse)(nil),     // 2: pulse.identity.v1.AddMemberResponse
-	(*ListMembersRequest)(nil),    // 3: pulse.identity.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),   // 4: pulse.identity.v1.ListMembersResponse
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*Member)(nil),                   // 0: pulse.identity.v1.Member
+	(*Invitation)(nil),               // 1: pulse.identity.v1.Invitation
+	(*ListMembersRequest)(nil),       // 2: pulse.identity.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),      // 3: pulse.identity.v1.ListMembersResponse
+	(*InviteMemberRequest)(nil),      // 4: pulse.identity.v1.InviteMemberRequest
+	(*InviteMemberResponse)(nil),     // 5: pulse.identity.v1.InviteMemberResponse
+	(*ListInvitationsRequest)(nil),   // 6: pulse.identity.v1.ListInvitationsRequest
+	(*ListInvitationsResponse)(nil),  // 7: pulse.identity.v1.ListInvitationsResponse
+	(*RevokeInvitationRequest)(nil),  // 8: pulse.identity.v1.RevokeInvitationRequest
+	(*RevokeInvitationResponse)(nil), // 9: pulse.identity.v1.RevokeInvitationResponse
+	(*ChangeRoleRequest)(nil),        // 10: pulse.identity.v1.ChangeRoleRequest
+	(*ChangeRoleResponse)(nil),       // 11: pulse.identity.v1.ChangeRoleResponse
+	(*RemoveMemberRequest)(nil),      // 12: pulse.identity.v1.RemoveMemberRequest
+	(*RemoveMemberResponse)(nil),     // 13: pulse.identity.v1.RemoveMemberResponse
+	(*timestamppb.Timestamp)(nil),    // 14: google.protobuf.Timestamp
 }
 var file_pulse_identity_v1_members_proto_depIdxs = []int32{
-	5, // 0: pulse.identity.v1.Member.created_at:type_name -> google.protobuf.Timestamp
-	0, // 1: pulse.identity.v1.AddMemberResponse.member:type_name -> pulse.identity.v1.Member
-	0, // 2: pulse.identity.v1.ListMembersResponse.members:type_name -> pulse.identity.v1.Member
-	1, // 3: pulse.identity.v1.MemberService.AddMember:input_type -> pulse.identity.v1.AddMemberRequest
-	3, // 4: pulse.identity.v1.MemberService.ListMembers:input_type -> pulse.identity.v1.ListMembersRequest
-	2, // 5: pulse.identity.v1.MemberService.AddMember:output_type -> pulse.identity.v1.AddMemberResponse
-	4, // 6: pulse.identity.v1.MemberService.ListMembers:output_type -> pulse.identity.v1.ListMembersResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	14, // 0: pulse.identity.v1.Member.created_at:type_name -> google.protobuf.Timestamp
+	14, // 1: pulse.identity.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 2: pulse.identity.v1.ListMembersResponse.members:type_name -> pulse.identity.v1.Member
+	1,  // 3: pulse.identity.v1.InviteMemberResponse.invitation:type_name -> pulse.identity.v1.Invitation
+	1,  // 4: pulse.identity.v1.ListInvitationsResponse.invitations:type_name -> pulse.identity.v1.Invitation
+	0,  // 5: pulse.identity.v1.ChangeRoleResponse.member:type_name -> pulse.identity.v1.Member
+	2,  // 6: pulse.identity.v1.MemberService.ListMembers:input_type -> pulse.identity.v1.ListMembersRequest
+	4,  // 7: pulse.identity.v1.MemberService.InviteMember:input_type -> pulse.identity.v1.InviteMemberRequest
+	6,  // 8: pulse.identity.v1.MemberService.ListInvitations:input_type -> pulse.identity.v1.ListInvitationsRequest
+	8,  // 9: pulse.identity.v1.MemberService.RevokeInvitation:input_type -> pulse.identity.v1.RevokeInvitationRequest
+	10, // 10: pulse.identity.v1.MemberService.ChangeRole:input_type -> pulse.identity.v1.ChangeRoleRequest
+	12, // 11: pulse.identity.v1.MemberService.RemoveMember:input_type -> pulse.identity.v1.RemoveMemberRequest
+	3,  // 12: pulse.identity.v1.MemberService.ListMembers:output_type -> pulse.identity.v1.ListMembersResponse
+	5,  // 13: pulse.identity.v1.MemberService.InviteMember:output_type -> pulse.identity.v1.InviteMemberResponse
+	7,  // 14: pulse.identity.v1.MemberService.ListInvitations:output_type -> pulse.identity.v1.ListInvitationsResponse
+	9,  // 15: pulse.identity.v1.MemberService.RevokeInvitation:output_type -> pulse.identity.v1.RevokeInvitationResponse
+	11, // 16: pulse.identity.v1.MemberService.ChangeRole:output_type -> pulse.identity.v1.ChangeRoleResponse
+	13, // 17: pulse.identity.v1.MemberService.RemoveMember:output_type -> pulse.identity.v1.RemoveMemberResponse
+	12, // [12:18] is the sub-list for method output_type
+	6,  // [6:12] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pulse_identity_v1_members_proto_init() }
@@ -337,7 +802,7 @@ func file_pulse_identity_v1_members_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_members_proto_rawDesc), len(file_pulse_identity_v1_members_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

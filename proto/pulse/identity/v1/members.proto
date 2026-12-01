@@ -3,29 +3,50 @@ syntax = "proto3";
 package pulse.identity.v1;
 
 import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
 
-// A member is one person in an organization: an email and a role.
+// A member is one person in an organization, and the role they have there.
+// Nobody is added: they're invited, and they become a member when they accept.
 service MemberService {
-  rpc AddMember(AddMemberRequest) returns (AddMemberResponse);
-  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
+    option (pulse.authz.v1.requires) = "members:read";
+  }
+  // InviteMember emails somebody a link. Inviting the same address again
+  // replaces the link, so the old one stops working.
+  rpc InviteMember(InviteMemberRequest) returns (InviteMemberResponse) {
+    option (pulse.authz.v1.requires) = "members:invite";
+  }
+  rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse) {
+    option (pulse.authz.v1.requires) = "members:read";
+  }
+  rpc RevokeInvitation(RevokeInvitationRequest) returns (RevokeInvitationResponse) {
+    option (pulse.authz.v1.requires) = "members:invite";
+  }
+  // ChangeRole gives a member another role. The organization's last owner keeps theirs.
+  rpc ChangeRole(ChangeRoleRequest) returns (ChangeRoleResponse) {
+    option (pulse.authz.v1.requires) = "roles:manage";
+  }
+  // RemoveMember takes somebody off the team, and ends their sessions in it.
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
+    option (pulse.authz.v1.requires) = "members:remove";
+  }
 }
 
 message Member {
   string id = 1;
   string email = 2;
+  // The name of the member's role: owner, admin, member, or one the organization made.
   string role = 3;
   google.protobuf.Timestamp created_at = 4;
 }
 
-message AddMemberRequest {
-  reserved 1;
-  reserved "organization_id";
+// An invitation that nobody has accepted yet. Its link is in an email, and nowhere else.
+message Invitation {
+  string id = 1;
   string email = 2;
   string role = 3;
-}
-
-message AddMemberResponse {
-  Member member = 1;
+  string invited_by = 4;
+  google.protobuf.Timestamp expires_at = 5;
 }
 
 message ListMembersRequest {
@@ -36,3 +57,39 @@ message ListMembersRequest {
 message ListMembersResponse {
   repeated Member members = 1;
 }
+
+message InviteMemberRequest {
+  string email = 1;
+  string role = 2;
+}
+
+message InviteMemberResponse {
+  Invitation invitation = 1;
+}
+
+message ListInvitationsRequest {}
+
+message ListInvitationsResponse {
+  repeated Invitation invitations = 1;
+}
+
+message RevokeInvitationRequest {
+  string id = 1;
+}
+
+message RevokeInvitationResponse {}
+
+message ChangeRoleRequest {
+  string member_id = 1;
+  string role = 2;
+}
+
+message ChangeRoleResponse {
+  Member member = 1;
+}
+
+message RemoveMemberRequest {
+  string member_id = 1;
+}
+
+message RemoveMemberResponse {}

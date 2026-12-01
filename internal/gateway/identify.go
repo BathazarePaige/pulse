@@ -67,7 +67,9 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 			a.fail(w, r, err)
 			return
 		}
-		ctx, err := a.signed(r.Context(), authn.Claims{Tenant: tenantID, Subject: session.GetUserId()})
+		ctx, err := a.signed(r.Context(), authn.Claims{
+			Tenant: tenantID, Subject: session.GetUserId(), Permissions: session.GetPermissions(),
+		})
 		if err != nil {
 			a.fail(w, r, err)
 			return
@@ -80,6 +82,18 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 func sessionOf(r *http.Request) *identityv1.Session {
 	session, _ := r.Context().Value(sessionKey{}).(*identityv1.Session)
 	return session
+}
+
+// optional is identify for a caller who has a session cookie, and anonymous for
+// one who hasn't. An invitation can be accepted either way.
+func (a *API) optional(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(a.cookieName()); err != nil {
+			a.anonymous(next)(w, r)
+			return
+		}
+		a.identify(next)(w, r)
+	}
 }
 
 // verified is identify, plus one rule: the user has confirmed their email address.

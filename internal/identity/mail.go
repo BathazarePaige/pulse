@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"fmt"
+	"html"
 	"net"
 	"net/smtp"
 	"time"
@@ -82,6 +83,17 @@ func resetEmail(link string) string {
 <p>Somebody asked for a new password for this address. If that was you:</p>
 <p><a href="` + link + `">Choose a new password</a></p>
 <p>The link works once, for one hour. If it wasn't you, ignore this message, and nothing changes.</p>
+</div>
+`
+}
+
+// inviteEmail is the message for somebody who's been invited to an organization.
+func inviteEmail(org, by, link string) string {
+	return `<div style="font: 16px/1.5 system-ui, sans-serif; margin: 40px">
+<h2>Join ` + html.EscapeString(org) + ` on Pulse</h2>
+<p>` + html.EscapeString(by) + ` invited you to their team.</p>
+<p><a href="` + html.EscapeString(link) + `">Accept the invitation</a></p>
+<p>The link works once, for seven days. If you don't know them, ignore this message.</p>
 </div>
 `
 }

@@ -12,14 +12,15 @@ import (
 // statuses is the one place a Connect code becomes an HTTP status.
 // A code that isn't here is a 500.
 var statuses = map[connect.Code]int{
-	connect.CodeInvalidArgument:   http.StatusBadRequest,
-	connect.CodeUnauthenticated:   http.StatusUnauthorized,
-	connect.CodePermissionDenied:  http.StatusForbidden,
-	connect.CodeNotFound:          http.StatusNotFound,
-	connect.CodeAlreadyExists:     http.StatusConflict,
-	connect.CodeResourceExhausted: http.StatusTooManyRequests,
-	connect.CodeUnavailable:       http.StatusServiceUnavailable,
-	connect.CodeDeadlineExceeded:  http.StatusGatewayTimeout,
+	connect.CodeInvalidArgument:    http.StatusBadRequest,
+	connect.CodeUnauthenticated:    http.StatusUnauthorized,
+	connect.CodePermissionDenied:   http.StatusForbidden,
+	connect.CodeNotFound:           http.StatusNotFound,
+	connect.CodeAlreadyExists:      http.StatusConflict,
+	connect.CodeFailedPrecondition: http.StatusConflict,
+	connect.CodeResourceExhausted:  http.StatusTooManyRequests,
+	connect.CodeUnavailable:        http.StatusServiceUnavailable,
+	connect.CodeDeadlineExceeded:   http.StatusGatewayTimeout,
 }
 
 // problem is the JSON body of every error the gateway answers with.

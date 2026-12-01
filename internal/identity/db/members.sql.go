@@ -7,56 +7,151 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"uuid"
 )
 
-const addMember = `-- name: AddMember :one
-INSERT INTO members (tenant_id, email, role)
-VALUES ($1, $2, $3)
-RETURNING id, tenant_id, email, role, created_at, user_id
+const addMember = `-- name: AddMember :exec
+INSERT INTO members (tenant_id, user_id, email, role, role_id)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type AddMemberParams struct {
 	TenantID uuid.UUID
+	UserID   *uuid.UUID
 	Email    string
-	Role     string
+	Role     *string
+	RoleID   *uuid.UUID
 }
 
-func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (Member, error) {
-	row := q.db.QueryRow(ctx, addMember, arg.TenantID, arg.Email, arg.Role)
-	var i Member
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
+	_, err := q.db.Exec(ctx, addMember,
+		arg.TenantID,
+		arg.UserID,
+		arg.Email,
+		arg.Role,
+		arg.RoleID,
+	)
+	return err
+}
+
+const deleteMember = `-- name: DeleteMember :one
+DELETE FROM members WHERE tenant_id = $1 AND id = $2 RETURNING user_id
+`
+
+type DeleteMemberParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteMember, arg.TenantID, arg.ID)
+	var user_id *uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
+const deleteSessionsIn = `-- name: DeleteSessionsIn :exec
+DELETE FROM sessions WHERE user_id = $1 AND organization_id = $2
+`
+
+type DeleteSessionsInParams struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) DeleteSessionsIn(ctx context.Context, arg DeleteSessionsInParams) error {
+	_, err := q.db.Exec(ctx, deleteSessionsIn, arg.UserID, arg.OrganizationID)
+	return err
+}
+
+const getMember = `-- name: GetMember :one
+SELECT m.id, m.email, m.user_id, m.created_at,
+       coalesce(m.role, r.name)::text AS role, r.permissions
+FROM members m
+LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+WHERE m.tenant_id = $1 AND m.id = $2
+`
+
+type GetMemberParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetMemberRow struct {
+	ID          uuid.UUID
+	Email       string
+	UserID      *uuid.UUID
+	CreatedAt   time.Time
+	Role        string
+	Permissions []string
+}
+
+func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error) {
+	row := q.db.QueryRow(ctx, getMember, arg.TenantID, arg.ID)
+	var i GetMemberRow
 	err := row.Scan(
 		&i.ID,
-		&i.TenantID,
 		&i.Email,
-		&i.Role,
-		&i.CreatedAt,
 		&i.UserID,
+		&i.CreatedAt,
+		&i.Role,
+		&i.Permissions,
 	)
 	return i, err
 }
 
-const listMembers = `-- name: ListMembers :many
-SELECT id, tenant_id, email, role, created_at, user_id FROM members WHERE tenant_id = $1 ORDER BY created_at
+const isMemberEmail = `-- name: IsMemberEmail :one
+SELECT EXISTS (SELECT 1 FROM members WHERE tenant_id = $1 AND email = $2)
 `
 
-func (q *Queries) ListMembers(ctx context.Context, tenantID uuid.UUID) ([]Member, error) {
+type IsMemberEmailParams struct {
+	TenantID uuid.UUID
+	Email    string
+}
+
+func (q *Queries) IsMemberEmail(ctx context.Context, arg IsMemberEmailParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isMemberEmail, arg.TenantID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listMembers = `-- name: ListMembers :many
+SELECT m.id, m.email, m.user_id, m.created_at,
+       coalesce(m.role, r.name)::text AS role, r.permissions
+FROM members m
+LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+WHERE m.tenant_id = $1
+ORDER BY m.created_at
+`
+
+type ListMembersRow struct {
+	ID          uuid.UUID
+	Email       string
+	UserID      *uuid.UUID
+	CreatedAt   time.Time
+	Role        string
+	Permissions []string
+}
+
+func (q *Queries) ListMembers(ctx context.Context, tenantID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Member
+	var items []ListMembersRow
 	for rows.Next() {
-		var i Member
+		var i ListMembersRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.TenantID,
 			&i.Email,
-			&i.Role,
-			&i.CreatedAt,
 			&i.UserID,
+			&i.CreatedAt,
+			&i.Role,
+			&i.Permissions,
 		); err != nil {
 			return nil, err
 		}
@@ -66,4 +161,49 @@ func (q *Queries) ListMembers(ctx context.Context, tenantID uuid.UUID) ([]Member
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOwners = `-- name: LockOwners :many
+SELECT id FROM members WHERE tenant_id = $1 AND role = 'owner' FOR UPDATE
+`
+
+func (q *Queries) LockOwners(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockOwners, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setMemberRole = `-- name: SetMemberRole :exec
+UPDATE members SET role = $3, role_id = $4 WHERE tenant_id = $1 AND id = $2
+`
+
+type SetMemberRoleParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Role     *string
+	RoleID   *uuid.UUID
+}
+
+func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, setMemberRole,
+		arg.TenantID,
+		arg.ID,
+		arg.Role,
+		arg.RoleID,
+	)
+	return err
 }

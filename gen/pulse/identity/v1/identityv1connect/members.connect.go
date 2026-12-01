@@ -33,17 +33,38 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// MemberServiceAddMemberProcedure is the fully-qualified name of the MemberService's AddMember RPC.
-	MemberServiceAddMemberProcedure = "/pulse.identity.v1.MemberService/AddMember"
 	// MemberServiceListMembersProcedure is the fully-qualified name of the MemberService's ListMembers
 	// RPC.
 	MemberServiceListMembersProcedure = "/pulse.identity.v1.MemberService/ListMembers"
+	// MemberServiceInviteMemberProcedure is the fully-qualified name of the MemberService's
+	// InviteMember RPC.
+	MemberServiceInviteMemberProcedure = "/pulse.identity.v1.MemberService/InviteMember"
+	// MemberServiceListInvitationsProcedure is the fully-qualified name of the MemberService's
+	// ListInvitations RPC.
+	MemberServiceListInvitationsProcedure = "/pulse.identity.v1.MemberService/ListInvitations"
+	// MemberServiceRevokeInvitationProcedure is the fully-qualified name of the MemberService's
+	// RevokeInvitation RPC.
+	MemberServiceRevokeInvitationProcedure = "/pulse.identity.v1.MemberService/RevokeInvitation"
+	// MemberServiceChangeRoleProcedure is the fully-qualified name of the MemberService's ChangeRole
+	// RPC.
+	MemberServiceChangeRoleProcedure = "/pulse.identity.v1.MemberService/ChangeRole"
+	// MemberServiceRemoveMemberProcedure is the fully-qualified name of the MemberService's
+	// RemoveMember RPC.
+	MemberServiceRemoveMemberProcedure = "/pulse.identity.v1.MemberService/RemoveMember"
 )
 
 // MemberServiceClient is a client for the pulse.identity.v1.MemberService service.
 type MemberServiceClient interface {
-	AddMember(context.Context, *v1.AddMemberRequest) (*v1.AddMemberResponse, error)
 	ListMembers(context.Context, *v1.ListMembersRequest) (*v1.ListMembersResponse, error)
+	// InviteMember emails somebody a link. Inviting the same address again
+	// replaces the link, so the old one stops working.
+	InviteMember(context.Context, *v1.InviteMemberRequest) (*v1.InviteMemberResponse, error)
+	ListInvitations(context.Context, *v1.ListInvitationsRequest) (*v1.ListInvitationsResponse, error)
+	RevokeInvitation(context.Context, *v1.RevokeInvitationRequest) (*v1.RevokeInvitationResponse, error)
+	// ChangeRole gives a member another role. The organization's last owner keeps theirs.
+	ChangeRole(context.Context, *v1.ChangeRoleRequest) (*v1.ChangeRoleResponse, error)
+	// RemoveMember takes somebody off the team, and ends their sessions in it.
+	RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error)
 }
 
 // NewMemberServiceClient constructs a client for the pulse.identity.v1.MemberService service. By
@@ -57,16 +78,40 @@ func NewMemberServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	memberServiceMethods := v1.File_pulse_identity_v1_members_proto.Services().ByName("MemberService").Methods()
 	return &memberServiceClient{
-		addMember: connect.NewClient[v1.AddMemberRequest, v1.AddMemberResponse](
-			httpClient,
-			baseURL+MemberServiceAddMemberProcedure,
-			connect.WithSchema(memberServiceMethods.ByName("AddMember")),
-			connect.WithClientOptions(opts...),
-		),
 		listMembers: connect.NewClient[v1.ListMembersRequest, v1.ListMembersResponse](
 			httpClient,
 			baseURL+MemberServiceListMembersProcedure,
 			connect.WithSchema(memberServiceMethods.ByName("ListMembers")),
+			connect.WithClientOptions(opts...),
+		),
+		inviteMember: connect.NewClient[v1.InviteMemberRequest, v1.InviteMemberResponse](
+			httpClient,
+			baseURL+MemberServiceInviteMemberProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("InviteMember")),
+			connect.WithClientOptions(opts...),
+		),
+		listInvitations: connect.NewClient[v1.ListInvitationsRequest, v1.ListInvitationsResponse](
+			httpClient,
+			baseURL+MemberServiceListInvitationsProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("ListInvitations")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeInvitation: connect.NewClient[v1.RevokeInvitationRequest, v1.RevokeInvitationResponse](
+			httpClient,
+			baseURL+MemberServiceRevokeInvitationProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("RevokeInvitation")),
+			connect.WithClientOptions(opts...),
+		),
+		changeRole: connect.NewClient[v1.ChangeRoleRequest, v1.ChangeRoleResponse](
+			httpClient,
+			baseURL+MemberServiceChangeRoleProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("ChangeRole")),
+			connect.WithClientOptions(opts...),
+		),
+		removeMember: connect.NewClient[v1.RemoveMemberRequest, v1.RemoveMemberResponse](
+			httpClient,
+			baseURL+MemberServiceRemoveMemberProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("RemoveMember")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -74,17 +119,12 @@ func NewMemberServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // memberServiceClient implements MemberServiceClient.
 type memberServiceClient struct {
-	addMember   *connect.Client[v1.AddMemberRequest, v1.AddMemberResponse]
-	listMembers *connect.Client[v1.ListMembersRequest, v1.ListMembersResponse]
-}
-
-// AddMember calls pulse.identity.v1.MemberService.AddMember.
-func (c *memberServiceClient) AddMember(ctx context.Context, req *v1.AddMemberRequest) (*v1.AddMemberResponse, error) {
-	response, err := c.addMember.CallUnary(ctx, connect.NewRequest(req))
-	if response != nil {
-		return response.Msg, err
-	}
-	return nil, err
+	listMembers      *connect.Client[v1.ListMembersRequest, v1.ListMembersResponse]
+	inviteMember     *connect.Client[v1.InviteMemberRequest, v1.InviteMemberResponse]
+	listInvitations  *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
+	revokeInvitation *connect.Client[v1.RevokeInvitationRequest, v1.RevokeInvitationResponse]
+	changeRole       *connect.Client[v1.ChangeRoleRequest, v1.ChangeRoleResponse]
+	removeMember     *connect.Client[v1.RemoveMemberRequest, v1.RemoveMemberResponse]
 }
 
 // ListMembers calls pulse.identity.v1.MemberService.ListMembers.
@@ -96,10 +136,63 @@ func (c *memberServiceClient) ListMembers(ctx context.Context, req *v1.ListMembe
 	return nil, err
 }
 
+// InviteMember calls pulse.identity.v1.MemberService.InviteMember.
+func (c *memberServiceClient) InviteMember(ctx context.Context, req *v1.InviteMemberRequest) (*v1.InviteMemberResponse, error) {
+	response, err := c.inviteMember.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListInvitations calls pulse.identity.v1.MemberService.ListInvitations.
+func (c *memberServiceClient) ListInvitations(ctx context.Context, req *v1.ListInvitationsRequest) (*v1.ListInvitationsResponse, error) {
+	response, err := c.listInvitations.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RevokeInvitation calls pulse.identity.v1.MemberService.RevokeInvitation.
+func (c *memberServiceClient) RevokeInvitation(ctx context.Context, req *v1.RevokeInvitationRequest) (*v1.RevokeInvitationResponse, error) {
+	response, err := c.revokeInvitation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ChangeRole calls pulse.identity.v1.MemberService.ChangeRole.
+func (c *memberServiceClient) ChangeRole(ctx context.Context, req *v1.ChangeRoleRequest) (*v1.ChangeRoleResponse, error) {
+	response, err := c.changeRole.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RemoveMember calls pulse.identity.v1.MemberService.RemoveMember.
+func (c *memberServiceClient) RemoveMember(ctx context.Context, req *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error) {
+	response, err := c.removeMember.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MemberServiceHandler is an implementation of the pulse.identity.v1.MemberService service.
 type MemberServiceHandler interface {
-	AddMember(context.Context, *v1.AddMemberRequest) (*v1.AddMemberResponse, error)
 	ListMembers(context.Context, *v1.ListMembersRequest) (*v1.ListMembersResponse, error)
+	// InviteMember emails somebody a link. Inviting the same address again
+	// replaces the link, so the old one stops working.
+	InviteMember(context.Context, *v1.InviteMemberRequest) (*v1.InviteMemberResponse, error)
+	ListInvitations(context.Context, *v1.ListInvitationsRequest) (*v1.ListInvitationsResponse, error)
+	RevokeInvitation(context.Context, *v1.RevokeInvitationRequest) (*v1.RevokeInvitationResponse, error)
+	// ChangeRole gives a member another role. The organization's last owner keeps theirs.
+	ChangeRole(context.Context, *v1.ChangeRoleRequest) (*v1.ChangeRoleResponse, error)
+	// RemoveMember takes somebody off the team, and ends their sessions in it.
+	RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error)
 }
 
 // NewMemberServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -109,24 +202,56 @@ type MemberServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewMemberServiceHandler(svc MemberServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	memberServiceMethods := v1.File_pulse_identity_v1_members_proto.Services().ByName("MemberService").Methods()
-	memberServiceAddMemberHandler := connect.NewUnaryHandlerSimple(
-		MemberServiceAddMemberProcedure,
-		svc.AddMember,
-		connect.WithSchema(memberServiceMethods.ByName("AddMember")),
-		connect.WithHandlerOptions(opts...),
-	)
 	memberServiceListMembersHandler := connect.NewUnaryHandlerSimple(
 		MemberServiceListMembersProcedure,
 		svc.ListMembers,
 		connect.WithSchema(memberServiceMethods.ByName("ListMembers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	memberServiceInviteMemberHandler := connect.NewUnaryHandlerSimple(
+		MemberServiceInviteMemberProcedure,
+		svc.InviteMember,
+		connect.WithSchema(memberServiceMethods.ByName("InviteMember")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memberServiceListInvitationsHandler := connect.NewUnaryHandlerSimple(
+		MemberServiceListInvitationsProcedure,
+		svc.ListInvitations,
+		connect.WithSchema(memberServiceMethods.ByName("ListInvitations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memberServiceRevokeInvitationHandler := connect.NewUnaryHandlerSimple(
+		MemberServiceRevokeInvitationProcedure,
+		svc.RevokeInvitation,
+		connect.WithSchema(memberServiceMethods.ByName("RevokeInvitation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memberServiceChangeRoleHandler := connect.NewUnaryHandlerSimple(
+		MemberServiceChangeRoleProcedure,
+		svc.ChangeRole,
+		connect.WithSchema(memberServiceMethods.ByName("ChangeRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memberServiceRemoveMemberHandler := connect.NewUnaryHandlerSimple(
+		MemberServiceRemoveMemberProcedure,
+		svc.RemoveMember,
+		connect.WithSchema(memberServiceMethods.ByName("RemoveMember")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/pulse.identity.v1.MemberService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case MemberServiceAddMemberProcedure:
-			memberServiceAddMemberHandler.ServeHTTP(w, r)
 		case MemberServiceListMembersProcedure:
 			memberServiceListMembersHandler.ServeHTTP(w, r)
+		case MemberServiceInviteMemberProcedure:
+			memberServiceInviteMemberHandler.ServeHTTP(w, r)
+		case MemberServiceListInvitationsProcedure:
+			memberServiceListInvitationsHandler.ServeHTTP(w, r)
+		case MemberServiceRevokeInvitationProcedure:
+			memberServiceRevokeInvitationHandler.ServeHTTP(w, r)
+		case MemberServiceChangeRoleProcedure:
+			memberServiceChangeRoleHandler.ServeHTTP(w, r)
+		case MemberServiceRemoveMemberProcedure:
+			memberServiceRemoveMemberHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -136,10 +261,26 @@ func NewMemberServiceHandler(svc MemberServiceHandler, opts ...connect.HandlerOp
 // UnimplementedMemberServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedMemberServiceHandler struct{}
 
-func (UnimplementedMemberServiceHandler) AddMember(context.Context, *v1.AddMemberRequest) (*v1.AddMemberResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.AddMember is not implemented"))
-}
-
 func (UnimplementedMemberServiceHandler) ListMembers(context.Context, *v1.ListMembersRequest) (*v1.ListMembersResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.ListMembers is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) InviteMember(context.Context, *v1.InviteMemberRequest) (*v1.InviteMemberResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.InviteMember is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) ListInvitations(context.Context, *v1.ListInvitationsRequest) (*v1.ListInvitationsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.ListInvitations is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) RevokeInvitation(context.Context, *v1.RevokeInvitationRequest) (*v1.RevokeInvitationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.RevokeInvitation is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) ChangeRole(context.Context, *v1.ChangeRoleRequest) (*v1.ChangeRoleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.ChangeRole is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.MemberService.RemoveMember is not implemented"))
 }

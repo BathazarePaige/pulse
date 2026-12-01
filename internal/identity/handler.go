@@ -81,10 +81,17 @@ func coded(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrMemberExists), errors.Is(err, ErrEmailTaken):
+	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrMemberExists), errors.Is(err, ErrEmailTaken),
+		errors.Is(err, ErrRoleExists):
 		return connect.NewError(connect.CodeAlreadyExists, err)
-	case errors.Is(err, ErrNoSession), errors.Is(err, ErrBadLink):
+	case errors.Is(err, ErrNoSession), errors.Is(err, ErrBadLink), errors.Is(err, ErrNoMember),
+		errors.Is(err, ErrNoRole), errors.Is(err, ErrNoInvitation):
 		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, ErrLastOwner), errors.Is(err, ErrRoleInUse):
+		// The request is fine. The state it would leave behind isn't.
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, ErrNotInvited):
+		return connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, tenant.ErrNoTenant):
 		return connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
 	}

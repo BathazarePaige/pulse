@@ -11,10 +11,11 @@ import (
 )
 
 // HandlerOptions is what every Pulse handler is built with: a request ID, a checked token,
-// a log line per call, and a panic turned into an internal error.
+// the permission its contract asks for, a log line per call, and a panic turned into
+// an internal error.
 func HandlerOptions(log *slog.Logger, tokens *authn.Verifier) connect.HandlerOption {
 	return connect.WithHandlerOptions(
-		connect.WithInterceptors(requestID(), authenticate(log, tokens), logging(log)),
+		connect.WithInterceptors(requestID(), authenticate(log, tokens), authorize(log), logging(log)),
 		recovered(log),
 	)
 }

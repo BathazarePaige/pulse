@@ -8,31 +8,61 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"uuid"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+
+	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/authz"
 )
+
+// methods returns every RPC of a proto package. Every generated file registers
+// itself, so the contract is there to walk.
+func methods(t *testing.T, pkg string) []protoreflect.MethodDescriptor {
+	t.Helper()
+	var all []protoreflect.MethodDescriptor
+	walk := func(file protoreflect.FileDescriptor) bool {
+		for i := range file.Services().Len() {
+			svc := file.Services().Get(i)
+			for j := range svc.Methods().Len() {
+				all = append(all, svc.Methods().Get(j))
+			}
+		}
+		return true
+	}
+	protoregistry.GlobalFiles.RangeFilesByPackage(protoreflect.FullName(pkg), walk)
+	if len(all) == 0 {
+		t.Fatalf("no RPCs in %s: does the test import its generated code?", pkg)
+	}
+	return all
+}
+
+// procedure is the path a method is served on, like "/pulse.identity.v1.AuthService/LogIn".
+func procedure(method protoreflect.MethodDescriptor) string {
+	return fmt.Sprintf("/%s/%s", method.Parent().FullName(), method.Name())
+}
+
+// post sends an empty request for a procedure to h, with a token when there is one.
+func post(h http.Handler, procedure, token string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, procedure, strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
 
 // RequireToken calls every RPC of a proto package on h, with no token, and fails
 // unless each one answers unauthenticated. The rare call that's meant to be open
 // is listed in public by its path, like "/pulse.identity.v1.SomeService/Method".
 func RequireToken(t *testing.T, h http.Handler, pkg string, public ...string) {
 	t.Helper()
-	// Every generated file registers itself, so the contract is there to walk.
 	var procedures []string
-	walk := func(file protoreflect.FileDescriptor) bool {
-		for i := range file.Services().Len() {
-			svc := file.Services().Get(i)
-			for j := range svc.Methods().Len() {
-				method := svc.Methods().Get(j).Name()
-				procedures = append(procedures, fmt.Sprintf("/%s/%s", svc.FullName(), method))
-			}
-		}
-		return true
-	}
-	protoregistry.GlobalFiles.RangeFilesByPackage(protoreflect.FullName(pkg), walk)
-	if len(procedures) == 0 {
-		t.Fatalf("no RPCs in %s: does the test import its generated code?", pkg)
+	for _, method := range methods(t, pkg) {
+		procedures = append(procedures, procedure(method))
 	}
 	for _, p := range public {
 		if !slices.Contains(procedures, p) {
@@ -47,10 +77,7 @@ func RequireToken(t *testing.T, h http.Handler, pkg string, public ...string) {
 					t.Fatalf("ran without a token, and panicked: %v", p)
 				}
 			}()
-			req := httptest.NewRequest(http.MethodPost, procedure, strings.NewReader("{}"))
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
+			rec := post(h, procedure, "")
 
 			refused := rec.Code == http.StatusUnauthorized
 			switch open := slices.Contains(public, procedure); {
@@ -60,5 +87,53 @@ func RequireToken(t *testing.T, h http.Handler, pkg string, public ...string) {
 				t.Fatal("is listed as public, and still asks for a token")
 			}
 		})
+	}
+}
+
+// Matrix calls every RPC of a proto package on h once for each built-in role,
+// and once for somebody with no permissions at all. A call must be refused
+// exactly when its contract asks for a permission the caller doesn't have.
+// An RPC whose contract doesn't say who may call it fails the test by name.
+// The tokens are signed by tokens, so h has to trust its keys.
+func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
+	t.Helper()
+	callers := append(slices.Clone(authz.Roles), "nobody")
+	table := fmt.Sprintf("\n%-40s %-15s %s", "", "requires", strings.Join(callers, "  "))
+	for _, method := range methods(t, pkg) {
+		name := strings.TrimPrefix(procedure(method), "/"+pkg+".")
+		rule, ok := authz.RuleOf(method)
+		switch {
+		case !ok:
+			t.Errorf("%s: the contract doesn't say who may call it", name)
+			continue
+		case !rule.Open && !authz.Known(rule.Permission):
+			t.Errorf("%s requires %q, and Pulse has no such permission", name, rule.Permission)
+			continue
+		}
+		row := fmt.Sprintf("\n%-40s %-15s", name, rule.Permission)
+		for _, caller := range callers {
+			perms, _ := authz.BuiltIn(caller) // nothing, for nobody
+			token, err := tokens.Sign(authn.Claims{
+				Tenant: uuid.NewV7(), Subject: uuid.NewV7().String(), Permissions: perms,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := post(h, procedure(method), token)
+			// Refused by the kit, for the permission the contract names. What the
+			// handler answers once it runs is its own business.
+			refused := rec.Code == http.StatusForbidden && rule.Permission != "" &&
+				strings.Contains(rec.Body.String(), rule.Permission)
+			may := rule.Open || slices.Contains(perms, rule.Permission)
+			if refused == may {
+				t.Errorf("%s as %s: refused is %v (%d %s)", name, caller, refused, rec.Code,
+					strings.TrimSpace(rec.Body.String()))
+			}
+			row += fmt.Sprintf(" %-*s", len(caller)+1, map[bool]string{true: "yes", false: "-"}[!refused])
+		}
+		table += row
+	}
+	if !t.Failed() {
+		t.Log(table)
 	}
 }

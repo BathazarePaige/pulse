@@ -3,11 +3,16 @@ syntax = "proto3";
 package pulse.identity.v1;
 
 import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
 
 // An organization is a tenant: one customer account.
 service OrganizationService {
-  rpc CreateOrganization(CreateOrganizationRequest) returns (CreateOrganizationResponse);
-  rpc GetOrganization(GetOrganizationRequest) returns (GetOrganizationResponse);
+  rpc CreateOrganization(CreateOrganizationRequest) returns (CreateOrganizationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc GetOrganization(GetOrganizationRequest) returns (GetOrganizationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
 }
 
 message Organization {

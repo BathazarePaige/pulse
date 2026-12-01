@@ -32,10 +32,17 @@ func (s stub) GetOrganization(
 // serve runs get behind our handler options, on a real server that speaks h2c.
 // It returns the server's address, and everything the handler logs.
 func serve(t *testing.T, get func(ctx context.Context) error) (string, *bytes.Buffer) {
+	return serveMux(t, func(mux *http.ServeMux, opts connect.HandlerOption) {
+		mux.Handle(identityv1connect.NewOrganizationServiceHandler(stub{get: get}, opts))
+	})
+}
+
+// serveMux does the same for any handlers: mount gets the mux, and our options.
+func serveMux(t *testing.T, mount func(*http.ServeMux, connect.HandlerOption)) (string, *bytes.Buffer) {
 	logs := new(bytes.Buffer)
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	mux := http.NewServeMux()
-	mux.Handle(identityv1connect.NewOrganizationServiceHandler(stub{get: get}, HandlerOptions(log, tokens)))
+	mount(mux, HandlerOptions(log, tokens))
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetUnencryptedHTTP2(true)

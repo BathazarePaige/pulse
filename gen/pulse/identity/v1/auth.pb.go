@@ -7,6 +7,7 @@
 package identityv1
 
 import (
+	_ "github.com/dev-marker/pulse/gen/pulse/authz/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -31,8 +32,11 @@ type Session struct {
 	Verified       bool                   `protobuf:"varint,4,opt,name=verified,proto3" json:"verified,omitempty"`
 	OrganizationId string                 `protobuf:"bytes,5,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The user's role in that organization, and what the role lets them do.
+	Role          string   `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
+	Permissions   []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -103,6 +107,20 @@ func (x *Session) GetOrganizationId() string {
 func (x *Session) GetExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *Session) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *Session) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
 	}
 	return nil
 }
@@ -749,11 +767,119 @@ func (*ResetPasswordResponse) Descriptor() ([]byte, []int) {
 	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
+type AcceptInvitationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The link in the email names the organization, and carries the token.
+	OrganizationSlug string `protobuf:"bytes,1,opt,name=organization_slug,json=organizationSlug,proto3" json:"organization_slug,omitempty"`
+	Token            string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// Only for somebody who has no account yet.
+	Password      string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptInvitationRequest) Reset() {
+	*x = AcceptInvitationRequest{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptInvitationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptInvitationRequest) ProtoMessage() {}
+
+func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptInvitationRequest.ProtoReflect.Descriptor instead.
+func (*AcceptInvitationRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AcceptInvitationRequest) GetOrganizationSlug() string {
+	if x != nil {
+		return x.OrganizationSlug
+	}
+	return ""
+}
+
+func (x *AcceptInvitationRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *AcceptInvitationRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type AcceptInvitationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set when the invitation made a new account. Somebody who already had one
+	// keeps the session they're in.
+	Session       *Session `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptInvitationResponse) Reset() {
+	*x = AcceptInvitationResponse{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptInvitationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptInvitationResponse) ProtoMessage() {}
+
+func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptInvitationResponse.ProtoReflect.Descriptor instead.
+func (*AcceptInvitationResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AcceptInvitationResponse) GetSession() *Session {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
 var File_pulse_identity_v1_auth_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x01\n" +
+	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\x84\x02\n" +
 	"\aSession\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -761,7 +887,9 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\bverified\x18\x04 \x01(\bR\bverified\x12'\n" +
 	"\x0forganization_id\x18\x05 \x01(\tR\x0eorganizationId\x129\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x9b\x01\n" +
+	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x12\n" +
+	"\x04role\x18\a \x01(\tR\x04role\x12 \n" +
+	"\vpermissions\x18\b \x03(\tR\vpermissions\"\x9b\x01\n" +
 	"\rSignUpRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12+\n" +
@@ -792,15 +920,22 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\x14ResetPasswordRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12!\n" +
 	"\fnew_password\x18\x02 \x01(\tR\vnewPassword\"\x17\n" +
-	"\x15ResetPasswordResponse2\x96\x05\n" +
-	"\vAuthService\x12M\n" +
-	"\x06SignUp\x12 .pulse.identity.v1.SignUpRequest\x1a!.pulse.identity.v1.SignUpResponse\x12J\n" +
-	"\x05LogIn\x12\x1f.pulse.identity.v1.LogInRequest\x1a .pulse.identity.v1.LogInResponse\x12M\n" +
-	"\x06LogOut\x12 .pulse.identity.v1.LogOutRequest\x1a!.pulse.identity.v1.LogOutResponse\x12b\n" +
-	"\rLookupSession\x12'.pulse.identity.v1.LookupSessionRequest\x1a(.pulse.identity.v1.LookupSessionResponse\x12\\\n" +
-	"\vVerifyEmail\x12%.pulse.identity.v1.VerifyEmailRequest\x1a&.pulse.identity.v1.VerifyEmailResponse\x12w\n" +
-	"\x14RequestPasswordReset\x12..pulse.identity.v1.RequestPasswordResetRequest\x1a/.pulse.identity.v1.RequestPasswordResetResponse\x12b\n" +
-	"\rResetPassword\x12'.pulse.identity.v1.ResetPasswordRequest\x1a(.pulse.identity.v1.ResetPasswordResponseB\xc6\x01\n" +
+	"\x15ResetPasswordResponse\"x\n" +
+	"\x17AcceptInvitationRequest\x12+\n" +
+	"\x11organization_slug\x18\x01 \x01(\tR\x10organizationSlug\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12\x1a\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"P\n" +
+	"\x18AcceptInvitationResponse\x124\n" +
+	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession2\xb3\x06\n" +
+	"\vAuthService\x12S\n" +
+	"\x06SignUp\x12 .pulse.identity.v1.SignUpRequest\x1a!.pulse.identity.v1.SignUpResponse\"\x04\x90\xb5\x18\x01\x12P\n" +
+	"\x05LogIn\x12\x1f.pulse.identity.v1.LogInRequest\x1a .pulse.identity.v1.LogInResponse\"\x04\x90\xb5\x18\x01\x12S\n" +
+	"\x06LogOut\x12 .pulse.identity.v1.LogOutRequest\x1a!.pulse.identity.v1.LogOutResponse\"\x04\x90\xb5\x18\x01\x12h\n" +
+	"\rLookupSession\x12'.pulse.identity.v1.LookupSessionRequest\x1a(.pulse.identity.v1.LookupSessionResponse\"\x04\x90\xb5\x18\x01\x12b\n" +
+	"\vVerifyEmail\x12%.pulse.identity.v1.VerifyEmailRequest\x1a&.pulse.identity.v1.VerifyEmailResponse\"\x04\x90\xb5\x18\x01\x12}\n" +
+	"\x14RequestPasswordReset\x12..pulse.identity.v1.RequestPasswordResetRequest\x1a/.pulse.identity.v1.RequestPasswordResetResponse\"\x04\x90\xb5\x18\x01\x12h\n" +
+	"\rResetPassword\x12'.pulse.identity.v1.ResetPasswordRequest\x1a(.pulse.identity.v1.ResetPasswordResponse\"\x04\x90\xb5\x18\x01\x12q\n" +
+	"\x10AcceptInvitation\x12*.pulse.identity.v1.AcceptInvitationRequest\x1a+.pulse.identity.v1.AcceptInvitationResponse\"\x04\x90\xb5\x18\x01B\xc6\x01\n" +
 	"\x15com.pulse.identity.v1B\tAuthProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (
@@ -815,7 +950,7 @@ func file_pulse_identity_v1_auth_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_auth_proto_rawDescData
 }
 
-var file_pulse_identity_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_pulse_identity_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_pulse_identity_v1_auth_proto_goTypes = []any{
 	(*Session)(nil),                      // 0: pulse.identity.v1.Session
 	(*SignUpRequest)(nil),                // 1: pulse.identity.v1.SignUpRequest
@@ -832,32 +967,37 @@ var file_pulse_identity_v1_auth_proto_goTypes = []any{
 	(*RequestPasswordResetResponse)(nil), // 12: pulse.identity.v1.RequestPasswordResetResponse
 	(*ResetPasswordRequest)(nil),         // 13: pulse.identity.v1.ResetPasswordRequest
 	(*ResetPasswordResponse)(nil),        // 14: pulse.identity.v1.ResetPasswordResponse
-	(*timestamppb.Timestamp)(nil),        // 15: google.protobuf.Timestamp
+	(*AcceptInvitationRequest)(nil),      // 15: pulse.identity.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),     // 16: pulse.identity.v1.AcceptInvitationResponse
+	(*timestamppb.Timestamp)(nil),        // 17: google.protobuf.Timestamp
 }
 var file_pulse_identity_v1_auth_proto_depIdxs = []int32{
-	15, // 0: pulse.identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 0: pulse.identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 1: pulse.identity.v1.SignUpResponse.session:type_name -> pulse.identity.v1.Session
 	0,  // 2: pulse.identity.v1.LogInResponse.session:type_name -> pulse.identity.v1.Session
 	0,  // 3: pulse.identity.v1.LookupSessionResponse.session:type_name -> pulse.identity.v1.Session
-	1,  // 4: pulse.identity.v1.AuthService.SignUp:input_type -> pulse.identity.v1.SignUpRequest
-	3,  // 5: pulse.identity.v1.AuthService.LogIn:input_type -> pulse.identity.v1.LogInRequest
-	5,  // 6: pulse.identity.v1.AuthService.LogOut:input_type -> pulse.identity.v1.LogOutRequest
-	7,  // 7: pulse.identity.v1.AuthService.LookupSession:input_type -> pulse.identity.v1.LookupSessionRequest
-	9,  // 8: pulse.identity.v1.AuthService.VerifyEmail:input_type -> pulse.identity.v1.VerifyEmailRequest
-	11, // 9: pulse.identity.v1.AuthService.RequestPasswordReset:input_type -> pulse.identity.v1.RequestPasswordResetRequest
-	13, // 10: pulse.identity.v1.AuthService.ResetPassword:input_type -> pulse.identity.v1.ResetPasswordRequest
-	2,  // 11: pulse.identity.v1.AuthService.SignUp:output_type -> pulse.identity.v1.SignUpResponse
-	4,  // 12: pulse.identity.v1.AuthService.LogIn:output_type -> pulse.identity.v1.LogInResponse
-	6,  // 13: pulse.identity.v1.AuthService.LogOut:output_type -> pulse.identity.v1.LogOutResponse
-	8,  // 14: pulse.identity.v1.AuthService.LookupSession:output_type -> pulse.identity.v1.LookupSessionResponse
-	10, // 15: pulse.identity.v1.AuthService.VerifyEmail:output_type -> pulse.identity.v1.VerifyEmailResponse
-	12, // 16: pulse.identity.v1.AuthService.RequestPasswordReset:output_type -> pulse.identity.v1.RequestPasswordResetResponse
-	14, // 17: pulse.identity.v1.AuthService.ResetPassword:output_type -> pulse.identity.v1.ResetPasswordResponse
-	11, // [11:18] is the sub-list for method output_type
-	4,  // [4:11] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	0,  // 4: pulse.identity.v1.AcceptInvitationResponse.session:type_name -> pulse.identity.v1.Session
+	1,  // 5: pulse.identity.v1.AuthService.SignUp:input_type -> pulse.identity.v1.SignUpRequest
+	3,  // 6: pulse.identity.v1.AuthService.LogIn:input_type -> pulse.identity.v1.LogInRequest
+	5,  // 7: pulse.identity.v1.AuthService.LogOut:input_type -> pulse.identity.v1.LogOutRequest
+	7,  // 8: pulse.identity.v1.AuthService.LookupSession:input_type -> pulse.identity.v1.LookupSessionRequest
+	9,  // 9: pulse.identity.v1.AuthService.VerifyEmail:input_type -> pulse.identity.v1.VerifyEmailRequest
+	11, // 10: pulse.identity.v1.AuthService.RequestPasswordReset:input_type -> pulse.identity.v1.RequestPasswordResetRequest
+	13, // 11: pulse.identity.v1.AuthService.ResetPassword:input_type -> pulse.identity.v1.ResetPasswordRequest
+	15, // 12: pulse.identity.v1.AuthService.AcceptInvitation:input_type -> pulse.identity.v1.AcceptInvitationRequest
+	2,  // 13: pulse.identity.v1.AuthService.SignUp:output_type -> pulse.identity.v1.SignUpResponse
+	4,  // 14: pulse.identity.v1.AuthService.LogIn:output_type -> pulse.identity.v1.LogInResponse
+	6,  // 15: pulse.identity.v1.AuthService.LogOut:output_type -> pulse.identity.v1.LogOutResponse
+	8,  // 16: pulse.identity.v1.AuthService.LookupSession:output_type -> pulse.identity.v1.LookupSessionResponse
+	10, // 17: pulse.identity.v1.AuthService.VerifyEmail:output_type -> pulse.identity.v1.VerifyEmailResponse
+	12, // 18: pulse.identity.v1.AuthService.RequestPasswordReset:output_type -> pulse.identity.v1.RequestPasswordResetResponse
+	14, // 19: pulse.identity.v1.AuthService.ResetPassword:output_type -> pulse.identity.v1.ResetPasswordResponse
+	16, // 20: pulse.identity.v1.AuthService.AcceptInvitation:output_type -> pulse.identity.v1.AcceptInvitationResponse
+	13, // [13:21] is the sub-list for method output_type
+	5,  // [5:13] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pulse_identity_v1_auth_proto_init() }
@@ -871,7 +1011,7 @@ func file_pulse_identity_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_auth_proto_rawDesc), len(file_pulse_identity_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

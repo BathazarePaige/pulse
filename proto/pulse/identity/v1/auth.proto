@@ -3,20 +3,41 @@ syntax = "proto3";
 package pulse.identity.v1;
 
 import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
 
 // Who somebody is, and which organization they're working in. The gateway is the
 // only caller: it turns these answers into cookies, and cookies into internal tokens.
+// Every call here is open, because these are the calls that come before a permission.
 service AuthService {
   // SignUp creates a user, an organization and the membership between them, or none of the three.
-  rpc SignUp(SignUpRequest) returns (SignUpResponse);
-  rpc LogIn(LogInRequest) returns (LogInResponse);
-  rpc LogOut(LogOutRequest) returns (LogOutResponse);
+  rpc SignUp(SignUpRequest) returns (SignUpResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc LogIn(LogInRequest) returns (LogInResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc LogOut(LogOutRequest) returns (LogOutResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
   // LookupSession says whose session a token is. The gateway asks on every request.
-  rpc LookupSession(LookupSessionRequest) returns (LookupSessionResponse);
-  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc LookupSession(LookupSessionRequest) returns (LookupSessionResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
   // RequestPasswordReset answers the same for every email, with an account or without.
-  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
-  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // AcceptInvitation makes the caller a member of the organization that invited
+  // them. Somebody with no account gets one, and a session with it.
+  rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
 }
 
 // A session is one login. The token is in here once, when the session is made.
@@ -27,6 +48,9 @@ message Session {
   bool verified = 4;
   string organization_id = 5;
   google.protobuf.Timestamp expires_at = 6;
+  // The user's role in that organization, and what the role lets them do.
+  string role = 7;
+  repeated string permissions = 8;
 }
 
 message SignUpRequest {
@@ -85,3 +109,17 @@ message ResetPasswordRequest {
 }
 
 message ResetPasswordResponse {}
+
+message AcceptInvitationRequest {
+  // The link in the email names the organization, and carries the token.
+  string organization_slug = 1;
+  string token = 2;
+  // Only for somebody who has no account yet.
+  string password = 3;
+}
+
+message AcceptInvitationResponse {
+  // Set when the invitation made a new account. Somebody who already had one
+  // keeps the session they're in.
+  Session session = 1;
+}

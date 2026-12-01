@@ -7,6 +7,7 @@
 package identityv1
 
 import (
+	_ "github.com/dev-marker/pulse/gen/pulse/authz/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -278,7 +279,7 @@ var File_pulse_identity_v1_organizations_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_organizations_proto_rawDesc = "" +
 	"\n" +
-	"%pulse/identity/v1/organizations.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x01\n" +
+	"%pulse/identity/v1/organizations.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\x81\x01\n" +
 	"\fOrganization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -293,10 +294,10 @@ const file_pulse_identity_v1_organizations_proto_rawDesc = "" +
 	"\x16GetOrganizationRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"^\n" +
 	"\x17GetOrganizationResponse\x12C\n" +
-	"\forganization\x18\x01 \x01(\v2\x1f.pulse.identity.v1.OrganizationR\forganization2\xf2\x01\n" +
-	"\x13OrganizationService\x12q\n" +
-	"\x12CreateOrganization\x12,.pulse.identity.v1.CreateOrganizationRequest\x1a-.pulse.identity.v1.CreateOrganizationResponse\x12h\n" +
-	"\x0fGetOrganization\x12).pulse.identity.v1.GetOrganizationRequest\x1a*.pulse.identity.v1.GetOrganizationResponseB\xcf\x01\n" +
+	"\forganization\x18\x01 \x01(\v2\x1f.pulse.identity.v1.OrganizationR\forganization2\xfe\x01\n" +
+	"\x13OrganizationService\x12w\n" +
+	"\x12CreateOrganization\x12,.pulse.identity.v1.CreateOrganizationRequest\x1a-.pulse.identity.v1.CreateOrganizationResponse\"\x04\x90\xb5\x18\x01\x12n\n" +
+	"\x0fGetOrganization\x12).pulse.identity.v1.GetOrganizationRequest\x1a*.pulse.identity.v1.GetOrganizationResponse\"\x04\x90\xb5\x18\x01B\xcf\x01\n" +
 	"\x15com.pulse.identity.v1B\x12OrganizationsProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (

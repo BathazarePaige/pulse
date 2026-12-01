@@ -12,22 +12,6 @@ import (
 	"uuid"
 )
 
-const addOwner = `-- name: AddOwner :exec
-INSERT INTO members (tenant_id, user_id, email, role)
-VALUES ($1, $2, $3, 'owner')
-`
-
-type AddOwnerParams struct {
-	TenantID uuid.UUID
-	UserID   *uuid.UUID
-	Email    string
-}
-
-func (q *Queries) AddOwner(ctx context.Context, arg AddOwnerParams) error {
-	_, err := q.db.Exec(ctx, addOwner, arg.TenantID, arg.UserID, arg.Email)
-	return err
-}
-
 const createEmailToken = `-- name: CreateEmailToken :exec
 INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at)
 VALUES ($1, $2, $3, $4)
@@ -96,6 +80,30 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const createVerifiedUser = `-- name: CreateVerifiedUser :one
+INSERT INTO users (email, password_hash, verified_at)
+VALUES ($1, $2, now())
+RETURNING id, email, password_hash, verified_at, created_at
+`
+
+type CreateVerifiedUserParams struct {
+	Email        string
+	PasswordHash string
+}
+
+func (q *Queries) CreateVerifiedUser(ctx context.Context, arg CreateVerifiedUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, createVerifiedUser, arg.Email, arg.PasswordHash)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.VerifiedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = $1
 `
@@ -112,6 +120,30 @@ DELETE FROM sessions WHERE user_id = $1
 func (q *Queries) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteUserSessions, userID)
 	return err
+}
+
+const getMembership = `-- name: GetMembership :one
+SELECT coalesce(m.role, r.name)::text AS role, r.permissions
+FROM members m
+LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+WHERE m.tenant_id = $1 AND m.user_id = $2
+`
+
+type GetMembershipParams struct {
+	TenantID uuid.UUID
+	UserID   *uuid.UUID
+}
+
+type GetMembershipRow struct {
+	Role        string
+	Permissions []string
+}
+
+func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error) {
+	row := q.db.QueryRow(ctx, getMembership, arg.TenantID, arg.UserID)
+	var i GetMembershipRow
+	err := row.Scan(&i.Role, &i.Permissions)
+	return i, err
 }
 
 const getOrganizationBySlug = `-- name: GetOrganizationBySlug :one
@@ -154,6 +186,23 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 		&i.ExpiresAt,
 		&i.Email,
 		&i.VerifiedAt,
+	)
+	return i, err
+}
+
+const getUser = `-- name: GetUser :one
+SELECT id, email, password_hash, verified_at, created_at FROM users WHERE id = $1
+`
+
+func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.VerifiedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }

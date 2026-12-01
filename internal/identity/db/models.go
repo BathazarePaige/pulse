@@ -17,13 +17,26 @@ type EmailToken struct {
 	ExpiresAt time.Time
 }
 
+type Invitation struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Email     string
+	Role      *string
+	RoleID    *uuid.UUID
+	TokenHash []byte
+	InvitedBy uuid.UUID
+	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
 type Member struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID
 	Email     string
-	Role      string
+	Role      *string
 	CreatedAt time.Time
 	UserID    *uuid.UUID
+	RoleID    *uuid.UUID
 }
 
 type Organization struct {
@@ -31,6 +44,14 @@ type Organization struct {
 	Name      string
 	Slug      string
 	CreatedAt time.Time
+}
+
+type Role struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Name        string
+	Permissions []string
+	CreatedAt   time.Time
 }
 
 type Session struct {

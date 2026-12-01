@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"uuid"
 
 	"github.com/dev-marker/pulse/internal/platform/authn"
@@ -21,11 +22,12 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 || args[0] != "token" {
-		return errors.New("usage: pulse token -tenant <organization id> [-sub <who>]")
+		return errors.New("usage: pulse token -tenant <organization id> [-sub <who>] [-can <permissions>]")
 	}
 	flags := flag.NewFlagSet("token", flag.ContinueOnError)
 	org := flags.String("tenant", "", "the organization the token works for")
 	sub := flags.String("sub", "operator", "who the token says is calling")
+	can := flags.String("can", "", "the permissions the token carries, with commas between them")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -36,6 +38,9 @@ func run(args []string) error {
 		return fmt.Errorf("TOKEN_SIGNING_KEY: %w", err)
 	}
 	claims := authn.Claims{Subject: *sub}
+	if *can != "" {
+		claims.Permissions = strings.Split(*can, ",")
+	}
 	if *org != "" {
 		if claims.Tenant, err = uuid.Parse(*org); err != nil {
 			return fmt.Errorf("-tenant: %w", err)

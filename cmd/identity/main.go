@@ -58,6 +58,8 @@ func run() error {
 	limits := identity.NewThrottle(rdb, log)
 	auth := identity.NewAuthHandler(store, hasher, limits, mailer, log, cfg.PublicURL)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	identity.Mount(srv, store, store, auth, rpc.HandlerOptions(log, tokens))
+	members := identity.NewMemberHandler(store, mailer, log, cfg.PublicURL)
+	roles := identity.NewRoleHandler(store)
+	identity.Mount(srv, store, members, roles, auth, rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

@@ -17,6 +17,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/password"
+	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
 const (
@@ -222,7 +223,45 @@ func (h *AuthHandler) LookupSession(
 		Verified:       s.VerifiedAt != nil,
 		OrganizationId: s.OrganizationID.String(),
 		ExpiresAt:      timestamppb.New(s.ExpiresAt),
+		Role:           s.Role,
+		Permissions:    s.Permissions,
 	}}, nil
+}
+
+// AcceptInvitation makes the caller a member of the organization that invited
+// them. A caller with a session joins as the user they are. A caller without
+// one gets a new account for the invited address, and is logged in.
+func (h *AuthHandler) AcceptInvitation(
+	ctx context.Context, req *identityv1.AcceptInvitationRequest,
+) (*identityv1.AcceptInvitationResponse, error) {
+	slug, link := req.GetOrganizationSlug(), hashToken(req.GetToken())
+	who, _ := authn.From(ctx)
+	if userID, err := uuid.Parse(who.Subject); err == nil {
+		if _, _, err := h.store.AcceptInvitation(ctx, slug, link, &userID, ""); err != nil {
+			return nil, coded(err)
+		}
+		return &identityv1.AcceptInvitationResponse{}, nil
+	}
+	if err := validPassword(req.GetPassword()); err != nil {
+		return nil, err
+	}
+	hash, err := h.hasher.Hash(ctx, req.GetPassword())
+	if err != nil {
+		return nil, err
+	}
+	user, orgID, err := h.store.AcceptInvitation(ctx, slug, link, nil, hash)
+	if errors.Is(err, ErrEmailTaken) {
+		err = errors.New("this address has an account: log in, and accept from there")
+		return nil, connect.NewError(connect.CodeAlreadyExists, err)
+	}
+	if err != nil {
+		return nil, coded(err)
+	}
+	session, err := h.start(ctx, user, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return &identityv1.AcceptInvitationResponse{Session: session}, nil
 }
 
 // sendVerification emails user a link that proves the address is theirs. A failure

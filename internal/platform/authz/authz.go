@@ -1,0 +1,97 @@
+// Package authz is what a caller may do: the permissions Pulse knows, the roles
+// every organization starts with, and the rule each RPC declares in its contract.
+package authz
+
+import (
+	"slices"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	authzv1 "github.com/dev-marker/pulse/gen/pulse/authz/v1"
+)
+
+// A permission is a verb on a thing. This is every one Pulse has, and the
+// contracts may ask for no other.
+const (
+	MembersRead   = "members:read"   // see the team, its invitations and its roles
+	MembersInvite = "members:invite" // invite somebody, or take an invitation back
+	MembersRemove = "members:remove" // take somebody off the team
+	RolesManage   = "roles:manage"   // make roles, and decide who has which
+	MonitorsRead  = "monitors:read"
+	MonitorsWrite = "monitors:write"
+	BillingRead   = "billing:read"
+	BillingManage = "billing:manage" // change the plan, and the card that pays for it
+	APIKeysManage = "apikeys:manage"
+	AuditRead     = "audit:read"
+)
+
+// All is every permission, in the order we show them.
+var All = []string{
+	MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite,
+	BillingRead, BillingManage, APIKeysManage, AuditRead,
+}
+
+// Known reports whether p is a permission Pulse has.
+func Known(p string) bool {
+	return slices.Contains(All, p)
+}
+
+// The roles every organization has from its first day.
+const (
+	Owner  = "owner"
+	Admin  = "admin"
+	Member = "member"
+)
+
+// Roles is the built-in roles, from the one that can do the most to the least.
+var Roles = []string{Owner, Admin, Member}
+
+// builtIn is what each of them may do. It's code and not rows in a table, so
+// the day a new service brings a permission, every owner has it with the deploy.
+var builtIn = map[string][]string{
+	Owner:  All,
+	Admin:  without(All, BillingManage),
+	Member: {MembersRead, MonitorsRead, MonitorsWrite},
+}
+
+// BuiltIn returns the permissions of a built-in role, and false for any other name.
+func BuiltIn(role string) ([]string, bool) {
+	perms, ok := builtIn[role]
+	return slices.Clone(perms), ok
+}
+
+// Covers reports whether have includes every permission in want.
+func Covers(have, want []string) bool {
+	for _, p := range want {
+		if !slices.Contains(have, p) {
+			return false
+		}
+	}
+	return true
+}
+
+func without(perms []string, drop ...string) []string {
+	return slices.DeleteFunc(slices.Clone(perms), func(p string) bool {
+		return slices.Contains(drop, p)
+	})
+}
+
+// A Rule is what an RPC's contract says about who may call it.
+type Rule struct {
+	Permission string // the permission the caller's token must carry
+	Open       bool   // no permission, on purpose
+}
+
+// RuleOf reads the rule a method declares. It's false for a method that
+// declares none, and for one that declares both.
+func RuleOf(method protoreflect.MethodDescriptor) (Rule, bool) {
+	var rule Rule
+	if method == nil {
+		return rule, false
+	}
+	opts := method.Options()
+	rule.Permission, _ = proto.GetExtension(opts, authzv1.E_Requires).(string)
+	rule.Open, _ = proto.GetExtension(opts, authzv1.E_Open).(bool)
+	return rule, (rule.Permission != "") != rule.Open
+}

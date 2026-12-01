@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -23,12 +25,15 @@ type User struct {
 }
 
 // A Session is one login: a user, working in one organization, until it expires.
+// The role and its permissions are read again at every lookup, never stored.
 type Session struct {
 	UserID         uuid.UUID
 	OrganizationID uuid.UUID
 	ExpiresAt      time.Time
 	Email          string
 	VerifiedAt     *time.Time
+	Role           string
+	Permissions    []string
 }
 
 // What sign-up and login can say went wrong.
@@ -37,6 +42,7 @@ var (
 	ErrNoUser     = errors.New("no such user")
 	ErrNoSession  = errors.New("no such session")
 	ErrBadLink    = errors.New("this link is used, expired, or was never ours")
+	ErrNotInvited = errors.New("this invitation is for another address")
 )
 
 // SignUp stores a user, an organization, and the membership that makes the user
@@ -56,7 +62,10 @@ func (s *PostgresStore) SignUp(
 		if err = q.CreateOrganization(ctx, db.CreateOrganizationParams(org)); err != nil {
 			return err
 		}
-		return q.AddOwner(ctx, db.AddOwnerParams{TenantID: org.ID, UserID: &user.ID, Email: email})
+		owner := authz.Owner
+		return q.AddMember(ctx, db.AddMemberParams{
+			TenantID: org.ID, UserID: &user.ID, Email: email, Role: &owner,
+		})
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		if pgErr.ConstraintName == "users_email_key" {
@@ -112,14 +121,84 @@ func (s *PostgresStore) CreateSession(
 	})
 }
 
-// Session returns the session with this token hash, or ErrNoSession when there's
-// none, or it has expired.
+// Session returns the session with this token hash, and the role its user has
+// today. It's ErrNoSession when there's no such session, when it has expired,
+// and when the user isn't a member of its organization any more.
 func (s *PostgresStore) Session(ctx context.Context, tokenHash []byte) (Session, error) {
 	row, err := s.q.GetSession(ctx, tokenHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
-	return Session(row), err
+	if err != nil {
+		return Session{}, err
+	}
+	session := Session{
+		UserID: row.UserID, OrganizationID: row.OrganizationID, ExpiresAt: row.ExpiresAt,
+		Email: row.Email, VerifiedAt: row.VerifiedAt,
+	}
+	// The third place we pick the tenant ourselves. The session's own row names it.
+	member := db.GetMembershipParams{TenantID: row.OrganizationID, UserID: &row.UserID}
+	err = tenant.InTx(tenant.With(ctx, row.OrganizationID), s.db, func(tx pgx.Tx) error {
+		m, err := s.q.WithTx(tx).GetMembership(ctx, member)
+		session.Role, session.Permissions = m.Role, permissionsOf(m.Role, m.Permissions)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrNoSession
+	}
+	return session, err
+}
+
+// AcceptInvitation uses up an invitation, and makes its address a member of the
+// organization that sent it. With no userID the address gets a new account,
+// with this password hash. The invitation goes, and the user and the membership
+// arrive, in one transaction. All of it, or none of it.
+func (s *PostgresStore) AcceptInvitation(
+	ctx context.Context, slug string, tokenHash []byte, userID *uuid.UUID, hash string,
+) (User, uuid.UUID, error) {
+	org, err := s.q.GetOrganizationBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, uuid.Nil(), ErrBadLink
+	}
+	if err != nil {
+		return User{}, uuid.Nil(), err
+	}
+	var user db.User
+	// The link names the organization, so we work as that tenant. Only the
+	// token decides whether there's anything in it for this caller.
+	err = s.inTenant(tenant.With(ctx, org.ID), func(q *db.Queries, _ uuid.UUID) error {
+		inv, err := q.UseInvitation(ctx, db.UseInvitationParams{TenantID: org.ID, TokenHash: tokenHash})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrBadLink
+		}
+		if err != nil {
+			return err
+		}
+		if userID == nil {
+			// They clicked a link we sent to this address. So it's theirs.
+			user, err = q.CreateVerifiedUser(ctx, db.CreateVerifiedUserParams{
+				Email: inv.Email, PasswordHash: hash,
+			})
+		} else {
+			user, err = q.GetUser(ctx, *userID)
+		}
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(user.Email, inv.Email) {
+			return ErrNotInvited
+		}
+		return q.AddMember(ctx, db.AddMemberParams{
+			TenantID: org.ID, UserID: &user.ID, Email: inv.Email, Role: inv.Role, RoleID: inv.RoleID,
+		})
+	})
+	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		if pgErr.ConstraintName == "users_email_key" {
+			return User{}, org.ID, ErrEmailTaken
+		}
+		return User{}, org.ID, ErrMemberExists
+	}
+	return User(user), org.ID, err
 }
 
 // DeleteSession ends a session. Ending one that's already gone is fine.

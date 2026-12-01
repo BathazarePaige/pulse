@@ -34,18 +34,21 @@ func (a *API) setCookie(w http.ResponseWriter, token string, maxAge int) {
 	})
 }
 
-// account is the public JSON for who's logged in. The token isn't in it.
+// account is the public JSON for who's logged in. The token isn't in it. The
+// role and its permissions are only there when the session was looked up.
 type account struct {
-	UserID         string `json:"user_id"`
-	Email          string `json:"email"`
-	Verified       bool   `json:"verified"`
-	OrganizationID string `json:"organization_id"`
+	UserID         string   `json:"user_id"`
+	Email          string   `json:"email"`
+	Verified       bool     `json:"verified"`
+	OrganizationID string   `json:"organization_id"`
+	Role           string   `json:"role,omitempty"`
+	Permissions    []string `json:"permissions,omitempty"`
 }
 
 func publicAccount(s *identityv1.Session) account {
 	return account{
 		UserID: s.GetUserId(), Email: s.GetEmail(), Verified: s.GetVerified(),
-		OrganizationID: s.GetOrganizationId(),
+		OrganizationID: s.GetOrganizationId(), Role: s.GetRole(), Permissions: s.GetPermissions(),
 	}
 }
 

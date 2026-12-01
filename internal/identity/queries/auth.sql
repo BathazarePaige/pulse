@@ -12,12 +12,22 @@ UPDATE users SET password_hash = $2 WHERE id = $1;
 -- name: GetOrganizationBySlug :one
 SELECT * FROM organizations WHERE slug = $1;
 
--- name: AddOwner :exec
-INSERT INTO members (tenant_id, user_id, email, role)
-VALUES ($1, $2, $3, 'owner');
+-- name: CreateVerifiedUser :one
+INSERT INTO users (email, password_hash, verified_at)
+VALUES ($1, $2, now())
+RETURNING *;
+
+-- name: GetUser :one
+SELECT * FROM users WHERE id = $1;
 
 -- name: IsMember :one
 SELECT EXISTS (SELECT 1 FROM members WHERE tenant_id = $1 AND user_id = $2);
+
+-- name: GetMembership :one
+SELECT coalesce(m.role, r.name)::text AS role, r.permissions
+FROM members m
+LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+WHERE m.tenant_id = $1 AND m.user_id = $2;
 
 -- name: CreateSession :exec
 INSERT INTO sessions (token_hash, user_id, organization_id, expires_at)
