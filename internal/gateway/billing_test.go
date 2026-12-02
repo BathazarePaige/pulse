@@ -19,6 +19,7 @@ type fakeBilling struct {
 	err                                   error
 	ctx                                   context.Context
 	price                                 string
+	event                                 *billingv1.ReceivePaymentEventRequest
 }
 
 func (f *fakeBilling) ListPlans(
@@ -74,5 +75,34 @@ func TestBillingRoutes(t *testing.T) {
 	rec = call(api, "POST", "/v1/subscription/preview", body, "Cookie", "pulse_session=adas-token")
 	if rec.Code != 403 || !strings.Contains(rec.Body.String(), "billing:manage") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+}
+
+func (f *fakeBilling) ReceivePaymentEvent(
+	ctx context.Context, req *billingv1.ReceivePaymentEventRequest,
+) (*billingv1.ReceivePaymentEventResponse, error) {
+	f.ctx, f.event = ctx, req
+	return &billingv1.ReceivePaymentEventResponse{}, f.err
+}
+
+// The provider's server calls the webhook with no session, and none of the
+// headers a browser adds, so the cross-origin protection lets it through. The
+// body reaches billing byte for byte, with its signature. A page on another
+// site that tries the same is stopped.
+func TestPaymentWebhook(t *testing.T) {
+	billing := &fakeBilling{}
+	api := New(quiet, signer, &fakeAuth{}, nil, nil, nil, nil, billing, false).Handler()
+
+	const body = `{"id": "evt_1",  "type": "charge.succeeded"}`
+	rec := call(api, "POST", "/v1/webhooks/payfake", body, "Payfake-Signature", "t=1,v1=ab")
+	if got := billing.event; rec.Code != 200 || string(got.GetPayload()) != body ||
+		got.GetSignature() != "t=1,v1=ab" || got.GetProvider() != "payfake" {
+		t.Fatalf("got %d, and billing got %v", rec.Code, got)
+	}
+
+	billing.event = nil
+	rec = call(api, "POST", "/v1/webhooks/payfake", body, "Sec-Fetch-Site", "cross-site")
+	if rec.Code != 403 || billing.event != nil {
+		t.Fatalf("from another site: got %d, and billing got %v", rec.Code, billing.event)
 	}
 }

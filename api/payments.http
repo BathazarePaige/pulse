@@ -1,0 +1,87 @@
+@gateway = http://localhost:8080
+@payfake = http://localhost:8090
+
+### Ada signs up, and her trial starts
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### Ada gives a way to pay: a token from the provider's page, never a card
+# @name adaPays
+PUT {{gateway}}/v1/payment-method
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "token": "tok_visa" }
+
+### Acme's invoices
+# @name invoices
+GET {{gateway}}/v1/invoices
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The first one, with its lines
+# @name invoice
+GET {{gateway}}/v1/invoices/{{invoices.response.body.invoices[0].id}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### What is Acme paying for now?
+# @name subscription
+GET {{gateway}}/v1/subscription
+Cookie: {{ada.response.headers.set-cookie}}
+
+### What payfake was asked for
+# @name charges
+GET {{payfake}}/v1/charges
+Authorization: Bearer sk_test_payfake
+
+### Hank signs up for Globex
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### Hank's way to pay is a card that declines
+# @name hankPays
+PUT {{gateway}}/v1/payment-method
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "token": "tok_declined" }
+
+### Hank doesn't wait for his trial to end
+# @name start
+POST {{gateway}}/v1/subscription/start
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Globex's invoices
+# @name hankInvoices
+GET {{gateway}}/v1/invoices
+Cookie: {{hank.response.headers.set-cookie}}
+
+### What is Globex paying for now?
+# @name hankSubscription
+GET {{gateway}}/v1/subscription
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Every event payfake has sent us
+# @name events
+GET {{payfake}}/v1/events
+Authorization: Bearer sk_test_payfake
+
+### payfake isn't sure we got Ada's, and sends it again
+# @name resend
+POST {{payfake}}/v1/events/{{events.response.body.events[0].id}}/resend
+Authorization: Bearer sk_test_payfake

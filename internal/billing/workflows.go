@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
+	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/events"
 )
 
@@ -59,13 +60,38 @@ func (w *Workflows) Tell(ctx context.Context, _ pgx.Tx, e events.Event) error {
 	return err
 }
 
+// Paid is the handler for the news of an invoice's payment. The subscription's
+// workflow hears it as a signal.
+func (w *Workflows) Paid(ctx context.Context, _ pgx.Tx, e events.Event) error {
+	var msg billingv1.InvoicePayment
+	if err := e.Decode(&msg); err != nil {
+		return err
+	}
+	sub, err := uuid.Parse(msg.GetSubscriptionId())
+	if err != nil {
+		return err
+	}
+	inv, err := uuid.Parse(msg.GetInvoiceId())
+	if err != nil {
+		return err
+	}
+	news := Outcome{Invoice: inv, Paid: e.Type == events.InvoicePaid, Reason: msg.GetReason()}
+	id := WorkflowID(Snapshot{Tenant: e.Tenant, ID: sub})
+	err = w.client.SignalWorkflow(ctx, id, "", SignalPayment, news)
+	var gone *serviceerror.NotFound
+	if errors.As(err, &gone) {
+		return nil // the story is over: there's nobody left to tell
+	}
+	return err
+}
+
 // RunWorker returns billing's worker, for server.Go. It runs the subscription
 // workflows and their activities from the billing task queue, until ctx ends.
-func RunWorker(c client.Client, store *Store) func(ctx context.Context) error {
+func RunWorker(c client.Client, store *Store, provider pay.Provider) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		w := worker.New(c, TaskQueue, worker.Options{})
 		w.RegisterWorkflow(Lifecycle)
-		w.RegisterActivity(&Activities{store: store})
+		w.RegisterActivity(&Activities{store: store, provider: provider})
 		if err := w.Start(); err != nil {
 			return err
 		}

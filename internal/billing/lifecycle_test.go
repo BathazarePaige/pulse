@@ -9,14 +9,15 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 const days = 24 * time.Hour
 
-// A year and a month of Acme's subscription, on the real store, with time
-// skipped: the trial, paying from day three, a downgrade, a cancel and its
-// undo, and a renewal every month, until the run hands over to a new one.
+// A year of Acme's subscription, on the real store, with time skipped: the
+// trial, paying from day three, a downgrade, a cancel and its undo, and an
+// invoice every month, paid, until the run hands over to a new one.
 func TestAYearInMilliseconds(t *testing.T) {
 	s := newStore(t)
 	acme, e := signUp(t, s)
@@ -33,9 +34,13 @@ func TestAYearInMilliseconds(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := s.SaveAccount(acme, Account{Customer: "cus_test", Method: "pm_test"}); err != nil {
+		t.Fatal(err)
+	}
+
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
-	env.RegisterActivity(&Activities{store: s})
+	env.RegisterActivity(&Activities{store: s, provider: &fakeProvider{store: s, outcome: pay.Succeeded}})
 	// What the API does: a change in the store, then the news, as a signal.
 	change := func(after time.Duration, do func(at time.Time) (Subscription, error)) {
 		env.RegisterDelayedCallback(func() {
@@ -46,7 +51,7 @@ func TestAYearInMilliseconds(t *testing.T) {
 			env.SignalWorkflow(SignalChanged, snapshot(org, sub))
 		}, after)
 	}
-	change(3*days, func(at time.Time) (Subscription, error) { return s.Apply(acme, TrialConverted, at) })
+	change(3*days, func(at time.Time) (Subscription, error) { return s.PayNow(acme, at) })
 	change(10*days, func(at time.Time) (Subscription, error) {
 		sub, _, err := s.ChangePrice(acme, starter, at)
 		return sub, err
@@ -62,10 +67,10 @@ func TestAYearInMilliseconds(t *testing.T) {
 	if err := env.GetWorkflowError(); !errors.As(err, &next) {
 		t.Fatalf("the workflow ended with %v, want it to continue as new", err)
 	}
-	// Pro from day three, then Starter for twelve renewals.
-	want := append([]int64{2900}, slices.Repeat([]int64{900}, 12)...)
-	if got := owed(t, s, acme); !slices.Equal(got, want) {
-		t.Fatalf("owes %v, want %v", got, want)
+	// Pro from day three, then Starter for eleven renewals: twelve invoices, all paid.
+	want := append([]int64{2900}, slices.Repeat([]int64{900}, 11)...)
+	if got := billed(t, s, acme); !slices.Equal(got, want) {
+		t.Fatalf("billed %v, want %v", got, want)
 	}
 	lasted := env.Now().Sub(start)
 	t.Logf("%.0f days of a subscription in %v", lasted.Hours()/24, took.Round(time.Millisecond))

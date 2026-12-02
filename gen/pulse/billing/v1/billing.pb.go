@@ -979,6 +979,519 @@ func (x *UndoCancelResponse) GetSubscription() *Subscription {
 	return nil
 }
 
+type AttachPaymentMethodRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// From the provider's page, like tok_visa.
+	Token         string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachPaymentMethodRequest) Reset() {
+	*x = AttachPaymentMethodRequest{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachPaymentMethodRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachPaymentMethodRequest) ProtoMessage() {}
+
+func (x *AttachPaymentMethodRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachPaymentMethodRequest.ProtoReflect.Descriptor instead.
+func (*AttachPaymentMethodRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *AttachPaymentMethodRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type AttachPaymentMethodResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachPaymentMethodResponse) Reset() {
+	*x = AttachPaymentMethodResponse{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachPaymentMethodResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachPaymentMethodResponse) ProtoMessage() {}
+
+func (x *AttachPaymentMethodResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachPaymentMethodResponse.ProtoReflect.Descriptor instead.
+func (*AttachPaymentMethodResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{20}
+}
+
+// An Invoice is what an organization owes for one period. Once it's open,
+// nothing on it changes.
+type Invoice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Ours, in order, with no gaps. Zero while it's a draft.
+	Number int64 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
+	// "draft", "open", "paid", "void" or "uncollectible".
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	PeriodStart   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=period_start,json=periodStart,proto3" json:"period_start,omitempty"`
+	PeriodEnd     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=period_end,json=periodEnd,proto3" json:"period_end,omitempty"`
+	Total         *Money                 `protobuf:"bytes,6,opt,name=total,proto3" json:"total,omitempty"`
+	Lines         []*Line                `protobuf:"bytes,7,rep,name=lines,proto3" json:"lines,omitempty"`
+	PaidAt        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Invoice) Reset() {
+	*x = Invoice{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Invoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Invoice) ProtoMessage() {}
+
+func (x *Invoice) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Invoice.ProtoReflect.Descriptor instead.
+func (*Invoice) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Invoice) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Invoice) GetNumber() int64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *Invoice) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Invoice) GetPeriodStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodStart
+	}
+	return nil
+}
+
+func (x *Invoice) GetPeriodEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodEnd
+	}
+	return nil
+}
+
+func (x *Invoice) GetTotal() *Money {
+	if x != nil {
+		return x.Total
+	}
+	return nil
+}
+
+func (x *Invoice) GetLines() []*Line {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *Invoice) GetPaidAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PaidAt
+	}
+	return nil
+}
+
+type Line struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Description   string                 `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`
+	Amount        *Money                 `protobuf:"bytes,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Line) Reset() {
+	*x = Line{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Line) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Line) ProtoMessage() {}
+
+func (x *Line) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Line.ProtoReflect.Descriptor instead.
+func (*Line) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *Line) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Line) GetAmount() *Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+type ListInvoicesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInvoicesRequest) Reset() {
+	*x = ListInvoicesRequest{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInvoicesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInvoicesRequest) ProtoMessage() {}
+
+func (x *ListInvoicesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInvoicesRequest.ProtoReflect.Descriptor instead.
+func (*ListInvoicesRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{23}
+}
+
+type ListInvoicesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Invoices      []*Invoice             `protobuf:"bytes,1,rep,name=invoices,proto3" json:"invoices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInvoicesResponse) Reset() {
+	*x = ListInvoicesResponse{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInvoicesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInvoicesResponse) ProtoMessage() {}
+
+func (x *ListInvoicesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInvoicesResponse.ProtoReflect.Descriptor instead.
+func (*ListInvoicesResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListInvoicesResponse) GetInvoices() []*Invoice {
+	if x != nil {
+		return x.Invoices
+	}
+	return nil
+}
+
+type GetInvoiceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInvoiceRequest) Reset() {
+	*x = GetInvoiceRequest{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInvoiceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInvoiceRequest) ProtoMessage() {}
+
+func (x *GetInvoiceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInvoiceRequest.ProtoReflect.Descriptor instead.
+func (*GetInvoiceRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetInvoiceRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type GetInvoiceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Invoice       *Invoice               `protobuf:"bytes,1,opt,name=invoice,proto3" json:"invoice,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInvoiceResponse) Reset() {
+	*x = GetInvoiceResponse{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInvoiceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInvoiceResponse) ProtoMessage() {}
+
+func (x *GetInvoiceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInvoiceResponse.ProtoReflect.Descriptor instead.
+func (*GetInvoiceResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetInvoiceResponse) GetInvoice() *Invoice {
+	if x != nil {
+		return x.Invoice
+	}
+	return nil
+}
+
+type ReceivePaymentEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Who sent it, like "payfake".
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// The signature header, as it arrived.
+	Signature string `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
+	// The body, byte for byte: the signature is over these exact bytes.
+	Payload       []byte `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReceivePaymentEventRequest) Reset() {
+	*x = ReceivePaymentEventRequest{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReceivePaymentEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReceivePaymentEventRequest) ProtoMessage() {}
+
+func (x *ReceivePaymentEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReceivePaymentEventRequest.ProtoReflect.Descriptor instead.
+func (*ReceivePaymentEventRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ReceivePaymentEventRequest) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ReceivePaymentEventRequest) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+func (x *ReceivePaymentEventRequest) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type ReceivePaymentEventResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// We had this event already, and it changed nothing.
+	Duplicate     bool `protobuf:"varint,1,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReceivePaymentEventResponse) Reset() {
+	*x = ReceivePaymentEventResponse{}
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReceivePaymentEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReceivePaymentEventResponse) ProtoMessage() {}
+
+func (x *ReceivePaymentEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_billing_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReceivePaymentEventResponse.ProtoReflect.Descriptor instead.
+func (*ReceivePaymentEventResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_billing_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ReceivePaymentEventResponse) GetDuplicate() bool {
+	if x != nil {
+		return x.Duplicate
+	}
+	return false
+}
+
 var File_pulse_billing_v1_billing_proto protoreflect.FileDescriptor
 
 const file_pulse_billing_v1_billing_proto_rawDesc = "" +
@@ -1036,7 +1549,37 @@ const file_pulse_billing_v1_billing_proto_rawDesc = "" +
 	"\fsubscription\x18\x01 \x01(\v2\x1e.pulse.billing.v1.SubscriptionR\fsubscription\"\x13\n" +
 	"\x11UndoCancelRequest\"X\n" +
 	"\x12UndoCancelResponse\x12B\n" +
-	"\fsubscription\x18\x01 \x01(\v2\x1e.pulse.billing.v1.SubscriptionR\fsubscription2\xc2\x06\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x1e.pulse.billing.v1.SubscriptionR\fsubscription\"2\n" +
+	"\x1aAttachPaymentMethodRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\x1d\n" +
+	"\x1bAttachPaymentMethodResponse\"\xd5\x02\n" +
+	"\aInvoice\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12=\n" +
+	"\fperiod_start\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vperiodStart\x129\n" +
+	"\n" +
+	"period_end\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12-\n" +
+	"\x05total\x18\x06 \x01(\v2\x17.pulse.billing.v1.MoneyR\x05total\x12,\n" +
+	"\x05lines\x18\a \x03(\v2\x16.pulse.billing.v1.LineR\x05lines\x123\n" +
+	"\apaid_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x06paidAt\"Y\n" +
+	"\x04Line\x12 \n" +
+	"\vdescription\x18\x01 \x01(\tR\vdescription\x12/\n" +
+	"\x06amount\x18\x02 \x01(\v2\x17.pulse.billing.v1.MoneyR\x06amount\"\x15\n" +
+	"\x13ListInvoicesRequest\"M\n" +
+	"\x14ListInvoicesResponse\x125\n" +
+	"\binvoices\x18\x01 \x03(\v2\x19.pulse.billing.v1.InvoiceR\binvoices\"#\n" +
+	"\x11GetInvoiceRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"I\n" +
+	"\x12GetInvoiceResponse\x123\n" +
+	"\ainvoice\x18\x01 \x01(\v2\x19.pulse.billing.v1.InvoiceR\ainvoice\"p\n" +
+	"\x1aReceivePaymentEventRequest\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1c\n" +
+	"\tsignature\x18\x02 \x01(\tR\tsignature\x12\x18\n" +
+	"\apayload\x18\x03 \x01(\fR\apayload\";\n" +
+	"\x1bReceivePaymentEventResponse\x12\x1c\n" +
+	"\tduplicate\x18\x01 \x01(\bR\tduplicate2\xa1\n" +
+	"\n" +
 	"\x0eBillingService\x12Z\n" +
 	"\tListPlans\x12\".pulse.billing.v1.ListPlansRequest\x1a#.pulse.billing.v1.ListPlansResponse\"\x04\x90\xb5\x18\x01\x12x\n" +
 	"\x0fGetSubscription\x12(.pulse.billing.v1.GetSubscriptionRequest\x1a).pulse.billing.v1.GetSubscriptionResponse\"\x10\x8a\xb5\x18\fbilling:read\x12\x80\x01\n" +
@@ -1045,7 +1588,12 @@ const file_pulse_billing_v1_billing_proto_rawDesc = "" +
 	"\vChangePrice\x12$.pulse.billing.v1.ChangePriceRequest\x1a%.pulse.billing.v1.ChangePriceResponse\"\x12\x8a\xb5\x18\x0ebilling:manage\x12\x83\x01\n" +
 	"\x12CancelSubscription\x12+.pulse.billing.v1.CancelSubscriptionRequest\x1a,.pulse.billing.v1.CancelSubscriptionResponse\"\x12\x8a\xb5\x18\x0ebilling:manage\x12k\n" +
 	"\n" +
-	"UndoCancel\x12#.pulse.billing.v1.UndoCancelRequest\x1a$.pulse.billing.v1.UndoCancelResponse\"\x12\x8a\xb5\x18\x0ebilling:manageB\xc2\x01\n" +
+	"UndoCancel\x12#.pulse.billing.v1.UndoCancelRequest\x1a$.pulse.billing.v1.UndoCancelResponse\"\x12\x8a\xb5\x18\x0ebilling:manage\x12\x86\x01\n" +
+	"\x13AttachPaymentMethod\x12,.pulse.billing.v1.AttachPaymentMethodRequest\x1a-.pulse.billing.v1.AttachPaymentMethodResponse\"\x12\x8a\xb5\x18\x0ebilling:manage\x12o\n" +
+	"\fListInvoices\x12%.pulse.billing.v1.ListInvoicesRequest\x1a&.pulse.billing.v1.ListInvoicesResponse\"\x10\x8a\xb5\x18\fbilling:read\x12i\n" +
+	"\n" +
+	"GetInvoice\x12#.pulse.billing.v1.GetInvoiceRequest\x1a$.pulse.billing.v1.GetInvoiceResponse\"\x10\x8a\xb5\x18\fbilling:read\x12x\n" +
+	"\x13ReceivePaymentEvent\x12,.pulse.billing.v1.ReceivePaymentEventRequest\x1a-.pulse.billing.v1.ReceivePaymentEventResponse\"\x04\x90\xb5\x18\x01B\xc2\x01\n" +
 	"\x14com.pulse.billing.v1B\fBillingProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/billing/v1;billingv1\xa2\x02\x03PBX\xaa\x02\x10Pulse.Billing.V1\xca\x02\x10Pulse\\Billing\\V1\xe2\x02\x1cPulse\\Billing\\V1\\GPBMetadata\xea\x02\x12Pulse::Billing::V1b\x06proto3"
 
 var (
@@ -1060,40 +1608,50 @@ func file_pulse_billing_v1_billing_proto_rawDescGZIP() []byte {
 	return file_pulse_billing_v1_billing_proto_rawDescData
 }
 
-var file_pulse_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_pulse_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_pulse_billing_v1_billing_proto_goTypes = []any{
-	(*Money)(nil),                      // 0: pulse.billing.v1.Money
-	(*Price)(nil),                      // 1: pulse.billing.v1.Price
-	(*Plan)(nil),                       // 2: pulse.billing.v1.Plan
-	(*Subscription)(nil),               // 3: pulse.billing.v1.Subscription
-	(*Change)(nil),                     // 4: pulse.billing.v1.Change
-	(*ListPlansRequest)(nil),           // 5: pulse.billing.v1.ListPlansRequest
-	(*ListPlansResponse)(nil),          // 6: pulse.billing.v1.ListPlansResponse
-	(*GetSubscriptionRequest)(nil),     // 7: pulse.billing.v1.GetSubscriptionRequest
-	(*GetSubscriptionResponse)(nil),    // 8: pulse.billing.v1.GetSubscriptionResponse
-	(*StartSubscriptionRequest)(nil),   // 9: pulse.billing.v1.StartSubscriptionRequest
-	(*StartSubscriptionResponse)(nil),  // 10: pulse.billing.v1.StartSubscriptionResponse
-	(*PreviewChangeRequest)(nil),       // 11: pulse.billing.v1.PreviewChangeRequest
-	(*PreviewChangeResponse)(nil),      // 12: pulse.billing.v1.PreviewChangeResponse
-	(*ChangePriceRequest)(nil),         // 13: pulse.billing.v1.ChangePriceRequest
-	(*ChangePriceResponse)(nil),        // 14: pulse.billing.v1.ChangePriceResponse
-	(*CancelSubscriptionRequest)(nil),  // 15: pulse.billing.v1.CancelSubscriptionRequest
-	(*CancelSubscriptionResponse)(nil), // 16: pulse.billing.v1.CancelSubscriptionResponse
-	(*UndoCancelRequest)(nil),          // 17: pulse.billing.v1.UndoCancelRequest
-	(*UndoCancelResponse)(nil),         // 18: pulse.billing.v1.UndoCancelResponse
-	(*timestamppb.Timestamp)(nil),      // 19: google.protobuf.Timestamp
+	(*Money)(nil),                       // 0: pulse.billing.v1.Money
+	(*Price)(nil),                       // 1: pulse.billing.v1.Price
+	(*Plan)(nil),                        // 2: pulse.billing.v1.Plan
+	(*Subscription)(nil),                // 3: pulse.billing.v1.Subscription
+	(*Change)(nil),                      // 4: pulse.billing.v1.Change
+	(*ListPlansRequest)(nil),            // 5: pulse.billing.v1.ListPlansRequest
+	(*ListPlansResponse)(nil),           // 6: pulse.billing.v1.ListPlansResponse
+	(*GetSubscriptionRequest)(nil),      // 7: pulse.billing.v1.GetSubscriptionRequest
+	(*GetSubscriptionResponse)(nil),     // 8: pulse.billing.v1.GetSubscriptionResponse
+	(*StartSubscriptionRequest)(nil),    // 9: pulse.billing.v1.StartSubscriptionRequest
+	(*StartSubscriptionResponse)(nil),   // 10: pulse.billing.v1.StartSubscriptionResponse
+	(*PreviewChangeRequest)(nil),        // 11: pulse.billing.v1.PreviewChangeRequest
+	(*PreviewChangeResponse)(nil),       // 12: pulse.billing.v1.PreviewChangeResponse
+	(*ChangePriceRequest)(nil),          // 13: pulse.billing.v1.ChangePriceRequest
+	(*ChangePriceResponse)(nil),         // 14: pulse.billing.v1.ChangePriceResponse
+	(*CancelSubscriptionRequest)(nil),   // 15: pulse.billing.v1.CancelSubscriptionRequest
+	(*CancelSubscriptionResponse)(nil),  // 16: pulse.billing.v1.CancelSubscriptionResponse
+	(*UndoCancelRequest)(nil),           // 17: pulse.billing.v1.UndoCancelRequest
+	(*UndoCancelResponse)(nil),          // 18: pulse.billing.v1.UndoCancelResponse
+	(*AttachPaymentMethodRequest)(nil),  // 19: pulse.billing.v1.AttachPaymentMethodRequest
+	(*AttachPaymentMethodResponse)(nil), // 20: pulse.billing.v1.AttachPaymentMethodResponse
+	(*Invoice)(nil),                     // 21: pulse.billing.v1.Invoice
+	(*Line)(nil),                        // 22: pulse.billing.v1.Line
+	(*ListInvoicesRequest)(nil),         // 23: pulse.billing.v1.ListInvoicesRequest
+	(*ListInvoicesResponse)(nil),        // 24: pulse.billing.v1.ListInvoicesResponse
+	(*GetInvoiceRequest)(nil),           // 25: pulse.billing.v1.GetInvoiceRequest
+	(*GetInvoiceResponse)(nil),          // 26: pulse.billing.v1.GetInvoiceResponse
+	(*ReceivePaymentEventRequest)(nil),  // 27: pulse.billing.v1.ReceivePaymentEventRequest
+	(*ReceivePaymentEventResponse)(nil), // 28: pulse.billing.v1.ReceivePaymentEventResponse
+	(*timestamppb.Timestamp)(nil),       // 29: google.protobuf.Timestamp
 }
 var file_pulse_billing_v1_billing_proto_depIdxs = []int32{
 	0,  // 0: pulse.billing.v1.Price.amount:type_name -> pulse.billing.v1.Money
 	1,  // 1: pulse.billing.v1.Plan.prices:type_name -> pulse.billing.v1.Price
-	19, // 2: pulse.billing.v1.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
-	19, // 3: pulse.billing.v1.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
-	19, // 4: pulse.billing.v1.Subscription.trial_end:type_name -> google.protobuf.Timestamp
-	19, // 5: pulse.billing.v1.Change.effective_at:type_name -> google.protobuf.Timestamp
+	29, // 2: pulse.billing.v1.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
+	29, // 3: pulse.billing.v1.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
+	29, // 4: pulse.billing.v1.Subscription.trial_end:type_name -> google.protobuf.Timestamp
+	29, // 5: pulse.billing.v1.Change.effective_at:type_name -> google.protobuf.Timestamp
 	0,  // 6: pulse.billing.v1.Change.credit:type_name -> pulse.billing.v1.Money
 	0,  // 7: pulse.billing.v1.Change.charge:type_name -> pulse.billing.v1.Money
 	0,  // 8: pulse.billing.v1.Change.total:type_name -> pulse.billing.v1.Money
-	19, // 9: pulse.billing.v1.Change.period_end:type_name -> google.protobuf.Timestamp
+	29, // 9: pulse.billing.v1.Change.period_end:type_name -> google.protobuf.Timestamp
 	2,  // 10: pulse.billing.v1.ListPlansResponse.plans:type_name -> pulse.billing.v1.Plan
 	3,  // 11: pulse.billing.v1.GetSubscriptionResponse.subscription:type_name -> pulse.billing.v1.Subscription
 	3,  // 12: pulse.billing.v1.StartSubscriptionResponse.subscription:type_name -> pulse.billing.v1.Subscription
@@ -1102,25 +1660,41 @@ var file_pulse_billing_v1_billing_proto_depIdxs = []int32{
 	4,  // 15: pulse.billing.v1.ChangePriceResponse.change:type_name -> pulse.billing.v1.Change
 	3,  // 16: pulse.billing.v1.CancelSubscriptionResponse.subscription:type_name -> pulse.billing.v1.Subscription
 	3,  // 17: pulse.billing.v1.UndoCancelResponse.subscription:type_name -> pulse.billing.v1.Subscription
-	5,  // 18: pulse.billing.v1.BillingService.ListPlans:input_type -> pulse.billing.v1.ListPlansRequest
-	7,  // 19: pulse.billing.v1.BillingService.GetSubscription:input_type -> pulse.billing.v1.GetSubscriptionRequest
-	9,  // 20: pulse.billing.v1.BillingService.StartSubscription:input_type -> pulse.billing.v1.StartSubscriptionRequest
-	11, // 21: pulse.billing.v1.BillingService.PreviewChange:input_type -> pulse.billing.v1.PreviewChangeRequest
-	13, // 22: pulse.billing.v1.BillingService.ChangePrice:input_type -> pulse.billing.v1.ChangePriceRequest
-	15, // 23: pulse.billing.v1.BillingService.CancelSubscription:input_type -> pulse.billing.v1.CancelSubscriptionRequest
-	17, // 24: pulse.billing.v1.BillingService.UndoCancel:input_type -> pulse.billing.v1.UndoCancelRequest
-	6,  // 25: pulse.billing.v1.BillingService.ListPlans:output_type -> pulse.billing.v1.ListPlansResponse
-	8,  // 26: pulse.billing.v1.BillingService.GetSubscription:output_type -> pulse.billing.v1.GetSubscriptionResponse
-	10, // 27: pulse.billing.v1.BillingService.StartSubscription:output_type -> pulse.billing.v1.StartSubscriptionResponse
-	12, // 28: pulse.billing.v1.BillingService.PreviewChange:output_type -> pulse.billing.v1.PreviewChangeResponse
-	14, // 29: pulse.billing.v1.BillingService.ChangePrice:output_type -> pulse.billing.v1.ChangePriceResponse
-	16, // 30: pulse.billing.v1.BillingService.CancelSubscription:output_type -> pulse.billing.v1.CancelSubscriptionResponse
-	18, // 31: pulse.billing.v1.BillingService.UndoCancel:output_type -> pulse.billing.v1.UndoCancelResponse
-	25, // [25:32] is the sub-list for method output_type
-	18, // [18:25] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	29, // 18: pulse.billing.v1.Invoice.period_start:type_name -> google.protobuf.Timestamp
+	29, // 19: pulse.billing.v1.Invoice.period_end:type_name -> google.protobuf.Timestamp
+	0,  // 20: pulse.billing.v1.Invoice.total:type_name -> pulse.billing.v1.Money
+	22, // 21: pulse.billing.v1.Invoice.lines:type_name -> pulse.billing.v1.Line
+	29, // 22: pulse.billing.v1.Invoice.paid_at:type_name -> google.protobuf.Timestamp
+	0,  // 23: pulse.billing.v1.Line.amount:type_name -> pulse.billing.v1.Money
+	21, // 24: pulse.billing.v1.ListInvoicesResponse.invoices:type_name -> pulse.billing.v1.Invoice
+	21, // 25: pulse.billing.v1.GetInvoiceResponse.invoice:type_name -> pulse.billing.v1.Invoice
+	5,  // 26: pulse.billing.v1.BillingService.ListPlans:input_type -> pulse.billing.v1.ListPlansRequest
+	7,  // 27: pulse.billing.v1.BillingService.GetSubscription:input_type -> pulse.billing.v1.GetSubscriptionRequest
+	9,  // 28: pulse.billing.v1.BillingService.StartSubscription:input_type -> pulse.billing.v1.StartSubscriptionRequest
+	11, // 29: pulse.billing.v1.BillingService.PreviewChange:input_type -> pulse.billing.v1.PreviewChangeRequest
+	13, // 30: pulse.billing.v1.BillingService.ChangePrice:input_type -> pulse.billing.v1.ChangePriceRequest
+	15, // 31: pulse.billing.v1.BillingService.CancelSubscription:input_type -> pulse.billing.v1.CancelSubscriptionRequest
+	17, // 32: pulse.billing.v1.BillingService.UndoCancel:input_type -> pulse.billing.v1.UndoCancelRequest
+	19, // 33: pulse.billing.v1.BillingService.AttachPaymentMethod:input_type -> pulse.billing.v1.AttachPaymentMethodRequest
+	23, // 34: pulse.billing.v1.BillingService.ListInvoices:input_type -> pulse.billing.v1.ListInvoicesRequest
+	25, // 35: pulse.billing.v1.BillingService.GetInvoice:input_type -> pulse.billing.v1.GetInvoiceRequest
+	27, // 36: pulse.billing.v1.BillingService.ReceivePaymentEvent:input_type -> pulse.billing.v1.ReceivePaymentEventRequest
+	6,  // 37: pulse.billing.v1.BillingService.ListPlans:output_type -> pulse.billing.v1.ListPlansResponse
+	8,  // 38: pulse.billing.v1.BillingService.GetSubscription:output_type -> pulse.billing.v1.GetSubscriptionResponse
+	10, // 39: pulse.billing.v1.BillingService.StartSubscription:output_type -> pulse.billing.v1.StartSubscriptionResponse
+	12, // 40: pulse.billing.v1.BillingService.PreviewChange:output_type -> pulse.billing.v1.PreviewChangeResponse
+	14, // 41: pulse.billing.v1.BillingService.ChangePrice:output_type -> pulse.billing.v1.ChangePriceResponse
+	16, // 42: pulse.billing.v1.BillingService.CancelSubscription:output_type -> pulse.billing.v1.CancelSubscriptionResponse
+	18, // 43: pulse.billing.v1.BillingService.UndoCancel:output_type -> pulse.billing.v1.UndoCancelResponse
+	20, // 44: pulse.billing.v1.BillingService.AttachPaymentMethod:output_type -> pulse.billing.v1.AttachPaymentMethodResponse
+	24, // 45: pulse.billing.v1.BillingService.ListInvoices:output_type -> pulse.billing.v1.ListInvoicesResponse
+	26, // 46: pulse.billing.v1.BillingService.GetInvoice:output_type -> pulse.billing.v1.GetInvoiceResponse
+	28, // 47: pulse.billing.v1.BillingService.ReceivePaymentEvent:output_type -> pulse.billing.v1.ReceivePaymentEventResponse
+	37, // [37:48] is the sub-list for method output_type
+	26, // [26:37] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_pulse_billing_v1_billing_proto_init() }
@@ -1134,7 +1708,7 @@ func file_pulse_billing_v1_billing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_billing_v1_billing_proto_rawDesc), len(file_pulse_billing_v1_billing_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

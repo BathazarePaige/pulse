@@ -9,18 +9,22 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
+	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/money"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 // Handler serves BillingService, the contract in billing.proto.
 type Handler struct {
-	store *Store
+	store    *Store
+	provider pay.Provider
+	secret   string // what the provider signs its webhooks with
 }
 
-// NewHandler returns a Handler that keeps everything in store.
-func NewHandler(store *Store) *Handler {
-	return &Handler{store: store}
+// NewHandler returns a Handler that keeps everything in store, and gets paid
+// through provider.
+func NewHandler(store *Store, provider pay.Provider, webhookSecret string) *Handler {
+	return &Handler{store: store, provider: provider, secret: webhookSecret}
 }
 
 // ListPlans returns every plan on offer, with its prices.
@@ -55,11 +59,11 @@ func (h *Handler) GetSubscription(
 	return &billingv1.GetSubscriptionResponse{Subscription: toProto(sub)}, nil
 }
 
-// StartSubscription ends the trial now, and starts the first paid period.
+// StartSubscription ends the trial now, so its workflow charges it at once.
 func (h *Handler) StartSubscription(
 	ctx context.Context, _ *billingv1.StartSubscriptionRequest,
 ) (*billingv1.StartSubscriptionResponse, error) {
-	sub, err := h.store.Apply(ctx, TrialConverted, time.Now().UTC())
+	sub, err := h.store.PayNow(ctx, time.Now().UTC())
 	if err != nil {
 		return nil, coded(err)
 	}
@@ -133,8 +137,12 @@ func (h *Handler) UndoCancel(
 // coded gives an error from billing the code a caller can act on.
 func coded(err error) error {
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoInvoice):
 		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, pay.ErrRefused):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, ErrNoWayToPay), errors.Is(err, ErrWrongAmount):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, ErrNoSuchPrice):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrSamePrice), errors.Is(err, ErrOutside),

@@ -13,7 +13,19 @@ const (
 	TaskQueue     = "billing" // where billing's workers wait for work
 	SignalChanged = "changed" // the subscription changed, and here it is now
 	QueryStory    = "story"   // where the subscription is in its story
+	SignalPayment = "payment" // how an invoice's payment went
 )
+
+// An Outcome is the news of how an invoice's payment went.
+type Outcome struct {
+	Invoice uuid.UUID
+	Paid    bool
+	Reason  string
+}
+
+// paymentWait is how long we wait to hear how a charge went. A card answers
+// in seconds: an hour of silence means something is wrong.
+const paymentWait = time.Hour
 
 // A Snapshot is a subscription as its workflow knows it: whose it is, where
 // it is in its life, and when its trial or its period ends.
@@ -55,6 +67,7 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		return err
 	}
 	changed := workflow.GetSignalChannel(ctx, SignalChanged)
+	payments := workflow.GetSignalChannel(ctx, SignalPayment)
 	ctx = workflow.WithActivityOptions(ctx, tries)
 	var a *Activities
 	// Version 1 reminds a trial three days before it ends. A workflow that
@@ -94,6 +107,12 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 			remind = false // once is enough
 			continue
 		}
+		// Version 1 bills every period that starts, and waits to hear how it went.
+		if sub.Status != Canceled && workflow.GetVersion(ctx, "payments", workflow.DefaultVersion, 1) == 1 {
+			if err := collect(ctx, &sub, payments); err != nil {
+				return err
+			}
+		}
 		// A year of periods is plenty of history for one run. The next run
 		// starts from what we know now, and on the newest code.
 		if periods++; periods >= periodsPerRun && sub.Status != Canceled && changed.Len() == 0 {
@@ -101,4 +120,35 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		}
 	}
 	return nil
+}
+
+// collect bills the period that has just started: an invoice, a charge for it,
+// and then the news of how the charge went, or an hour without any. Either way,
+// Settle looks at the invoice itself, and moves the subscription on.
+func collect(ctx workflow.Context, sub *Snapshot, payments workflow.ReceiveChannel) error {
+	var a *Activities
+	var inv Invoice
+	if err := workflow.ExecuteActivity(ctx, a.Invoice, *sub).Get(ctx, &inv); err != nil {
+		return err
+	}
+	if inv.Status != Open {
+		return nil // nothing owed, or nothing to pay
+	}
+	if err := workflow.ExecuteActivity(ctx, a.Charge, *sub, inv).Get(ctx, nil); err != nil {
+		return err
+	}
+	wait, stop := workflow.WithCancel(ctx)
+	deadline := workflow.NewTimerWithOptions(wait, paymentWait, workflow.TimerOptions{Summary: "payment"})
+	for heard := false; !heard; {
+		workflow.NewSelector(ctx).
+			AddFuture(deadline, func(workflow.Future) { heard = true }).
+			AddReceive(payments, func(c workflow.ReceiveChannel, _ bool) {
+				var news Outcome
+				c.Receive(ctx, &news)
+				heard = news.Invoice == inv.ID
+			}).
+			Select(ctx)
+	}
+	stop() // a deadline we no longer wait for is canceled
+	return workflow.ExecuteActivity(ctx, a.Settle, *sub, inv.ID).Get(ctx, sub)
 }

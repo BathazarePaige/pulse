@@ -70,3 +70,10 @@ services:
       test: ["CMD", "temporal", "operator", "cluster", "health"]
       interval: 2s
       retries: 15
+
+  # Stripe's own mock of its API, for checking that our calls have the right
+  # shape. It keeps nothing and sends no webhooks, and it takes any test key.
+  stripe-mock:
+    image: stripe/stripe-mock:v0.206.0
+    ports:
+      - "12111:12111"

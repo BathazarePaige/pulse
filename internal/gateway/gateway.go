@@ -96,6 +96,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/subscription/price", a.identify(a.changePrice))
 	mux.HandleFunc("POST /v1/subscription/cancel", a.identify(a.cancelSubscription))
 	mux.HandleFunc("DELETE /v1/subscription/cancel", a.identify(a.undoCancel))
+	mux.HandleFunc("PUT /v1/payment-method", a.identify(a.attachPaymentMethod))
+	mux.HandleFunc("GET /v1/invoices", a.identify(a.listInvoices))
+	mux.HandleFunc("GET /v1/invoices/{id}", a.identify(a.getInvoice))
+	mux.HandleFunc("POST /v1/webhooks/payfake", a.anonymous(a.paymentEvent))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

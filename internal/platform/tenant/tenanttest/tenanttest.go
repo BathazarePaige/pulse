@@ -59,7 +59,13 @@ func NoLeak(t *testing.T, db *pgxpool.Pool, table, insert string, a, b uuid.UUID
 	}
 	for _, tt := range blocked {
 		t.Run(tt.name, func(t *testing.T) {
-			if n, err := rows(asA, tt.query, tt.arg); err != nil || n != 0 {
+			// A statement the role may not run at all reaches nothing either.
+			n, err := rows(asA, tt.query, tt.arg)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+				return
+			}
+			if err != nil || n != 0 {
 				t.Fatalf("tenant a reached %d rows of tenant b's (err: %v)", n, err)
 			}
 		})

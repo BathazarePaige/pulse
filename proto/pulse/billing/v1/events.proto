@@ -15,3 +15,13 @@ message SubscriptionChanged {
   bool cancel_at_period_end = 5;
   google.protobuf.Timestamp current_period_end = 6;
 }
+
+// How an invoice's payment went, on pulse.billing.invoice.paid and
+// pulse.billing.invoice.payment_failed.
+message InvoicePayment {
+  string invoice_id = 1;
+  string subscription_id = 2;
+  int64 number = 3;
+  // Why it failed.
+  string reason = 4;
+}

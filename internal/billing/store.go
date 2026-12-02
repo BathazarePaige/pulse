@@ -1,10 +1,12 @@
 package billing
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -102,19 +104,24 @@ func (s *Store) StartTrial(ctx context.Context, tx pgx.Tx, e events.Event) error
 // state, what it owes, and the event that says so commit together.
 func (s *Store) Apply(ctx context.Context, e Event, at time.Time) (Subscription, error) {
 	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
-		next, err := Next(sub.State, e)
-		if err != nil {
-			return err
-		}
-		sub.State = next
-		if e != TrialConverted || next.Status != Active {
-			return nil
-		}
-		// The first paid period starts now, and its price is owed.
-		sub.Start, sub.End, sub.TrialEnd = at, sub.Price.Interval.After(at), &at
-		what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
-		return owe(ctx, q, *sub, what, sub.Price.Amount)
+		return move(ctx, q, sub, e, at)
 	})
+}
+
+// move moves sub with e, at the moment at. A trial that converts starts its
+// first paid period then, and owes its price.
+func move(ctx context.Context, q *db.Queries, sub *Subscription, e Event, at time.Time) error {
+	next, err := Next(sub.State, e)
+	if err != nil {
+		return err
+	}
+	sub.State = next
+	if e != TrialConverted || next.Status != Active {
+		return nil
+	}
+	sub.Start, sub.End, sub.TrialEnd = at, sub.Price.Interval.After(at), &at
+	what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
+	return owe(ctx, q, *sub, what, sub.Price.Amount)
 }
 
 // ChangePrice moves the tenant's subscription to another price, at the
@@ -195,15 +202,69 @@ func (s *Store) change(
 var errUnchanged = errors.New("nothing to change")
 
 // EndTrial ends the tenant's trial, if it's still on and over at the moment
-// at. There's no way to pay yet, so a trial that ends is canceled. A trial
-// that has ended already, or converted, stays as it is.
+// at. With a way to pay on file, the first paid period starts where the trial
+// ended. Without one, the subscription is canceled. A trial that has ended
+// already stays as it is.
 func (s *Store) EndTrial(ctx context.Context, at time.Time) (Subscription, error) {
-	return s.change(ctx, func(q *db.Queries, sub *Subscription) (err error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
 		if sub.Status != Trialing || at.Before(sub.End) {
 			return errUnchanged
 		}
-		sub.State, err = Next(sub.State, TrialExpired)
-		return err
+		org, _ := tenant.From(ctx)
+		_, err := q.GetCustomer(ctx, org)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return move(ctx, q, sub, TrialExpired, at)
+		}
+		if err != nil {
+			return err
+		}
+		return move(ctx, q, sub, TrialConverted, sub.End)
+	})
+}
+
+// PayNow ends the tenant's trial at the moment at, instead of when it was due
+// to, and its workflow converts it and charges it, as at any trial's end. It
+// needs a way to pay.
+func (s *Store) PayNow(ctx context.Context, at time.Time) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
+		if sub.Status != Trialing {
+			return fmt.Errorf("%w: only a trial can start paying early", ErrNotAllowed)
+		}
+		org, _ := tenant.From(ctx)
+		if _, err := q.GetCustomer(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoWayToPay
+		} else if err != nil {
+			return err
+		}
+		// Nobody needs to hear that a trial ends soon, once they've ended it.
+		_, err := q.MarkTrialReminded(ctx, db.MarkTrialRemindedParams{TenantID: org, At: &at})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		sub.End, sub.TrialEnd = at, &at
+		return nil
+	})
+}
+
+// Settle moves the subscription on with how one of its invoices went. It looks
+// at the invoice itself: paid keeps it active, anything else makes it past due.
+func (s *Store) Settle(ctx context.Context, invoice uuid.UUID) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
+		org, _ := tenant.From(ctx)
+		inv, err := q.GetInvoice(ctx, db.GetInvoiceParams{TenantID: org, ID: invoice})
+		if err != nil || sub.Status == Canceled {
+			return cmp.Or(err, errUnchanged)
+		}
+		e := PaymentFailed
+		if InvoiceStatus(inv.Status) == Paid {
+			e = PaymentSucceeded
+		}
+		next, err := Next(sub.State, e)
+		if err != nil || next == sub.State {
+			return cmp.Or(err, errUnchanged)
+		}
+		sub.State = next
+		return nil
 	})
 }
 

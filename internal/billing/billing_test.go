@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -40,16 +41,16 @@ func owed(t *testing.T, s *Store, ctx context.Context) []int64 {
 // a cancel and its undo. And another organization sees none of it.
 func TestSubscriptionLifecycle(t *testing.T) {
 	s := newStore(t)
-	h := NewHandler(s)
+	h := NewHandler(s, nil, "")
 	acme, e := signUp(t, s)
 	globex, _ := signUp(t, s)
 	if _, err := trials(s).Handle(t.Context(), e); err != nil {
 		t.Fatal(err)
 	}
 
-	started, err := h.StartSubscription(acme, &billingv1.StartSubscriptionRequest{})
-	if sub := started.GetSubscription(); err != nil || sub.GetStatus() != "active" {
-		t.Fatalf("got %v, %v, want it active", sub, err)
+	started, err := s.Apply(acme, TrialConverted, time.Now().UTC())
+	if err != nil || started.Status != Active {
+		t.Fatalf("got %v, %v, want it active", started, err)
 	}
 	preview, err := h.PreviewChange(acme, &billingv1.PreviewChangeRequest{PriceId: "business-monthly-2026"})
 	if err != nil {
@@ -103,7 +104,7 @@ func TestSubscriptionLifecycle(t *testing.T) {
 // The service reads the catalog, and can't change a price somebody pays.
 func TestCatalogIsReadOnly(t *testing.T) {
 	s := newStore(t)
-	plans, err := NewHandler(s).ListPlans(t.Context(), &billingv1.ListPlansRequest{})
+	plans, err := NewHandler(s, nil, "").ListPlans(t.Context(), &billingv1.ListPlansRequest{})
 	if err != nil || len(plans.GetPlans()) != 3 {
 		t.Fatalf("got %v, %v, want three plans", plans, err)
 	}
@@ -114,7 +115,7 @@ func TestCatalogIsReadOnly(t *testing.T) {
 	}
 }
 
-// Tenant a tries every way to reach tenant b's rows, in both tenant tables.
+// Tenant a tries every way to reach tenant b's rows, in every tenant table.
 func TestTenantTablesDoNotLeak(t *testing.T) {
 	s := newStore(t)
 	tables := map[string]string{
@@ -128,6 +129,23 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 				VALUES ($1, 'pro-monthly-2026', 'canceled', now(), now() + interval '1 month') RETURNING id)
 			INSERT INTO pending_charges (tenant_id, subscription_id, description, amount, currency)
 			SELECT $1, id, 'Pro', 2900, 'USD' FROM s RETURNING id`,
+		"invoices": `WITH s AS (
+				INSERT INTO subscriptions
+					(tenant_id, price_id, status, current_period_start, current_period_end)
+				VALUES ($1, 'pro-monthly-2026', 'canceled', now(), now() + interval '1 month') RETURNING id)
+			INSERT INTO invoices (tenant_id, subscription_id, status, period_start, period_end, currency)
+			SELECT $1, id, 'draft', now(), now() + interval '1 month', 'USD' FROM s RETURNING id`,
+		"invoice_lines": `WITH s AS (
+				INSERT INTO subscriptions
+					(tenant_id, price_id, status, current_period_start, current_period_end)
+				VALUES ($1, 'pro-monthly-2026', 'canceled', now(), now() + interval '1 month') RETURNING id),
+			i AS (
+				INSERT INTO invoices (tenant_id, subscription_id, status, period_start, period_end, currency)
+				SELECT $1, id, 'draft', now(), now() + interval '1 month', 'USD' FROM s RETURNING id)
+			INSERT INTO invoice_lines (tenant_id, invoice_id, description, amount, currency)
+			SELECT $1, id, 'Pro', 2900, 'USD' FROM i RETURNING id`,
+		"customers": `INSERT INTO customers (tenant_id, customer_id, method_id)
+			VALUES ($1, 'cus_test', 'pm_test') RETURNING id`,
 	}
 	for table, insert := range tables {
 		t.Run(table, func(t *testing.T) {
@@ -153,6 +171,6 @@ func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	signer := authn.NewSigner(authn.NewKey())
 	srv := server.New(log)
-	Mount(srv, NewHandler(newStore(t)), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
+	Mount(srv, NewHandler(newStore(t), nil, ""), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
 	rpctest.Matrix(t, srv, signer, "pulse.billing.v1")
 }

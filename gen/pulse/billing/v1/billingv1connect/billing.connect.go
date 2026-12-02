@@ -54,6 +54,18 @@ const (
 	// BillingServiceUndoCancelProcedure is the fully-qualified name of the BillingService's UndoCancel
 	// RPC.
 	BillingServiceUndoCancelProcedure = "/pulse.billing.v1.BillingService/UndoCancel"
+	// BillingServiceAttachPaymentMethodProcedure is the fully-qualified name of the BillingService's
+	// AttachPaymentMethod RPC.
+	BillingServiceAttachPaymentMethodProcedure = "/pulse.billing.v1.BillingService/AttachPaymentMethod"
+	// BillingServiceListInvoicesProcedure is the fully-qualified name of the BillingService's
+	// ListInvoices RPC.
+	BillingServiceListInvoicesProcedure = "/pulse.billing.v1.BillingService/ListInvoices"
+	// BillingServiceGetInvoiceProcedure is the fully-qualified name of the BillingService's GetInvoice
+	// RPC.
+	BillingServiceGetInvoiceProcedure = "/pulse.billing.v1.BillingService/GetInvoice"
+	// BillingServiceReceivePaymentEventProcedure is the fully-qualified name of the BillingService's
+	// ReceivePaymentEvent RPC.
+	BillingServiceReceivePaymentEventProcedure = "/pulse.billing.v1.BillingService/ReceivePaymentEvent"
 )
 
 // BillingServiceClient is a client for the pulse.billing.v1.BillingService service.
@@ -70,6 +82,14 @@ type BillingServiceClient interface {
 	// CancelSubscription stops it when the period ends, and UndoCancel takes that back.
 	CancelSubscription(context.Context, *v1.CancelSubscriptionRequest) (*v1.CancelSubscriptionResponse, error)
 	UndoCancel(context.Context, *v1.UndoCancelRequest) (*v1.UndoCancelResponse, error)
+	// AttachPaymentMethod makes a token from the provider's own payment page the
+	// organization's way to pay. A card number never comes this way.
+	AttachPaymentMethod(context.Context, *v1.AttachPaymentMethodRequest) (*v1.AttachPaymentMethodResponse, error)
+	ListInvoices(context.Context, *v1.ListInvoicesRequest) (*v1.ListInvoicesResponse, error)
+	GetInvoice(context.Context, *v1.GetInvoiceRequest) (*v1.GetInvoiceResponse, error)
+	// ReceivePaymentEvent is the payment provider's webhook. There's nobody to
+	// log in: the signature on the payload is the only proof of who sent it.
+	ReceivePaymentEvent(context.Context, *v1.ReceivePaymentEventRequest) (*v1.ReceivePaymentEventResponse, error)
 }
 
 // NewBillingServiceClient constructs a client for the pulse.billing.v1.BillingService service. By
@@ -125,18 +145,46 @@ func NewBillingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(billingServiceMethods.ByName("UndoCancel")),
 			connect.WithClientOptions(opts...),
 		),
+		attachPaymentMethod: connect.NewClient[v1.AttachPaymentMethodRequest, v1.AttachPaymentMethodResponse](
+			httpClient,
+			baseURL+BillingServiceAttachPaymentMethodProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("AttachPaymentMethod")),
+			connect.WithClientOptions(opts...),
+		),
+		listInvoices: connect.NewClient[v1.ListInvoicesRequest, v1.ListInvoicesResponse](
+			httpClient,
+			baseURL+BillingServiceListInvoicesProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("ListInvoices")),
+			connect.WithClientOptions(opts...),
+		),
+		getInvoice: connect.NewClient[v1.GetInvoiceRequest, v1.GetInvoiceResponse](
+			httpClient,
+			baseURL+BillingServiceGetInvoiceProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("GetInvoice")),
+			connect.WithClientOptions(opts...),
+		),
+		receivePaymentEvent: connect.NewClient[v1.ReceivePaymentEventRequest, v1.ReceivePaymentEventResponse](
+			httpClient,
+			baseURL+BillingServiceReceivePaymentEventProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("ReceivePaymentEvent")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // billingServiceClient implements BillingServiceClient.
 type billingServiceClient struct {
-	listPlans          *connect.Client[v1.ListPlansRequest, v1.ListPlansResponse]
-	getSubscription    *connect.Client[v1.GetSubscriptionRequest, v1.GetSubscriptionResponse]
-	startSubscription  *connect.Client[v1.StartSubscriptionRequest, v1.StartSubscriptionResponse]
-	previewChange      *connect.Client[v1.PreviewChangeRequest, v1.PreviewChangeResponse]
-	changePrice        *connect.Client[v1.ChangePriceRequest, v1.ChangePriceResponse]
-	cancelSubscription *connect.Client[v1.CancelSubscriptionRequest, v1.CancelSubscriptionResponse]
-	undoCancel         *connect.Client[v1.UndoCancelRequest, v1.UndoCancelResponse]
+	listPlans           *connect.Client[v1.ListPlansRequest, v1.ListPlansResponse]
+	getSubscription     *connect.Client[v1.GetSubscriptionRequest, v1.GetSubscriptionResponse]
+	startSubscription   *connect.Client[v1.StartSubscriptionRequest, v1.StartSubscriptionResponse]
+	previewChange       *connect.Client[v1.PreviewChangeRequest, v1.PreviewChangeResponse]
+	changePrice         *connect.Client[v1.ChangePriceRequest, v1.ChangePriceResponse]
+	cancelSubscription  *connect.Client[v1.CancelSubscriptionRequest, v1.CancelSubscriptionResponse]
+	undoCancel          *connect.Client[v1.UndoCancelRequest, v1.UndoCancelResponse]
+	attachPaymentMethod *connect.Client[v1.AttachPaymentMethodRequest, v1.AttachPaymentMethodResponse]
+	listInvoices        *connect.Client[v1.ListInvoicesRequest, v1.ListInvoicesResponse]
+	getInvoice          *connect.Client[v1.GetInvoiceRequest, v1.GetInvoiceResponse]
+	receivePaymentEvent *connect.Client[v1.ReceivePaymentEventRequest, v1.ReceivePaymentEventResponse]
 }
 
 // ListPlans calls pulse.billing.v1.BillingService.ListPlans.
@@ -202,6 +250,42 @@ func (c *billingServiceClient) UndoCancel(ctx context.Context, req *v1.UndoCance
 	return nil, err
 }
 
+// AttachPaymentMethod calls pulse.billing.v1.BillingService.AttachPaymentMethod.
+func (c *billingServiceClient) AttachPaymentMethod(ctx context.Context, req *v1.AttachPaymentMethodRequest) (*v1.AttachPaymentMethodResponse, error) {
+	response, err := c.attachPaymentMethod.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListInvoices calls pulse.billing.v1.BillingService.ListInvoices.
+func (c *billingServiceClient) ListInvoices(ctx context.Context, req *v1.ListInvoicesRequest) (*v1.ListInvoicesResponse, error) {
+	response, err := c.listInvoices.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetInvoice calls pulse.billing.v1.BillingService.GetInvoice.
+func (c *billingServiceClient) GetInvoice(ctx context.Context, req *v1.GetInvoiceRequest) (*v1.GetInvoiceResponse, error) {
+	response, err := c.getInvoice.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReceivePaymentEvent calls pulse.billing.v1.BillingService.ReceivePaymentEvent.
+func (c *billingServiceClient) ReceivePaymentEvent(ctx context.Context, req *v1.ReceivePaymentEventRequest) (*v1.ReceivePaymentEventResponse, error) {
+	response, err := c.receivePaymentEvent.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // BillingServiceHandler is an implementation of the pulse.billing.v1.BillingService service.
 type BillingServiceHandler interface {
 	// ListPlans is the catalog. It's on the pricing page, for anybody to read.
@@ -216,6 +300,14 @@ type BillingServiceHandler interface {
 	// CancelSubscription stops it when the period ends, and UndoCancel takes that back.
 	CancelSubscription(context.Context, *v1.CancelSubscriptionRequest) (*v1.CancelSubscriptionResponse, error)
 	UndoCancel(context.Context, *v1.UndoCancelRequest) (*v1.UndoCancelResponse, error)
+	// AttachPaymentMethod makes a token from the provider's own payment page the
+	// organization's way to pay. A card number never comes this way.
+	AttachPaymentMethod(context.Context, *v1.AttachPaymentMethodRequest) (*v1.AttachPaymentMethodResponse, error)
+	ListInvoices(context.Context, *v1.ListInvoicesRequest) (*v1.ListInvoicesResponse, error)
+	GetInvoice(context.Context, *v1.GetInvoiceRequest) (*v1.GetInvoiceResponse, error)
+	// ReceivePaymentEvent is the payment provider's webhook. There's nobody to
+	// log in: the signature on the payload is the only proof of who sent it.
+	ReceivePaymentEvent(context.Context, *v1.ReceivePaymentEventRequest) (*v1.ReceivePaymentEventResponse, error)
 }
 
 // NewBillingServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -267,6 +359,30 @@ func NewBillingServiceHandler(svc BillingServiceHandler, opts ...connect.Handler
 		connect.WithSchema(billingServiceMethods.ByName("UndoCancel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	billingServiceAttachPaymentMethodHandler := connect.NewUnaryHandlerSimple(
+		BillingServiceAttachPaymentMethodProcedure,
+		svc.AttachPaymentMethod,
+		connect.WithSchema(billingServiceMethods.ByName("AttachPaymentMethod")),
+		connect.WithHandlerOptions(opts...),
+	)
+	billingServiceListInvoicesHandler := connect.NewUnaryHandlerSimple(
+		BillingServiceListInvoicesProcedure,
+		svc.ListInvoices,
+		connect.WithSchema(billingServiceMethods.ByName("ListInvoices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	billingServiceGetInvoiceHandler := connect.NewUnaryHandlerSimple(
+		BillingServiceGetInvoiceProcedure,
+		svc.GetInvoice,
+		connect.WithSchema(billingServiceMethods.ByName("GetInvoice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	billingServiceReceivePaymentEventHandler := connect.NewUnaryHandlerSimple(
+		BillingServiceReceivePaymentEventProcedure,
+		svc.ReceivePaymentEvent,
+		connect.WithSchema(billingServiceMethods.ByName("ReceivePaymentEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/pulse.billing.v1.BillingService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case BillingServiceListPlansProcedure:
@@ -283,6 +399,14 @@ func NewBillingServiceHandler(svc BillingServiceHandler, opts ...connect.Handler
 			billingServiceCancelSubscriptionHandler.ServeHTTP(w, r)
 		case BillingServiceUndoCancelProcedure:
 			billingServiceUndoCancelHandler.ServeHTTP(w, r)
+		case BillingServiceAttachPaymentMethodProcedure:
+			billingServiceAttachPaymentMethodHandler.ServeHTTP(w, r)
+		case BillingServiceListInvoicesProcedure:
+			billingServiceListInvoicesHandler.ServeHTTP(w, r)
+		case BillingServiceGetInvoiceProcedure:
+			billingServiceGetInvoiceHandler.ServeHTTP(w, r)
+		case BillingServiceReceivePaymentEventProcedure:
+			billingServiceReceivePaymentEventHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -318,4 +442,20 @@ func (UnimplementedBillingServiceHandler) CancelSubscription(context.Context, *v
 
 func (UnimplementedBillingServiceHandler) UndoCancel(context.Context, *v1.UndoCancelRequest) (*v1.UndoCancelResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.billing.v1.BillingService.UndoCancel is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) AttachPaymentMethod(context.Context, *v1.AttachPaymentMethodRequest) (*v1.AttachPaymentMethodResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.billing.v1.BillingService.AttachPaymentMethod is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) ListInvoices(context.Context, *v1.ListInvoicesRequest) (*v1.ListInvoicesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.billing.v1.BillingService.ListInvoices is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) GetInvoice(context.Context, *v1.GetInvoiceRequest) (*v1.GetInvoiceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.billing.v1.BillingService.GetInvoice is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) ReceivePaymentEvent(context.Context, *v1.ReceivePaymentEventRequest) (*v1.ReceivePaymentEventResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.billing.v1.BillingService.ReceivePaymentEvent is not implemented"))
 }

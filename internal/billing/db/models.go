@@ -21,6 +21,44 @@ type Catalog struct {
 	Active   bool
 }
 
+type Customer struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	CustomerID string
+	MethodID   string
+	UpdatedAt  time.Time
+}
+
+type Invoice struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	SubscriptionID uuid.UUID
+	Number         *int64
+	Status         string
+	PeriodStart    time.Time
+	PeriodEnd      time.Time
+	Total          int64
+	Currency       string
+	PaymentID      *string
+	CreatedAt      time.Time
+	FinalizedAt    *time.Time
+	PaidAt         *time.Time
+}
+
+type InvoiceLine struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	InvoiceID   uuid.UUID
+	Description string
+	Amount      int64
+	Currency    string
+}
+
+type InvoiceNumber struct {
+	One  bool
+	Last int64
+}
+
 type Outbox struct {
 	ID          uuid.UUID
 	TenantID    uuid.UUID
@@ -60,6 +98,11 @@ type ProcessedEvent struct {
 	Consumer    string
 	EventID     uuid.UUID
 	ProcessedAt time.Time
+}
+
+type ProviderEvent struct {
+	EventID    string
+	ReceivedAt time.Time
 }
 
 type Subscription struct {

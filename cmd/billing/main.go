@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/dev-marker/pulse/internal/billing"
+	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/durable"
@@ -29,7 +30,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("billing", ":8083", os.Getenv,
-		config.Database, config.JWKS, config.NATS, config.Temporal)
+		config.Database, config.JWKS, config.NATS, config.Temporal, config.Payments)
 	if err != nil {
 		return err
 	}
@@ -61,13 +62,18 @@ func run() error {
 	srv.AddCheck("nats", bus.Ping)
 	srv.AddCheck("temporal", durable.Ping(flows))
 	store := billing.NewStore(db, cfg.TrialLength)
+	provider := pay.NewPayfake(cfg.PaymentsURL, cfg.PaymentsKey)
+	workflows := billing.NewWorkflows(flows)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	srv.Go("trials", events.NewConsumer(
 		bus, db, "billing-trials", events.OrganizationCreated, store.StartTrial, log).Run)
 	srv.Go("workflows", events.NewConsumer(
-		bus, db, "billing-workflows", events.Subscriptions, billing.NewWorkflows(flows).Tell, log).Run)
-	srv.Go("worker", billing.RunWorker(flows, store))
+		bus, db, "billing-workflows", events.Subscriptions, workflows.Tell, log).Run)
+	srv.Go("payments", events.NewConsumer(
+		bus, db, "billing-payments", events.Invoices, workflows.Paid, log).Run)
+	srv.Go("worker", billing.RunWorker(flows, store, provider))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	billing.Mount(srv, billing.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	handler := billing.NewHandler(store, provider, cfg.WebhookSecret)
+	billing.Mount(srv, handler, rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

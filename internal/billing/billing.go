@@ -58,4 +58,7 @@ var (
 	ErrNoSuchPrice = errors.New("no such price on offer")
 	ErrSamePrice   = errors.New("that's the price it has")
 	ErrOutside     = errors.New("that moment isn't in the current period")
+	ErrNoInvoice   = errors.New("no such invoice")
+	ErrNoWayToPay  = errors.New("no way to pay yet")
+	ErrWrongAmount = errors.New("the amount isn't the invoice's")
 )

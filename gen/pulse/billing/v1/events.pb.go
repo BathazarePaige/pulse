@@ -109,6 +109,77 @@ func (x *SubscriptionChanged) GetCurrentPeriodEnd() *timestamppb.Timestamp {
 	return nil
 }
 
+// How an invoice's payment went, on pulse.billing.invoice.paid and
+// pulse.billing.invoice.payment_failed.
+type InvoicePayment struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	InvoiceId      string                 `protobuf:"bytes,1,opt,name=invoice_id,json=invoiceId,proto3" json:"invoice_id,omitempty"`
+	SubscriptionId string                 `protobuf:"bytes,2,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	Number         int64                  `protobuf:"varint,3,opt,name=number,proto3" json:"number,omitempty"`
+	// Why it failed.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InvoicePayment) Reset() {
+	*x = InvoicePayment{}
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InvoicePayment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InvoicePayment) ProtoMessage() {}
+
+func (x *InvoicePayment) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InvoicePayment.ProtoReflect.Descriptor instead.
+func (*InvoicePayment) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *InvoicePayment) GetInvoiceId() string {
+	if x != nil {
+		return x.InvoiceId
+	}
+	return ""
+}
+
+func (x *InvoicePayment) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
+func (x *InvoicePayment) GetNumber() int64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *InvoicePayment) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_pulse_billing_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_billing_v1_events_proto_rawDesc = "" +
@@ -120,7 +191,13 @@ const file_pulse_billing_v1_events_proto_rawDesc = "" +
 	"\bprice_id\x18\x03 \x01(\tR\apriceId\x12\x16\n" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12/\n" +
 	"\x14cancel_at_period_end\x18\x05 \x01(\bR\x11cancelAtPeriodEnd\x12H\n" +
-	"\x12current_period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEndB\xc1\x01\n" +
+	"\x12current_period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEnd\"\x88\x01\n" +
+	"\x0eInvoicePayment\x12\x1d\n" +
+	"\n" +
+	"invoice_id\x18\x01 \x01(\tR\tinvoiceId\x12'\n" +
+	"\x0fsubscription_id\x18\x02 \x01(\tR\x0esubscriptionId\x12\x16\n" +
+	"\x06number\x18\x03 \x01(\x03R\x06number\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reasonB\xc1\x01\n" +
 	"\x14com.pulse.billing.v1B\vEventsProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/billing/v1;billingv1\xa2\x02\x03PBX\xaa\x02\x10Pulse.Billing.V1\xca\x02\x10Pulse\\Billing\\V1\xe2\x02\x1cPulse\\Billing\\V1\\GPBMetadata\xea\x02\x12Pulse::Billing::V1b\x06proto3"
 
 var (
@@ -135,13 +212,14 @@ func file_pulse_billing_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_billing_v1_events_proto_rawDescData
 }
 
-var file_pulse_billing_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_pulse_billing_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_pulse_billing_v1_events_proto_goTypes = []any{
 	(*SubscriptionChanged)(nil),   // 0: pulse.billing.v1.SubscriptionChanged
-	(*timestamppb.Timestamp)(nil), // 1: google.protobuf.Timestamp
+	(*InvoicePayment)(nil),        // 1: pulse.billing.v1.InvoicePayment
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_pulse_billing_v1_events_proto_depIdxs = []int32{
-	1, // 0: pulse.billing.v1.SubscriptionChanged.current_period_end:type_name -> google.protobuf.Timestamp
+	2, // 0: pulse.billing.v1.SubscriptionChanged.current_period_end:type_name -> google.protobuf.Timestamp
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -160,7 +238,7 @@ func file_pulse_billing_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_billing_v1_events_proto_rawDesc), len(file_pulse_billing_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

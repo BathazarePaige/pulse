@@ -15,7 +15,8 @@ service BillingService {
   rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse) {
     option (pulse.authz.v1.requires) = "billing:read";
   }
-  // StartSubscription ends the trial now, and starts the first paid period.
+  // StartSubscription ends the trial now, so the first period is charged at once.
+  // It needs a way to pay.
   rpc StartSubscription(StartSubscriptionRequest) returns (StartSubscriptionResponse) {
     option (pulse.authz.v1.requires) = "billing:manage";
   }
@@ -33,6 +34,22 @@ service BillingService {
   }
   rpc UndoCancel(UndoCancelRequest) returns (UndoCancelResponse) {
     option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  // AttachPaymentMethod makes a token from the provider's own payment page the
+  // organization's way to pay. A card number never comes this way.
+  rpc AttachPaymentMethod(AttachPaymentMethodRequest) returns (AttachPaymentMethodResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  rpc ListInvoices(ListInvoicesRequest) returns (ListInvoicesResponse) {
+    option (pulse.authz.v1.requires) = "billing:read";
+  }
+  rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse) {
+    option (pulse.authz.v1.requires) = "billing:read";
+  }
+  // ReceivePaymentEvent is the payment provider's webhook. There's nobody to
+  // log in: the signature on the payload is the only proof of who sent it.
+  rpc ReceivePaymentEvent(ReceivePaymentEventRequest) returns (ReceivePaymentEventResponse) {
+    option (pulse.authz.v1.open) = true;
   }
 }
 
@@ -127,4 +144,59 @@ message UndoCancelRequest {}
 
 message UndoCancelResponse {
   Subscription subscription = 1;
+}
+
+message AttachPaymentMethodRequest {
+  // From the provider's page, like tok_visa.
+  string token = 1;
+}
+
+message AttachPaymentMethodResponse {}
+
+// An Invoice is what an organization owes for one period. Once it's open,
+// nothing on it changes.
+message Invoice {
+  string id = 1;
+  // Ours, in order, with no gaps. Zero while it's a draft.
+  int64 number = 2;
+  // "draft", "open", "paid", "void" or "uncollectible".
+  string status = 3;
+  google.protobuf.Timestamp period_start = 4;
+  google.protobuf.Timestamp period_end = 5;
+  Money total = 6;
+  repeated Line lines = 7;
+  google.protobuf.Timestamp paid_at = 8;
+}
+
+message Line {
+  string description = 1;
+  Money amount = 2;
+}
+
+message ListInvoicesRequest {}
+
+message ListInvoicesResponse {
+  repeated Invoice invoices = 1;
+}
+
+message GetInvoiceRequest {
+  string id = 1;
+}
+
+message GetInvoiceResponse {
+  Invoice invoice = 1;
+}
+
+message ReceivePaymentEventRequest {
+  // Who sent it, like "payfake".
+  string provider = 1;
+  // The signature header, as it arrived.
+  string signature = 2;
+  // The body, byte for byte: the signature is over these exact bytes.
+  bytes payload = 3;
+}
+
+message ReceivePaymentEventResponse {
+  // We had this event already, and it changed nothing.
+  bool duplicate = 1;
 }

@@ -1,0 +1,45 @@
+@payfake = http://localhost:8090
+@key = sk_test_payfake
+
+### A customer, the way billing will make one
+# @name customer
+POST {{payfake}}/v1/customers
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{ "reference": "a test" }
+
+### A way to pay, from a token: never a card number
+# @name method
+POST {{payfake}}/v1/customers/{{customer.response.body.id}}/methods
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{ "token": "tok_visa" }
+
+### A charge, with no idempotency key
+# @name charge
+POST {{payfake}}/v1/charges
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{
+  "customer": "{{customer.response.body.id}}",
+  "method": "{{method.response.body.id}}",
+  "amount": 2900,
+  "currency": "USD"
+}
+
+### The same charge, with a key
+# @name keyed
+POST {{payfake}}/v1/charges
+Authorization: Bearer {{key}}
+Content-Type: application/json
+Idempotency-Key: invoice-0001
+
+{
+  "customer": "{{customer.response.body.id}}",
+  "method": "{{method.response.body.id}}",
+  "amount": 2900,
+  "currency": "USD"
+}
