@@ -17,21 +17,20 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// Every new organization gets a trial of Pro, for two weeks.
-const (
-	trialPlan = "pro"
-	trialDays = 14
-)
+// Every new organization gets a trial of Pro.
+const trialPlan = "pro"
 
 // Store keeps the catalog and the subscriptions in billing's own database.
 type Store struct {
-	db *pgxpool.Pool
-	q  *db.Queries
+	db    *pgxpool.Pool
+	q     *db.Queries
+	trial time.Duration
 }
 
-// NewStore returns a store that runs its queries on pool.
-func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{db: pool, q: db.New(pool)}
+// NewStore returns a store that runs its queries on pool, and gives every new
+// organization a trial that lasts trial.
+func NewStore(pool *pgxpool.Pool, trial time.Duration) *Store {
+	return &Store{db: pool, q: db.New(pool), trial: trial}
 }
 
 // Prices returns every price on offer, cheapest plan first. The catalog is
@@ -87,7 +86,7 @@ func (s *Store) StartTrial(ctx context.Context, tx pgx.Tx, e events.Event) error
 	start := e.Time.UTC()
 	n, err := q.StartTrial(ctx, db.StartTrialParams{
 		TenantID: e.Tenant, PriceID: price.ID,
-		CurrentPeriodStart: start, CurrentPeriodEnd: start.AddDate(0, 0, trialDays),
+		CurrentPeriodStart: start, CurrentPeriodEnd: start.Add(s.trial),
 	})
 	if err != nil || n == 0 {
 		return err // a subscription already: nothing to start
@@ -166,7 +165,10 @@ func (s *Store) change(
 			return err
 		}
 		was := sub.Status
-		if err := fn(q, &sub); err != nil {
+		switch err := fn(q, &sub); {
+		case errors.Is(err, errUnchanged):
+			return nil // nothing to save, and nothing to announce
+		case err != nil:
 			return err
 		}
 		row, err = q.SaveSubscription(ctx, db.SaveSubscriptionParams{
@@ -186,6 +188,70 @@ func (s *Store) change(
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Subscription{}, ErrNotFound
 	}
+	return sub, err
+}
+
+// errUnchanged means a change looked at the subscription, and found nothing to do.
+var errUnchanged = errors.New("nothing to change")
+
+// EndTrial ends the tenant's trial, if it's still on and over at the moment
+// at. There's no way to pay yet, so a trial that ends is canceled. A trial
+// that has ended already, or converted, stays as it is.
+func (s *Store) EndTrial(ctx context.Context, at time.Time) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) (err error) {
+		if sub.Status != Trialing || at.Before(sub.End) {
+			return errUnchanged
+		}
+		sub.State, err = Next(sub.State, TrialExpired)
+		return err
+	})
+}
+
+// Renew ends the tenant's period, if it's over at the moment at, and starts
+// the next one, with its price owed. A downgrade that was waiting happens now,
+// and a subscription that was canceling ends instead. A period that has been
+// renewed already stays as it is.
+func (s *Store) Renew(ctx context.Context, at time.Time) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) (err error) {
+		if sub.Status == Trialing || sub.Status == Canceled || at.Before(sub.End) {
+			return errUnchanged
+		}
+		if sub.State, err = Next(sub.State, PeriodEnded); err != nil || sub.Status == Canceled {
+			return err
+		}
+		if sub.NextPriceID != nil {
+			next, err := q.GetPrice(ctx, *sub.NextPriceID)
+			if err != nil {
+				return err
+			}
+			sub.Price, sub.NextPriceID = priceFromRow(next), nil
+		}
+		sub.Start, sub.End = sub.End, sub.Price.Interval.After(sub.End)
+		what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
+		return owe(ctx, q, *sub, what, sub.Price.Amount)
+	})
+}
+
+// RemindTrial says that the tenant's trial ends soon, once: a trial that was
+// reminded already, or isn't a trial any more, gets nothing.
+func (s *Store) RemindTrial(ctx context.Context, at time.Time) (Subscription, error) {
+	var sub Subscription
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		row, err := q.MarkTrialReminded(ctx, db.MarkTrialRemindedParams{TenantID: org, At: &at})
+		fresh := err == nil
+		if errors.Is(err, pgx.ErrNoRows) {
+			row, err = q.GetSubscription(ctx, org)
+		}
+		if err != nil {
+			return err
+		}
+		if sub, err = load(ctx, q, row); err != nil || !fresh {
+			return err
+		}
+		return events.Add(ctx, tx, events.TrialEnding, announce(row, sub.Price.PlanID))
+	})
 	return sub, err
 }
 

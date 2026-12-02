@@ -74,4 +74,5 @@ type Subscription struct {
 	NextPriceID        *string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	TrialRemindedAt    *time.Time
 }

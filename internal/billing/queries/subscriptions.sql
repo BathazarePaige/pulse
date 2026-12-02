@@ -23,3 +23,10 @@ RETURNING *;
 -- name: AddCharge :exec
 INSERT INTO pending_charges (tenant_id, subscription_id, description, amount, currency)
 VALUES ($1, $2, $3, $4, $5);
+
+-- name: MarkTrialReminded :one
+-- The trial, marked as reminded. Nothing comes back when it was reminded
+-- already, or isn't a trial any more.
+UPDATE subscriptions SET trial_reminded_at = sqlc.arg(at)
+WHERE tenant_id = $1 AND status = 'trialing' AND trial_reminded_at IS NULL
+RETURNING *;

@@ -28,6 +28,8 @@ const (
 	SubscriptionCreated  = "pulse.billing.subscription.created"
 	SubscriptionChanged  = "pulse.billing.subscription.changed"
 	SubscriptionCanceled = "pulse.billing.subscription.canceled"
+	Subscriptions        = "pulse.billing.subscription.>" // all three
+	TrialEnding          = "pulse.billing.trial.ending"
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

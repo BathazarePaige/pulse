@@ -1,0 +1,40 @@
+@gateway = http://localhost:8080
+
+### Ada signs up, and her trial starts
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### Hank signs up for Globex
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### Hank starts paying today
+# @name start
+POST {{gateway}}/v1/subscription/start
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Hank cancels, at the end of the period
+# @name cancel
+POST {{gateway}}/v1/subscription/cancel
+Cookie: {{hank.response.headers.set-cookie}}
+
+### And takes it back
+# @name undo
+DELETE {{gateway}}/v1/subscription/cancel
+Cookie: {{hank.response.headers.set-cookie}}

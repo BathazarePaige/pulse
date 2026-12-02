@@ -25,11 +25,13 @@ type Config struct {
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
 	NATSURL         string // where services tell each other what happened
+	TemporalAddr    string // where durable workflows live, as host:port
 	SMTPAddr        string // the mail server, as host:port
 	MailFrom        string // the address our email comes from
 	PublicURL       string // where the world reaches the gateway: links in emails start with it
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
 	EgressAllow     []netip.AddrPort // dev only: what the egress guard lets through anyway
 }
 
@@ -47,6 +49,7 @@ const (
 	Redis                // counters that every copy of a service shares
 	Mail                 // a mail server, a sender, and the public address for links
 	NATS                 // the event stream between services
+	Temporal             // the server that keeps durable workflows
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -78,6 +81,11 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		errs = append(errs, fmt.Errorf("SHUTDOWN_TIMEOUT: %w", err))
 	}
 	c.ShutdownTimeout = d
+	c.TemporalAddr = getenv("TEMPORAL_ADDR")
+	// Two weeks, unless a demo needs a trial it can watch end.
+	if c.TrialLength, err = time.ParseDuration(or(getenv("TRIAL_LENGTH"), "336h")); err != nil {
+		errs = append(errs, fmt.Errorf("TRIAL_LENGTH: %w", err))
+	}
 	for addr := range strings.SplitSeq(getenv("EGRESS_ALLOW"), ",") {
 		if addr == "" {
 			continue
@@ -99,6 +107,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
+		c.TemporalAddr = or(c.TemporalAddr, "localhost:7233")
 		c.SMTPAddr = or(c.SMTPAddr, "localhost:1025")
 		c.MailFrom = or(c.MailFrom, "hello@pulse.test")
 		c.PublicURL = or(c.PublicURL, "http://localhost:8080")
@@ -129,6 +138,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.NATSURL == "" && slices.Contains(needs, NATS) {
 			errs = append(errs, errors.New("NATS_URL is required in prod"))
+		}
+		if c.TemporalAddr == "" && slices.Contains(needs, Temporal) {
+			errs = append(errs, errors.New("TEMPORAL_ADDR is required in prod"))
 		}
 		if len(c.EgressAllow) > 0 {
 			errs = append(errs, errors.New("EGRESS_ALLOW is for development, and never for prod"))

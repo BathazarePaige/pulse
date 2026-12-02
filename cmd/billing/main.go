@@ -12,6 +12,7 @@ import (
 	"github.com/dev-marker/pulse/internal/billing"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
@@ -27,7 +28,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("billing", ":8083", os.Getenv, config.Database, config.JWKS, config.NATS)
+	cfg, err := config.Load("billing", ":8083", os.Getenv,
+		config.Database, config.JWKS, config.NATS, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -48,13 +50,23 @@ func run() error {
 	}
 	defer bus.Close()
 
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
-	store := billing.NewStore(db)
+	srv.AddCheck("temporal", durable.Ping(flows))
+	store := billing.NewStore(db, cfg.TrialLength)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	srv.Go("trials", events.NewConsumer(
 		bus, db, "billing-trials", events.OrganizationCreated, store.StartTrial, log).Run)
+	srv.Go("workflows", events.NewConsumer(
+		bus, db, "billing-workflows", events.Subscriptions, billing.NewWorkflows(flows).Tell, log).Run)
+	srv.Go("worker", billing.RunWorker(flows, store))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	billing.Mount(srv, billing.NewHandler(store), rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

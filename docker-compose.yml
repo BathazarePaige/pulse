@@ -57,3 +57,16 @@ services:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
       interval: 2s
       retries: 15
+
+  # Temporal's development server: workflows, their histories and their
+  # timers, kept in memory. Port 7233 is for services, and 8233 is its web UI.
+  temporal:
+    image: temporalio/temporal:1.10.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0"]
+    ports:
+      - "7233:7233"
+      - "8233:8233"
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 2s
+      retries: 15

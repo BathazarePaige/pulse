@@ -37,7 +37,7 @@ func (q *Queries) AddCharge(ctx context.Context, arg AddChargeParams) error {
 }
 
 const getSubscription = `-- name: GetSubscription :one
-SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1
+SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1
 `
 
 // The organization's latest subscription.
@@ -56,12 +56,13 @@ func (q *Queries) GetSubscription(ctx context.Context, tenantID uuid.UUID) (Subs
 		&i.NextPriceID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TrialRemindedAt,
 	)
 	return i, err
 }
 
 const lockSubscription = `-- name: LockSubscription :one
-SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE
+SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE
 `
 
 // The same, locked until the transaction ends, so two changes take turns.
@@ -80,6 +81,40 @@ func (q *Queries) LockSubscription(ctx context.Context, tenantID uuid.UUID) (Sub
 		&i.NextPriceID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TrialRemindedAt,
+	)
+	return i, err
+}
+
+const markTrialReminded = `-- name: MarkTrialReminded :one
+UPDATE subscriptions SET trial_reminded_at = $2
+WHERE tenant_id = $1 AND status = 'trialing' AND trial_reminded_at IS NULL
+RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at
+`
+
+type MarkTrialRemindedParams struct {
+	TenantID uuid.UUID
+	At       *time.Time
+}
+
+// The trial, marked as reminded. Nothing comes back when it was reminded
+// already, or isn't a trial any more.
+func (q *Queries) MarkTrialReminded(ctx context.Context, arg MarkTrialRemindedParams) (Subscription, error) {
+	row := q.db.QueryRow(ctx, markTrialReminded, arg.TenantID, arg.At)
+	var i Subscription
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.PriceID,
+		&i.Status,
+		&i.CurrentPeriodStart,
+		&i.CurrentPeriodEnd,
+		&i.TrialEnd,
+		&i.CancelAtPeriodEnd,
+		&i.NextPriceID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TrialRemindedAt,
 	)
 	return i, err
 }
@@ -89,7 +124,7 @@ UPDATE subscriptions
 SET price_id = $3, status = $4, current_period_start = $5, current_period_end = $6, trial_end = $7,
     cancel_at_period_end = $8, next_price_id = $9, updated_at = now()
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at
+RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at
 `
 
 type SaveSubscriptionParams struct {
@@ -129,6 +164,7 @@ func (q *Queries) SaveSubscription(ctx context.Context, arg SaveSubscriptionPara
 		&i.NextPriceID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TrialRemindedAt,
 	)
 	return i, err
 }
