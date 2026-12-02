@@ -13,15 +13,17 @@ import (
 )
 
 const addCheckResult = `-- name: AddCheckResult :one
-INSERT INTO check_results (tenant_id, monitor_id, started_at, up, status_code, error,
+INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, status_code, error,
     remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
+RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at
 `
 
 type AddCheckResultParams struct {
 	TenantID      uuid.UUID
 	MonitorID     uuid.UUID
+	DueAt         *time.Time
 	StartedAt     time.Time
 	Up            bool
 	StatusCode    int32
@@ -34,10 +36,12 @@ type AddCheckResultParams struct {
 	TotalUs       int32
 }
 
+// A turn that has a result already adds nothing, and returns no row.
 func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) (CheckResult, error) {
 	row := q.db.QueryRow(ctx, addCheckResult,
 		arg.TenantID,
 		arg.MonitorID,
+		arg.DueAt,
 		arg.StartedAt,
 		arg.Up,
 		arg.StatusCode,
@@ -64,12 +68,13 @@ func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) 
 		&i.TlsUs,
 		&i.FirstByteUs,
 		&i.TotalUs,
+		&i.DueAt,
 	)
 	return i, err
 }
 
 const listCheckResults = `-- name: ListCheckResults :many
-SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us FROM check_results
+SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at FROM check_results
 WHERE tenant_id = $1 AND monitor_id = $2
 ORDER BY id DESC
 LIMIT $3
@@ -104,6 +109,7 @@ func (q *Queries) ListCheckResults(ctx context.Context, arg ListCheckResultsPara
 			&i.TlsUs,
 			&i.FirstByteUs,
 			&i.TotalUs,
+			&i.DueAt,
 		); err != nil {
 			return nil, err
 		}

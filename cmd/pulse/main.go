@@ -29,6 +29,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "target" {
 		return target(args[1:])
 	}
+	if len(args) > 0 && args[0] == "dead" {
+		return dead(args[1:])
+	}
 	if len(args) == 2 && args[0] == "totp" {
 		code, err := totp.GenerateCode(args[1], time.Now())
 		if err != nil {

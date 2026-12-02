@@ -211,7 +211,7 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 	start := time.Now().UTC()
 	for i, step := range steps {
 		step.found.StartedAt = start.Add(time.Duration(i) * time.Minute)
-		if _, err := h.store.Record(acme, m.ID, step.found); err != nil {
+		if _, err := h.store.Record(acme, m.ID, nil, step.found); err != nil {
 			t.Fatal(err)
 		}
 		const types = "SELECT type FROM outbox WHERE tenant_id = $1 ORDER BY id"
@@ -246,11 +246,11 @@ func TestOldResultKeepsStatus(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	down := probe.Result{StartedAt: now, Error: "answered 500, and up means a 2xx"}
-	if _, err := h.store.Record(acme, m.ID, down); err != nil {
+	if _, err := h.store.Record(acme, m.ID, nil, down); err != nil {
 		t.Fatal(err)
 	}
 	earlier := probe.Result{StartedAt: now.Add(-time.Minute), Up: true, StatusCode: 200}
-	if _, err := h.store.Record(acme, m.ID, earlier); err != nil {
+	if _, err := h.store.Record(acme, m.ID, nil, earlier); err != nil {
 		t.Fatal(err)
 	}
 	got, err := h.store.Monitor(acme, m.ID)
@@ -261,7 +261,7 @@ func TestOldResultKeepsStatus(t *testing.T) {
 	if err := h.store.Delete(acme, m.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.store.Record(acme, m.ID, earlier); err != ErrNotFound {
+	if _, err := h.store.Record(acme, m.ID, nil, earlier); err != ErrNotFound {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }

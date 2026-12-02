@@ -49,7 +49,10 @@ const (
 )
 
 // What the store can say went wrong.
-var ErrNotFound = errors.New("no such monitor")
+var (
+	ErrNotFound = errors.New("no such monitor")
+	ErrRecorded = errors.New("this turn has a result already")
+)
 
 // valid checks the settings somebody sent, fills in the defaults, and returns
 // them the way we store them.

@@ -27,7 +27,12 @@ type Check struct {
 // Record stores what one visit found, makes it the monitor's status, and adds
 // an event when that status changed. It all happens in one transaction: the
 // list never says "up" over a check that says "down", and no change goes untold.
-func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, res probe.Result) (Check, error) {
+//
+// due is the turn the check was for, and nil for a check run by hand. A turn
+// that has a result already gets no second one: Record returns ErrRecorded.
+func (s *Store) Record(
+	ctx context.Context, monitorID uuid.UUID, due *time.Time, res probe.Result,
+) (Check, error) {
 	var check Check
 	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		org, _ := tenant.From(ctx)
@@ -39,11 +44,14 @@ func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, res probe.Resul
 			return err
 		}
 		row, err := q.AddCheckResult(ctx, db.AddCheckResultParams{
-			TenantID: org, MonitorID: monitorID, StartedAt: res.StartedAt, Up: res.Up,
+			TenantID: org, MonitorID: monitorID, DueAt: due, StartedAt: res.StartedAt, Up: res.Up,
 			StatusCode: int32(res.StatusCode), Error: res.Error, RemoteAddress: res.RemoteAddr,
 			DnsUs: micros(res.DNS), ConnectUs: micros(res.Connect), TlsUs: micros(res.TLS),
 			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total),
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRecorded
+		}
 		if err != nil {
 			return err
 		}
@@ -134,7 +142,7 @@ func (h *Handler) RunCheck(
 	}
 	// No transaction is open while we wait for somebody else's server.
 	res := h.prober.Check(ctx, probe.Target{URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus})
-	check, err := h.store.Record(ctx, m.ID, res)
+	check, err := h.store.Record(ctx, m.ID, nil, res)
 	if err != nil {
 		return nil, coded(err)
 	}

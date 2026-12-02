@@ -1,0 +1,64 @@
+package monitor
+
+import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"sync/atomic"
+	"testing"
+	"time"
+	"uuid"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
+	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/egress"
+	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// A job that's delivered twice visits twice, at worst, and is recorded once.
+// And a job can only check a monitor of its own tenant.
+func TestCheckJob(t *testing.T) {
+	var visits atomic.Int32
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visits.Add(1)
+	}))
+	defer site.Close()
+	h := newHandler(t)
+	guard := egress.New(netip.MustParseAddrPort(site.Listener.Addr().String()))
+	checker := NewChecker(h.store, probe.New(guard), slog.New(slog.DiscardHandler))
+	acme, globex := as(t, h), as(t, h)
+	shop, _ := valid(Settings{Name: "Acme's shop", URL: site.URL})
+	m, err := h.store.Create(acme, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	due := time.Now().UTC().Truncate(time.Second)
+	payload, _ := proto.Marshal(&monitorv1.CheckJob{MonitorId: m.ID.String(), DueAt: timestamppb.New(due)})
+	job := events.Event{ID: uuid.NewV7(), Type: events.CheckJob, Payload: payload}
+	job.Tenant, _ = tenant.From(acme)
+	for range 2 {
+		if err := checker.Do(acme, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checks, err := h.store.Checks(acme, m.ID, 10)
+	if err != nil || len(checks) != 1 || !checks[0].Up {
+		t.Fatalf("got %v, %v, want one result", checks, err)
+	}
+
+	// The same job, in an envelope of Globex's: Acme's monitor isn't there to see.
+	job.Tenant, _ = tenant.From(globex)
+	job.Payload, _ = proto.Marshal(&monitorv1.CheckJob{
+		MonitorId: m.ID.String(), DueAt: timestamppb.New(due.Add(time.Minute)),
+	})
+	before := visits.Load()
+	if err := checker.Do(globex, job); err != nil || visits.Load() != before {
+		t.Fatalf("got %v, and %d visits, want none", err, visits.Load()-before)
+	}
+}

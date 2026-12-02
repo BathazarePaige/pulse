@@ -17,13 +17,25 @@ import (
 // It takes no tenant. The row gets the tenant of the transaction itself, the
 // one that tenant.InTx has set, so an event can't name anybody else's.
 func Add(ctx context.Context, tx pgx.Tx, subject string, msg proto.Message) error {
+	return add(ctx, tx, nil, subject, msg)
+}
+
+// AddFor is Add for work that serves every tenant, like a scheduler. Its
+// transaction has no tenant, so the caller names the one the event is for,
+// with an ID from a row the database gave it, and never from a request.
+func AddFor(ctx context.Context, tx pgx.Tx, org uuid.UUID, subject string, msg proto.Message) error {
+	return add(ctx, tx, &org, subject, msg)
+}
+
+func add(ctx context.Context, tx pgx.Tx, org *uuid.UUID, subject string, msg proto.Message) error {
 	payload, err := proto.Marshal(msg)
 	if err != nil {
 		return err
 	}
+	// Without a tenant of its own, the event is the transaction's.
 	const add = `INSERT INTO outbox (tenant_id, type, payload)
-		VALUES (current_setting('app.tenant_id')::uuid, $1, $2)`
-	if _, err = tx.Exec(ctx, add, subject, payload); err != nil {
+		VALUES (coalesce($3, current_setting('app.tenant_id')::uuid), $1, $2)`
+	if _, err = tx.Exec(ctx, add, subject, payload, org); err != nil {
 		return err
 	}
 	// Wake the relay. Postgres delivers this when the transaction commits, and

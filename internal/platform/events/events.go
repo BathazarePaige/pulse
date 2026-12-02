@@ -26,11 +26,41 @@ const (
 	MonitorUp           = "pulse.monitor.monitor.up"
 )
 
-// One stream keeps every event, whatever service it came from.
+// Every job: jobs.<service>.<what>. A job is work for one worker, and it's
+// gone once it's done.
+const CheckJob = "jobs.monitor.check"
+
+// The streams. PULSE keeps every event for a month, for whoever listens. JOBS
+// is a work queue: a job stays until one worker has done it. DEAD keeps the
+// jobs that workers gave up on, until a person looks.
 const (
-	streamName     = "PULSE"
-	streamSubjects = "pulse.>"
+	streamName = "PULSE"
+	jobStream  = "JOBS"
+	deadStream = "DEAD"
 )
+
+var streams = []jetstream.StreamConfig{{
+	Name:     streamName,
+	Subjects: []string{"pulse.>"},
+	Storage:  jetstream.FileStorage,
+	// Long enough to replay a bad week. The stream isn't anybody's database.
+	MaxAge: 30 * 24 * time.Hour,
+	// A message with a Nats-Msg-Id the stream saw this recently is dropped.
+	Duplicates: 2 * time.Minute,
+}, {
+	Name:       jobStream,
+	Subjects:   []string{"jobs.>"},
+	Storage:    jetstream.FileStorage,
+	Retention:  jetstream.WorkQueuePolicy,
+	MaxAge:     24 * time.Hour, // a job nobody did in a day is no use to anybody
+	Duplicates: 2 * time.Minute,
+}, {
+	Name:       deadStream,
+	Subjects:   []string{"dead.>"},
+	Storage:    jetstream.FileStorage,
+	MaxAge:     30 * 24 * time.Hour,
+	Duplicates: 2 * time.Minute,
+}}
 
 var errNoNATS = errors.New("events: no connection to NATS right now")
 
@@ -77,7 +107,7 @@ func (b *Bus) Ping(ctx context.Context) error {
 	return b.nc.FlushWithContext(ctx)
 }
 
-// stream makes sure the stream exists. When it's there already, with these
+// stream makes sure the streams exist. When they're there already, with these
 // settings, nothing changes: every service can ask, in any order.
 func (b *Bus) stream(ctx context.Context) error {
 	if !b.nc.IsConnected() {
@@ -86,19 +116,13 @@ func (b *Bus) stream(ctx context.Context) error {
 	if b.streamed.Load() {
 		return nil
 	}
-	_, err := b.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
-		Name:     streamName,
-		Subjects: []string{streamSubjects},
-		Storage:  jetstream.FileStorage,
-		// Long enough to replay a bad week. The stream isn't anybody's database.
-		MaxAge: 30 * 24 * time.Hour,
-		// A message with a Nats-Msg-Id the stream saw this recently is dropped.
-		Duplicates: 2 * time.Minute,
-	})
-	if err == nil {
-		b.streamed.Store(true)
+	for _, cfg := range streams {
+		if _, err := b.js.CreateOrUpdateStream(ctx, cfg); err != nil {
+			return err
+		}
 	}
-	return err
+	b.streamed.Store(true)
+	return nil
 }
 
 // An Event is one thing that happened, as a publisher wrote it and as a

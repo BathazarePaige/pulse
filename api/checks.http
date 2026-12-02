@@ -1,0 +1,47 @@
+@gateway = http://localhost:8080
+
+### Ada signs up, and Acme exists
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### The shop answers at once
+# @name shop
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme shop", "url": "http://localhost:9900/ok", "interval_seconds": 30 }
+
+### The reports page takes eight seconds
+# @name reports
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme reports", "url": "http://localhost:9900/slow?wait=8s", "interval_seconds": 30 }
+
+### The checkout is broken
+# @name checkout
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme checkout", "url": "http://localhost:9900/broken", "interval_seconds": 30 }
+
+### The reports page, off the schedule for a while
+# @name pause
+POST {{gateway}}/v1/monitors/{{reports.response.body.id}}/pause
+Cookie: {{ada.response.headers.set-cookie}}
+
+### And back on it
+# @name resume
+POST {{gateway}}/v1/monitors/{{reports.response.body.id}}/resume
+Cookie: {{ada.response.headers.set-cookie}}

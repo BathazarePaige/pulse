@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package pulse.monitor.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// CheckJob asks a prober to check one monitor, for one turn. It travels on
+// jobs.monitor.check, in the same envelope as an event, so its tenant is on
+// the outside.
+message CheckJob {
+  string monitor_id = 1;
+  // The turn this check is for. A monitor gets one result per turn.
+  google.protobuf.Timestamp due_at = 2;
+}

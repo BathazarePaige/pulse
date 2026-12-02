@@ -52,10 +52,14 @@ func (s *Store) one(
 // Create stores a new monitor for the tenant in ctx.
 func (s *Store) Create(ctx context.Context, set Settings) (Monitor, error) {
 	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
-		return q.CreateMonitor(ctx, db.CreateMonitorParams{
+		row, err := q.CreateMonitor(ctx, db.CreateMonitorParams{
 			TenantID: org, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
 			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
 		})
+		if err != nil {
+			return row, err
+		}
+		return row, schedule(ctx, q, row)
 	})
 }
 
@@ -82,17 +86,25 @@ func (s *Store) List(ctx context.Context) ([]Monitor, error) {
 // Update replaces a monitor's settings, or returns ErrNotFound.
 func (s *Store) Update(ctx context.Context, id uuid.UUID, set Settings) (Monitor, error) {
 	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
-		return q.UpdateMonitor(ctx, db.UpdateMonitorParams{
+		row, err := q.UpdateMonitor(ctx, db.UpdateMonitorParams{
 			TenantID: org, ID: id, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
 			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
 		})
+		if err != nil {
+			return row, err
+		}
+		return row, schedule(ctx, q, row)
 	})
 }
 
 // SetPaused takes a monitor off the schedule, or puts it back.
 func (s *Store) SetPaused(ctx context.Context, id uuid.UUID, paused bool) (Monitor, error) {
 	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
-		return q.SetMonitorPaused(ctx, db.SetMonitorPausedParams{TenantID: org, ID: id, Paused: paused})
+		row, err := q.SetMonitorPaused(ctx, db.SetMonitorPausedParams{TenantID: org, ID: id, Paused: paused})
+		if err != nil {
+			return row, err
+		}
+		return row, schedule(ctx, q, row)
 	})
 }
 
@@ -107,6 +119,18 @@ func (s *Store) Delete(ctx context.Context, id uuid.UUID) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// schedule keeps a monitor's place on the schedule in step with the monitor,
+// inside the transaction that changed it. A paused monitor has no place, and
+// any other has one, with its interval. A deleted one loses its place with it.
+func schedule(ctx context.Context, q *db.Queries, m db.Monitor) error {
+	if m.Paused {
+		return q.Unschedule(ctx, db.UnscheduleParams{TenantID: m.TenantID, MonitorID: m.ID})
+	}
+	return q.Schedule(ctx, db.ScheduleParams{
+		MonitorID: m.ID, TenantID: m.TenantID, IntervalSeconds: m.IntervalSeconds,
+	})
 }
 
 func fromRow(row db.Monitor) Monitor {

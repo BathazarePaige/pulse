@@ -7,6 +7,7 @@ package db
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -24,6 +25,7 @@ type CheckResult struct {
 	TlsUs         int32
 	FirstByteUs   int32
 	TotalUs       int32
+	DueAt         *time.Time
 }
 
 type Monitor struct {
@@ -47,4 +49,11 @@ type Outbox struct {
 	Payload     []byte
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+}
+
+type Schedule struct {
+	MonitorID uuid.UUID
+	TenantID  uuid.UUID
+	Every     pgtype.Interval
+	DueAt     time.Time
 }
