@@ -1,0 +1,87 @@
+@gateway = http://localhost:8080
+
+### What does Pulse cost? Anybody may ask
+# @name plans
+GET {{gateway}}/v1/plans
+
+### Ada signs up, and Acme exists
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### What is Acme paying for?
+# @name subscription
+GET {{gateway}}/v1/subscription
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Ada doesn't wait for her trial to end
+# @name start
+POST {{gateway}}/v1/subscription/start
+Cookie: {{ada.response.headers.set-cookie}}
+
+### What would Business cost, right now?
+# @name preview
+POST {{gateway}}/v1/subscription/preview
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "business-monthly-2026" }
+
+### Ada moves up to Business
+# @name upgrade
+PUT {{gateway}}/v1/subscription/price
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "business-monthly-2026" }
+
+### Ada cancels
+# @name cancel
+POST {{gateway}}/v1/subscription/cancel
+Cookie: {{ada.response.headers.set-cookie}}
+
+### And thinks better of it
+# @name undo
+DELETE {{gateway}}/v1/subscription/cancel
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Grace logs in. She's an admin at Acme
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Grace reads the subscription
+# @name graceReads
+GET {{gateway}}/v1/subscription
+Cookie: {{grace.response.headers.set-cookie}}
+
+### Grace tries to cancel it
+# @name graceCancels
+POST {{gateway}}/v1/subscription/cancel
+Cookie: {{grace.response.headers.set-cookie}}
+
+### Hank signs up, and Globex exists
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### What is Globex paying for?
+# @name hankReads
+GET {{gateway}}/v1/subscription
+Cookie: {{hank.response.headers.set-cookie}}

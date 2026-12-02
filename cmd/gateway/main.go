@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/internal/gateway"
@@ -27,7 +28,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("gateway", ":8080", os.Getenv, config.Identity, config.Monitor, config.Signing)
+	cfg, err := config.Load("gateway", ":8080", os.Getenv,
+		config.Identity, config.Monitor, config.Billing, config.Signing)
 	if err != nil {
 		return err
 	}
@@ -41,6 +43,7 @@ func run() error {
 	roles := rpc.NewClient(identityv1connect.NewRoleServiceClient, cfg.IdentityURL, log)
 	sso := rpc.NewClient(identityv1connect.NewSSOServiceClient, cfg.IdentityURL, log)
 	monitors := rpc.NewClient(monitorv1connect.NewMonitorServiceClient, cfg.MonitorURL, log)
+	billing := rpc.NewClient(billingv1connect.NewBillingServiceClient, cfg.BillingURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -53,7 +56,7 @@ func run() error {
 
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
-	api := gateway.New(log, tokens, auth, members, roles, sso, monitors, cfg.Env == "prod")
+	api := gateway.New(log, tokens, auth, members, roles, sso, monitors, billing, cfg.Env == "prod")
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package pulse.billing.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The facts billing publishes, on pulse.billing.subscription.created, .changed
+// and .canceled. Each one carries the subscription as it is now, so nobody
+// has to call back and ask. No amounts, and nothing about how anybody pays.
+message SubscriptionChanged {
+  string subscription_id = 1;
+  string plan_id = 2;
+  string price_id = 3;
+  string status = 4;
+  bool cancel_at_period_end = 5;
+  google.protobuf.Timestamp current_period_end = 6;
+}

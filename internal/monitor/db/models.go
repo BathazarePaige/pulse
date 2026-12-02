@@ -28,6 +28,12 @@ type CheckResult struct {
 	DueAt         *time.Time
 }
 
+type Chore struct {
+	Name  string
+	Every pgtype.Interval
+	DueAt time.Time
+}
+
 type Monitor struct {
 	ID              uuid.UUID
 	TenantID        uuid.UUID

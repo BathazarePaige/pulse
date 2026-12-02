@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
@@ -25,11 +26,12 @@ type API struct {
 	roles    identityv1connect.RoleServiceClient
 	sso      identityv1connect.SSOServiceClient
 	monitors monitorv1connect.MonitorServiceClient
+	billing  billingv1connect.BillingServiceClient
 	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
 // New returns the API. It reaches identity through auth, members, roles and sso,
-// and the product through monitors.
+// the product through monitors, and what they pay for through billing.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
@@ -38,11 +40,12 @@ func New(
 	roles identityv1connect.RoleServiceClient,
 	sso identityv1connect.SSOServiceClient,
 	monitors monitorv1connect.MonitorServiceClient,
+	billing billingv1connect.BillingServiceClient,
 	secure bool,
 ) *API {
 	return &API{
 		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
-		monitors: monitors, secure: secure,
+		monitors: monitors, billing: billing, secure: secure,
 	}
 }
 
@@ -86,6 +89,13 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/monitors/{id}/resume", a.identify(a.resumeMonitor))
 	mux.HandleFunc("GET /v1/monitors/{id}/checks", a.identify(a.listChecks))
 	mux.HandleFunc("POST /v1/monitors/{id}/checks", a.identify(a.runCheck))
+	mux.HandleFunc("GET /v1/plans", a.anonymous(a.listPlans))
+	mux.HandleFunc("GET /v1/subscription", a.identify(a.getSubscription))
+	mux.HandleFunc("POST /v1/subscription/start", a.identify(a.startSubscription))
+	mux.HandleFunc("POST /v1/subscription/preview", a.identify(a.previewChange))
+	mux.HandleFunc("PUT /v1/subscription/price", a.identify(a.changePrice))
+	mux.HandleFunc("POST /v1/subscription/cancel", a.identify(a.cancelSubscription))
+	mux.HandleFunc("DELETE /v1/subscription/cancel", a.identify(a.undoCancel))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

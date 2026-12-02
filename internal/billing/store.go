@@ -1,0 +1,233 @@
+package billing
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
+	"github.com/dev-marker/pulse/internal/billing/db"
+	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/money"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// Every new organization gets a trial of Pro, for two weeks.
+const (
+	trialPlan = "pro"
+	trialDays = 14
+)
+
+// Store keeps the catalog and the subscriptions in billing's own database.
+type Store struct {
+	db *pgxpool.Pool
+	q  *db.Queries
+}
+
+// NewStore returns a store that runs its queries on pool.
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{db: pool, q: db.New(pool)}
+}
+
+// Prices returns every price on offer, cheapest plan first. The catalog is
+// the same for everybody, so no tenant is needed.
+func (s *Store) Prices(ctx context.Context) ([]Price, error) {
+	rows, err := s.q.ListPrices(ctx)
+	prices := make([]Price, 0, len(rows))
+	for _, row := range rows {
+		prices = append(prices, priceFromRow(row))
+	}
+	return prices, err
+}
+
+// Price returns a price that's on offer, or ErrNoSuchPrice.
+func (s *Store) Price(ctx context.Context, id string) (Price, error) {
+	row, err := s.q.GetPrice(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.Active {
+		return Price{}, ErrNoSuchPrice
+	}
+	return priceFromRow(row), err
+}
+
+// Subscription returns the subscription of the tenant in ctx.
+func (s *Store) Subscription(ctx context.Context) (Subscription, error) {
+	var sub Subscription
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		row, err := q.GetSubscription(ctx, org)
+		if err != nil {
+			return err
+		}
+		sub, err = load(ctx, q, row)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Subscription{}, ErrNotFound
+	}
+	return sub, err
+}
+
+// StartTrial gives a new organization its trial. It's the handler for
+// pulse.identity.organization.created, so it runs as the event's tenant.
+func (s *Store) StartTrial(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	q := s.q.WithTx(tx)
+	price, err := q.PriceOnOffer(ctx, db.PriceOnOfferParams{
+		PlanID: trialPlan, Interval: string(Month), Currency: string(money.USD),
+	})
+	if err != nil {
+		return err
+	}
+	// The trial starts when they signed up, however late we hear about it.
+	start := e.Time.UTC()
+	n, err := q.StartTrial(ctx, db.StartTrialParams{
+		TenantID: e.Tenant, PriceID: price.ID,
+		CurrentPeriodStart: start, CurrentPeriodEnd: start.AddDate(0, 0, trialDays),
+	})
+	if err != nil || n == 0 {
+		return err // a subscription already: nothing to start
+	}
+	row, err := q.GetSubscription(ctx, e.Tenant)
+	if err != nil {
+		return err
+	}
+	return events.Add(ctx, tx, events.SubscriptionCreated, announce(row, price.PlanID))
+}
+
+// Apply moves the tenant's subscription with e, at the moment at. The new
+// state, what it owes, and the event that says so commit together.
+func (s *Store) Apply(ctx context.Context, e Event, at time.Time) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
+		next, err := Next(sub.State, e)
+		if err != nil {
+			return err
+		}
+		sub.State = next
+		if e != TrialConverted || next.Status != Active {
+			return nil
+		}
+		// The first paid period starts now, and its price is owed.
+		sub.Start, sub.End, sub.TrialEnd = at, sub.Price.Interval.After(at), &at
+		what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
+		return owe(ctx, q, *sub, what, sub.Price.Amount)
+	})
+}
+
+// ChangePrice moves the tenant's subscription to another price, at the
+// moment at, and records what that costs.
+func (s *Store) ChangePrice(ctx context.Context, to Price, at time.Time) (Subscription, Change, error) {
+	var c Change
+	sub, err := s.change(ctx, func(q *db.Queries, sub *Subscription) (err error) {
+		if c, err = Quote(*sub, to, at); err != nil {
+			return err
+		}
+		if c.At.After(at) {
+			sub.NextPriceID = &to.ID // down: when the period ends
+			return nil
+		}
+		from := sub.Price
+		sub.Price, sub.End, sub.NextPriceID = to, c.End, nil
+		if to.Interval != from.Interval {
+			sub.Start = at
+		}
+		if c.Credit.Amount > 0 {
+			credit := money.New(-c.Credit.Amount, c.Credit.Currency)
+			if err := owe(ctx, q, *sub, "Unused time on "+from.PlanName, credit); err != nil {
+				return err
+			}
+		}
+		if c.Charge.Amount > 0 {
+			return owe(ctx, q, *sub, "Remaining time on "+to.PlanName, c.Charge)
+		}
+		return nil
+	})
+	return sub, c, err
+}
+
+// change locks the tenant's subscription, lets fn change it, and saves it,
+// with an event for the services that care. All in one transaction.
+func (s *Store) change(
+	ctx context.Context, fn func(q *db.Queries, sub *Subscription) error,
+) (Subscription, error) {
+	var sub Subscription
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		row, err := q.LockSubscription(ctx, org)
+		if err != nil {
+			return err
+		}
+		if sub, err = load(ctx, q, row); err != nil {
+			return err
+		}
+		was := sub.Status
+		if err := fn(q, &sub); err != nil {
+			return err
+		}
+		row, err = q.SaveSubscription(ctx, db.SaveSubscriptionParams{
+			TenantID: org, ID: sub.ID, PriceID: sub.Price.ID, Status: string(sub.Status),
+			CurrentPeriodStart: sub.Start, CurrentPeriodEnd: sub.End, TrialEnd: sub.TrialEnd,
+			CancelAtPeriodEnd: sub.CancelAtEnd, NextPriceID: sub.NextPriceID,
+		})
+		if err != nil {
+			return err
+		}
+		subject := events.SubscriptionChanged
+		if sub.Status == Canceled && was != Canceled {
+			subject = events.SubscriptionCanceled
+		}
+		return events.Add(ctx, tx, subject, announce(row, sub.Price.PlanID))
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Subscription{}, ErrNotFound
+	}
+	return sub, err
+}
+
+// owe records an amount the organization owes, or is owed when it's negative,
+// for the next invoice to pick up.
+func owe(ctx context.Context, q *db.Queries, sub Subscription, what string, m money.Money) error {
+	org, _ := tenant.From(ctx)
+	return q.AddCharge(ctx, db.AddChargeParams{
+		TenantID: org, SubscriptionID: sub.ID, Description: what,
+		Amount: m.Amount, Currency: string(m.Currency),
+	})
+}
+
+func day(t time.Time) string {
+	return t.Format(time.DateOnly)
+}
+
+// load turns a row into a Subscription, with its price.
+func load(ctx context.Context, q *db.Queries, row db.Subscription) (Subscription, error) {
+	price, err := q.GetPrice(ctx, row.PriceID)
+	return Subscription{
+		ID:          row.ID,
+		State:       State{Status: Status(row.Status), CancelAtEnd: row.CancelAtPeriodEnd},
+		Price:       priceFromRow(price),
+		Start:       row.CurrentPeriodStart.UTC(),
+		End:         row.CurrentPeriodEnd.UTC(),
+		TrialEnd:    row.TrialEnd,
+		NextPriceID: row.NextPriceID,
+	}, err
+}
+
+func priceFromRow(row db.Catalog) Price {
+	return Price{
+		ID: row.ID, PlanID: row.PlanID, PlanName: row.PlanName, Rank: row.Rank,
+		Interval: Interval(row.Interval), Amount: money.New(row.Amount, money.Currency(row.Currency)),
+	}
+}
+
+// announce is the event for a subscription as it is now.
+func announce(row db.Subscription, plan string) *billingv1.SubscriptionChanged {
+	return &billingv1.SubscriptionChanged{
+		SubscriptionId: row.ID.String(), PlanId: plan, PriceId: row.PriceID, Status: row.Status,
+		CancelAtPeriodEnd: row.CancelAtPeriodEnd, CurrentPeriodEnd: timestamppb.New(row.CurrentPeriodEnd),
+	}
+}

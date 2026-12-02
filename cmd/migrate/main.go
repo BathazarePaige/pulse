@@ -1,4 +1,4 @@
-// Command migrate brings a service's database up to date: migrate identity notify monitor.
+// Command migrate brings a service's database up to date: migrate identity notify monitor billing.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	billing "github.com/dev-marker/pulse/internal/billing/migrations"
 	identity "github.com/dev-marker/pulse/internal/identity/migrations"
 	monitor "github.com/dev-marker/pulse/internal/monitor/migrations"
 	notify "github.com/dev-marker/pulse/internal/notify/migrations"
@@ -21,6 +22,7 @@ var migrations = map[string]fs.FS{
 	"identity": identity.FS,
 	"notify":   notify.FS,
 	"monitor":  monitor.FS,
+	"billing":  billing.FS,
 }
 
 func main() {

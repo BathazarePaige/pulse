@@ -37,3 +37,14 @@ GRANT CONNECT ON DATABASE monitor TO monitor_app;
 \connect monitor
 ALTER DEFAULT PRIVILEGES FOR ROLE monitor_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO monitor_app;
+
+-- And billing: the catalog and the subscriptions, with its own two roles.
+\connect postgres
+CREATE ROLE billing_owner LOGIN PASSWORD 'billing_owner';
+CREATE ROLE billing_app LOGIN PASSWORD 'billing_app';
+CREATE DATABASE billing OWNER billing_owner;
+REVOKE ALL ON DATABASE billing FROM PUBLIC;
+GRANT CONNECT ON DATABASE billing TO billing_app;
+\connect billing
+ALTER DEFAULT PRIVILEGES FOR ROLE billing_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO billing_app;

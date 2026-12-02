@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package pulse.billing.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// What Pulse sells, and what each organization pays for. Every amount is a
+// whole number of the currency's smallest unit, never a float.
+service BillingService {
+  // ListPlans is the catalog. It's on the pricing page, for anybody to read.
+  rpc ListPlans(ListPlansRequest) returns (ListPlansResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse) {
+    option (pulse.authz.v1.requires) = "billing:read";
+  }
+  // StartSubscription ends the trial now, and starts the first paid period.
+  rpc StartSubscription(StartSubscriptionRequest) returns (StartSubscriptionResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  // PreviewChange says what moving to another price would cost, and changes nothing.
+  rpc PreviewChange(PreviewChangeRequest) returns (PreviewChangeResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  // ChangePrice moves to another price: up at once, and down when the period ends.
+  rpc ChangePrice(ChangePriceRequest) returns (ChangePriceResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  // CancelSubscription stops it when the period ends, and UndoCancel takes that back.
+  rpc CancelSubscription(CancelSubscriptionRequest) returns (CancelSubscriptionResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+  rpc UndoCancel(UndoCancelRequest) returns (UndoCancelResponse) {
+    option (pulse.authz.v1.requires) = "billing:manage";
+  }
+}
+
+message Money {
+  // In minor units: cents, for USD.
+  int64 amount = 1;
+  string currency = 2;
+}
+
+message Price {
+  string id = 1;
+  // "month" or "year".
+  string interval = 2;
+  Money amount = 3;
+}
+
+message Plan {
+  string id = 1;
+  string name = 2;
+  repeated Price prices = 3;
+}
+
+message Subscription {
+  string id = 1;
+  string plan_id = 2;
+  string price_id = 3;
+  // "trialing", "active", "past_due" or "canceled".
+  string status = 4;
+  google.protobuf.Timestamp current_period_start = 5;
+  google.protobuf.Timestamp current_period_end = 6;
+  google.protobuf.Timestamp trial_end = 7;
+  bool cancel_at_period_end = 8;
+  // A downgrade, waiting for the period to end.
+  string next_price_id = 9;
+}
+
+// A Change is what moving to another price costs.
+message Change {
+  string price_id = 1;
+  // Now, or when the period ends.
+  google.protobuf.Timestamp effective_at = 2;
+  // Back for the unused part of the old price, and owed for the new one.
+  Money credit = 3;
+  Money charge = 4;
+  // The charge, minus the credit.
+  Money total = 5;
+  google.protobuf.Timestamp period_end = 6;
+}
+
+message ListPlansRequest {}
+
+message ListPlansResponse {
+  repeated Plan plans = 1;
+}
+
+message GetSubscriptionRequest {}
+
+message GetSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message StartSubscriptionRequest {}
+
+message StartSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message PreviewChangeRequest {
+  string price_id = 1;
+}
+
+message PreviewChangeResponse {
+  Change change = 1;
+}
+
+message ChangePriceRequest {
+  string price_id = 1;
+}
+
+message ChangePriceResponse {
+  Subscription subscription = 1;
+  Change change = 2;
+}
+
+message CancelSubscriptionRequest {}
+
+message CancelSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message UndoCancelRequest {}
+
+message UndoCancelResponse {
+  Subscription subscription = 1;
+}

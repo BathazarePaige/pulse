@@ -24,6 +24,10 @@ const (
 	OrganizationCreated = "pulse.identity.organization.created"
 	MonitorDown         = "pulse.monitor.monitor.down"
 	MonitorUp           = "pulse.monitor.monitor.up"
+
+	SubscriptionCreated  = "pulse.billing.subscription.created"
+	SubscriptionChanged  = "pulse.billing.subscription.changed"
+	SubscriptionCanceled = "pulse.billing.subscription.canceled"
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's
