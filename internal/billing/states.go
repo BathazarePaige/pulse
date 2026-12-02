@@ -26,6 +26,7 @@ const (
 	CancelRequested  Event = "cancel requested" // stop when the period ends
 	CancelUndone     Event = "cancel undone"    // keep going after all
 	PeriodEnded      Event = "period ended"
+	GaveUp           Event = "gave up" // nobody paid, and we stopped trying
 )
 
 // State is the part of a subscription that events move.
@@ -49,7 +50,7 @@ var ErrNotAllowed = errors.New("not allowed")
 var moves = map[Status]map[Event]Status{
 	Trialing: {TrialConverted: Active, TrialExpired: Canceled},
 	Active:   {PaymentSucceeded: Active, PaymentFailed: PastDue, PeriodEnded: Active},
-	PastDue:  {PaymentSucceeded: Active, PaymentFailed: PastDue, PeriodEnded: PastDue},
+	PastDue:  {PaymentSucceeded: Active, PaymentFailed: PastDue, PeriodEnded: PastDue, GaveUp: Canceled},
 }
 
 // Next returns the state that e moves s to, or ErrNotAllowed. Nothing else in

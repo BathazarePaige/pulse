@@ -10,6 +10,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/rpc"
 )
 
 // anonymous is who a caller is before there's a session.
@@ -44,7 +45,8 @@ type sessionKey struct{}
 
 // identify decides who a request is from and which tenant it works for, and signs
 // a token that says so. It's the only place in Pulse where that's decided, and it
-// reads one thing: the session cookie. Never the URL, and never the body.
+// reads one thing: the session cookie. Never the URL, and never the body. It's
+// also where a suspended organization is stopped.
 func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 	return a.anonymous(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(a.cookieName())
@@ -62,6 +64,10 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		session := res.GetSession()
+		if session.GetSuspended() && !whileSuspended[r.Pattern] {
+			a.suspended(w, r)
+			return
+		}
 		tenantID, err := uuid.Parse(session.GetOrganizationId())
 		if err != nil {
 			a.fail(w, r, err)
@@ -75,6 +81,25 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		next(w, r.WithContext(context.WithValue(ctx, sessionKey{}, session)))
+	})
+}
+
+// whileSuspended is every route an organization that billing has suspended
+// can still use: to see who it is, what it owes, and to pay it. Logging in and
+// out need no session at all. Every other route answers 402.
+var whileSuspended = map[string]bool{
+	"GET /v1/me":             true,
+	"GET /v1/subscription":   true,
+	"GET /v1/invoices":       true,
+	"GET /v1/invoices/{id}":  true,
+	"PUT /v1/payment-method": true,
+}
+
+// suspended answers 402 Payment Required, and says what would fix it.
+func (a *API) suspended(w http.ResponseWriter, r *http.Request) {
+	respond(w, http.StatusPaymentRequired, problem{
+		Code: "payment_required", Message: "suspended until the open invoice is paid",
+		RequestID: rpc.RequestID(r.Context()),
 	})
 }
 

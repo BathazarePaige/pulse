@@ -43,6 +43,7 @@ type Invoice struct {
 	CreatedAt      time.Time
 	FinalizedAt    *time.Time
 	PaidAt         *time.Time
+	Attempts       int32
 }
 
 type InvoiceLine struct {
@@ -118,4 +119,5 @@ type Subscription struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	TrialRemindedAt    *time.Time
+	SuspendedAt        *time.Time
 }

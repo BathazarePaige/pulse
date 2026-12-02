@@ -1,0 +1,95 @@
+@gateway = http://localhost:8080
+
+### Hank signs up for Globex
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### Globex's status page, checked every thirty seconds
+# @name hankMonitor
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Globex status page", "url": "http://localhost:9900/ok", "interval_seconds": 30 }
+
+### Hank's card, which his bank will decline
+# @name hankDeclined
+PUT {{gateway}}/v1/payment-method
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "token": "tok_declined" }
+
+### Hank pays now
+# @name hankPays
+POST {{gateway}}/v1/subscription/start
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Globex's subscription
+# @name hankSubscription
+GET {{gateway}}/v1/subscription
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Globex's monitors
+# @name hankMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Globex's invoices
+# @name hankInvoices
+GET {{gateway}}/v1/invoices
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Hank adds a card that works
+# @name hankCard
+PUT {{gateway}}/v1/payment-method
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "token": "tok_visa" }
+
+### Ada signs up for Acme
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### Acme's shop, checked every thirty seconds
+# @name adaMonitor
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme shop", "url": "http://localhost:9900/ok", "interval_seconds": 30 }
+
+### Ada's card, which works
+# @name adaCard
+PUT {{gateway}}/v1/payment-method
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "token": "tok_visa" }
+
+### Ada pays now
+# @name adaPays
+POST {{gateway}}/v1/subscription/start
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Acme's monitors
+# @name adaMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}

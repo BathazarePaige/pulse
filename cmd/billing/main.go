@@ -71,7 +71,10 @@ func run() error {
 		bus, db, "billing-workflows", events.Subscriptions, workflows.Tell, log).Run)
 	srv.Go("payments", events.NewConsumer(
 		bus, db, "billing-payments", events.Invoices, workflows.Paid, log).Run)
-	srv.Go("worker", billing.RunWorker(flows, store, provider))
+	srv.Go("methods", events.NewConsumer(
+		bus, db, "billing-methods", events.MethodAttached, workflows.Attached, log).Run)
+	schedule := billing.Schedule{Retries: cfg.Retries, Grace: cfg.Grace, GiveUp: cfg.GiveUp}
+	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	handler := billing.NewHandler(store, provider, cfg.WebhookSecret)
 	billing.Mount(srv, handler, rpc.HandlerOptions(log, tokens))

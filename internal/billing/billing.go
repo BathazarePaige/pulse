@@ -50,7 +50,8 @@ type Subscription struct {
 	Price       Price
 	Start, End  time.Time // the current period
 	TrialEnd    *time.Time
-	NextPriceID *string // a downgrade, waiting for the period to end
+	NextPriceID *string    // a downgrade, waiting for the period to end
+	SuspendedAt *time.Time // the organization was suspended for an unpaid invoice
 }
 
 var (

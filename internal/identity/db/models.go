@@ -55,6 +55,12 @@ type Outbox struct {
 	PublishedAt *time.Time
 }
 
+type ProcessedEvent struct {
+	Consumer    string
+	EventID     uuid.UUID
+	ProcessedAt time.Time
+}
+
 type RecoveryCode struct {
 	CodeHash []byte
 	UserID   uuid.UUID
@@ -95,6 +101,12 @@ type SsoIdentity struct {
 	Subject   string
 	UserID    uuid.UUID
 	CreatedAt time.Time
+}
+
+type Standing struct {
+	OrganizationID uuid.UUID
+	Suspended      bool
+	ChangedAt      time.Time
 }
 
 type TotpSecret struct {

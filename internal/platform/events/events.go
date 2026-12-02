@@ -33,6 +33,11 @@ const (
 	InvoicePaid          = "pulse.billing.invoice.paid"
 	InvoicePaymentFailed = "pulse.billing.invoice.payment_failed"
 	Invoices             = "pulse.billing.invoice.>" // both
+	AttemptFailed        = "pulse.billing.dunning.attempt_failed"
+	MethodAttached       = "pulse.billing.payment_method.attached"
+	AccountSuspended     = "pulse.billing.account.suspended"
+	AccountRestored      = "pulse.billing.account.restored"
+	Accounts             = "pulse.billing.account.>" // both
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

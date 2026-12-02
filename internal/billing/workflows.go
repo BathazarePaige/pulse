@@ -76,8 +76,26 @@ func (w *Workflows) Paid(ctx context.Context, _ pgx.Tx, e events.Event) error {
 		return err
 	}
 	news := Outcome{Invoice: inv, Paid: e.Type == events.InvoicePaid, Reason: msg.GetReason()}
-	id := WorkflowID(Snapshot{Tenant: e.Tenant, ID: sub})
-	err = w.client.SignalWorkflow(ctx, id, "", SignalPayment, news)
+	return w.signal(ctx, Snapshot{Tenant: e.Tenant, ID: sub}, SignalPayment, news)
+}
+
+// Attached is the handler for a new way to pay, while a subscription is past
+// due. Its workflow hears it as a signal, and tries it at once.
+func (w *Workflows) Attached(ctx context.Context, _ pgx.Tx, e events.Event) error {
+	var msg billingv1.PaymentMethodAttached
+	if err := e.Decode(&msg); err != nil {
+		return err
+	}
+	sub, err := uuid.Parse(msg.GetSubscriptionId())
+	if err != nil {
+		return err
+	}
+	return w.signal(ctx, Snapshot{Tenant: e.Tenant, ID: sub}, SignalMethod, nil)
+}
+
+// signal sends a running workflow a signal, and arg with it.
+func (w *Workflows) signal(ctx context.Context, sub Snapshot, name string, arg any) error {
+	err := w.client.SignalWorkflow(ctx, WorkflowID(sub), "", name, arg)
 	var gone *serviceerror.NotFound
 	if errors.As(err, &gone) {
 		return nil // the story is over: there's nobody left to tell
@@ -87,11 +105,13 @@ func (w *Workflows) Paid(ctx context.Context, _ pgx.Tx, e events.Event) error {
 
 // RunWorker returns billing's worker, for server.Go. It runs the subscription
 // workflows and their activities from the billing task queue, until ctx ends.
-func RunWorker(c client.Client, store *Store, provider pay.Provider) func(ctx context.Context) error {
+func RunWorker(
+	c client.Client, store *Store, provider pay.Provider, schedule Schedule,
+) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		w := worker.New(c, TaskQueue, worker.Options{})
 		w.RegisterWorkflow(Lifecycle)
-		w.RegisterActivity(&Activities{store: store, provider: provider})
+		w.RegisterActivity(&Activities{store: store, provider: provider, schedule: schedule})
 		if err := w.Start(); err != nil {
 			return err
 		}

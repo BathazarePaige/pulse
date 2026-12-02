@@ -50,8 +50,16 @@ func run() error {
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 
-	welcome := notify.NewWelcome(notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom))
+	mailer := notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
+	welcome := notify.NewWelcome(mailer)
 	srv.Go("welcome consumer", events.NewConsumer(
 		bus, db, "notify-welcome", events.OrganizationCreated, welcome.Handle, log).Run)
+	srv.Go("contacts", events.NewConsumer(
+		bus, db, "notify-contacts", events.OrganizationCreated, notify.SaveContact, log).Run)
+	billing := notify.NewBilling(mailer)
+	srv.Go("dunning", events.NewConsumer(
+		bus, db, "notify-dunning", events.AttemptFailed, billing.Handle, log).Run)
+	srv.Go("accounts", events.NewConsumer(
+		bus, db, "notify-accounts", events.Accounts, billing.Handle, log).Run)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

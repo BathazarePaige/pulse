@@ -49,3 +49,22 @@ func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organizati
 	)
 	return i, err
 }
+
+const setStanding = `-- name: SetStanding :exec
+INSERT INTO standings (organization_id, suspended, changed_at) VALUES ($1, $2, $3)
+ON CONFLICT (organization_id) DO UPDATE SET suspended = $2, changed_at = $3
+WHERE standings.changed_at < $3
+`
+
+type SetStandingParams struct {
+	OrganizationID uuid.UUID
+	Suspended      bool
+	ChangedAt      time.Time
+}
+
+// Billing's word on an organization, unless we've heard a newer one: events
+// can arrive out of order.
+func (q *Queries) SetStanding(ctx context.Context, arg SetStandingParams) error {
+	_, err := q.db.Exec(ctx, setStanding, arg.OrganizationID, arg.Suspended, arg.ChangedAt)
+	return err
+}

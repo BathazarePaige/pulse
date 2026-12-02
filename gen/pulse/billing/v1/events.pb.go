@@ -180,6 +180,133 @@ func (x *InvoicePayment) GetReason() string {
 	return ""
 }
 
+// A try at an unpaid invoice failed, on pulse.billing.dunning.attempt_failed.
+// It says what happens next, so the customer can be told.
+type AttemptFailed struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	InvoiceId     string                 `protobuf:"bytes,1,opt,name=invoice_id,json=invoiceId,proto3" json:"invoice_id,omitempty"`
+	InvoiceNumber int64                  `protobuf:"varint,2,opt,name=invoice_number,json=invoiceNumber,proto3" json:"invoice_number,omitempty"`
+	// Which try failed, counting from one.
+	Attempt int32 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	// When we try again. Not set when there are no tries left.
+	NextAttemptAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=next_attempt_at,json=nextAttemptAt,proto3" json:"next_attempt_at,omitempty"`
+	// When the organization is suspended, unless it pays first. Not set once it is.
+	SuspendAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=suspend_at,json=suspendAt,proto3" json:"suspend_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttemptFailed) Reset() {
+	*x = AttemptFailed{}
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttemptFailed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttemptFailed) ProtoMessage() {}
+
+func (x *AttemptFailed) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttemptFailed.ProtoReflect.Descriptor instead.
+func (*AttemptFailed) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AttemptFailed) GetInvoiceId() string {
+	if x != nil {
+		return x.InvoiceId
+	}
+	return ""
+}
+
+func (x *AttemptFailed) GetInvoiceNumber() int64 {
+	if x != nil {
+		return x.InvoiceNumber
+	}
+	return 0
+}
+
+func (x *AttemptFailed) GetAttempt() int32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *AttemptFailed) GetNextAttemptAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextAttemptAt
+	}
+	return nil
+}
+
+func (x *AttemptFailed) GetSuspendAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SuspendAt
+	}
+	return nil
+}
+
+// A new way to pay while a subscription is past due, on
+// pulse.billing.payment_method.attached. Its workflow tries it at once.
+type PaymentMethodAttached struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SubscriptionId string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PaymentMethodAttached) Reset() {
+	*x = PaymentMethodAttached{}
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentMethodAttached) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentMethodAttached) ProtoMessage() {}
+
+func (x *PaymentMethodAttached) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_billing_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentMethodAttached.ProtoReflect.Descriptor instead.
+func (*PaymentMethodAttached) Descriptor() ([]byte, []int) {
+	return file_pulse_billing_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PaymentMethodAttached) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
 var File_pulse_billing_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_billing_v1_events_proto_rawDesc = "" +
@@ -197,7 +324,17 @@ const file_pulse_billing_v1_events_proto_rawDesc = "" +
 	"invoice_id\x18\x01 \x01(\tR\tinvoiceId\x12'\n" +
 	"\x0fsubscription_id\x18\x02 \x01(\tR\x0esubscriptionId\x12\x16\n" +
 	"\x06number\x18\x03 \x01(\x03R\x06number\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reasonB\xc1\x01\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xee\x01\n" +
+	"\rAttemptFailed\x12\x1d\n" +
+	"\n" +
+	"invoice_id\x18\x01 \x01(\tR\tinvoiceId\x12%\n" +
+	"\x0einvoice_number\x18\x02 \x01(\x03R\rinvoiceNumber\x12\x18\n" +
+	"\aattempt\x18\x03 \x01(\x05R\aattempt\x12B\n" +
+	"\x0fnext_attempt_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\x129\n" +
+	"\n" +
+	"suspend_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tsuspendAt\"@\n" +
+	"\x15PaymentMethodAttached\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionIdB\xc1\x01\n" +
 	"\x14com.pulse.billing.v1B\vEventsProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/billing/v1;billingv1\xa2\x02\x03PBX\xaa\x02\x10Pulse.Billing.V1\xca\x02\x10Pulse\\Billing\\V1\xe2\x02\x1cPulse\\Billing\\V1\\GPBMetadata\xea\x02\x12Pulse::Billing::V1b\x06proto3"
 
 var (
@@ -212,19 +349,23 @@ func file_pulse_billing_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_billing_v1_events_proto_rawDescData
 }
 
-var file_pulse_billing_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_pulse_billing_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pulse_billing_v1_events_proto_goTypes = []any{
 	(*SubscriptionChanged)(nil),   // 0: pulse.billing.v1.SubscriptionChanged
 	(*InvoicePayment)(nil),        // 1: pulse.billing.v1.InvoicePayment
-	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*AttemptFailed)(nil),         // 2: pulse.billing.v1.AttemptFailed
+	(*PaymentMethodAttached)(nil), // 3: pulse.billing.v1.PaymentMethodAttached
+	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
 }
 var file_pulse_billing_v1_events_proto_depIdxs = []int32{
-	2, // 0: pulse.billing.v1.SubscriptionChanged.current_period_end:type_name -> google.protobuf.Timestamp
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: pulse.billing.v1.SubscriptionChanged.current_period_end:type_name -> google.protobuf.Timestamp
+	4, // 1: pulse.billing.v1.AttemptFailed.next_attempt_at:type_name -> google.protobuf.Timestamp
+	4, // 2: pulse.billing.v1.AttemptFailed.suspend_at:type_name -> google.protobuf.Timestamp
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_pulse_billing_v1_events_proto_init() }
@@ -238,7 +379,7 @@ func file_pulse_billing_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_billing_v1_events_proto_rawDesc), len(file_pulse_billing_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

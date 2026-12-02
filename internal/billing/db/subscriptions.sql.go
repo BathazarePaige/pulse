@@ -37,7 +37,7 @@ func (q *Queries) AddCharge(ctx context.Context, arg AddChargeParams) error {
 }
 
 const getSubscription = `-- name: GetSubscription :one
-SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1
+SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at, suspended_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1
 `
 
 // The organization's latest subscription.
@@ -57,12 +57,13 @@ func (q *Queries) GetSubscription(ctx context.Context, tenantID uuid.UUID) (Subs
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TrialRemindedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
 
 const lockSubscription = `-- name: LockSubscription :one
-SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE
+SELECT id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at, suspended_at FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE
 `
 
 // The same, locked until the transaction ends, so two changes take turns.
@@ -82,6 +83,7 @@ func (q *Queries) LockSubscription(ctx context.Context, tenantID uuid.UUID) (Sub
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TrialRemindedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -89,7 +91,7 @@ func (q *Queries) LockSubscription(ctx context.Context, tenantID uuid.UUID) (Sub
 const markTrialReminded = `-- name: MarkTrialReminded :one
 UPDATE subscriptions SET trial_reminded_at = $2
 WHERE tenant_id = $1 AND status = 'trialing' AND trial_reminded_at IS NULL
-RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at
+RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at, suspended_at
 `
 
 type MarkTrialRemindedParams struct {
@@ -115,6 +117,7 @@ func (q *Queries) MarkTrialReminded(ctx context.Context, arg MarkTrialRemindedPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TrialRemindedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -122,9 +125,9 @@ func (q *Queries) MarkTrialReminded(ctx context.Context, arg MarkTrialRemindedPa
 const saveSubscription = `-- name: SaveSubscription :one
 UPDATE subscriptions
 SET price_id = $3, status = $4, current_period_start = $5, current_period_end = $6, trial_end = $7,
-    cancel_at_period_end = $8, next_price_id = $9, updated_at = now()
+    cancel_at_period_end = $8, next_price_id = $9, suspended_at = $10, updated_at = now()
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at
+RETURNING id, tenant_id, price_id, status, current_period_start, current_period_end, trial_end, cancel_at_period_end, next_price_id, created_at, updated_at, trial_reminded_at, suspended_at
 `
 
 type SaveSubscriptionParams struct {
@@ -137,6 +140,7 @@ type SaveSubscriptionParams struct {
 	TrialEnd           *time.Time
 	CancelAtPeriodEnd  bool
 	NextPriceID        *string
+	SuspendedAt        *time.Time
 }
 
 func (q *Queries) SaveSubscription(ctx context.Context, arg SaveSubscriptionParams) (Subscription, error) {
@@ -150,6 +154,7 @@ func (q *Queries) SaveSubscription(ctx context.Context, arg SaveSubscriptionPara
 		arg.TrialEnd,
 		arg.CancelAtPeriodEnd,
 		arg.NextPriceID,
+		arg.SuspendedAt,
 	)
 	var i Subscription
 	err := row.Scan(
@@ -165,6 +170,7 @@ func (q *Queries) SaveSubscription(ctx context.Context, arg SaveSubscriptionPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TrialRemindedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }

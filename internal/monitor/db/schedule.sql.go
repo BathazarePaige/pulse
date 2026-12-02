@@ -97,6 +97,43 @@ func (q *Queries) Schedule(ctx context.Context, arg ScheduleParams) error {
 	return err
 }
 
+const scheduleAll = `-- name: ScheduleAll :exec
+INSERT INTO schedule (monitor_id, tenant_id, every, due_at)
+SELECT m.id, m.tenant_id, every, now() + random() * every
+FROM monitors m, make_interval(secs => m.interval_seconds) AS every
+WHERE m.tenant_id = $1 AND NOT m.paused
+ON CONFLICT (monitor_id) DO NOTHING
+`
+
+// Every monitor of the tenant that isn't paused goes back on the schedule,
+// first due at a random moment of its interval.
+func (q *Queries) ScheduleAll(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, scheduleAll, tenantID)
+	return err
+}
+
+const setStanding = `-- name: SetStanding :execrows
+INSERT INTO standings (tenant_id, suspended, changed_at) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO UPDATE SET suspended = $2, changed_at = $3
+WHERE standings.changed_at < $3
+`
+
+type SetStandingParams struct {
+	TenantID  uuid.UUID
+	Suspended bool
+	ChangedAt time.Time
+}
+
+// Billing's word on a tenant, unless we've heard a newer one: events can
+// arrive out of order. No row comes back for an old word.
+func (q *Queries) SetStanding(ctx context.Context, arg SetStandingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setStanding, arg.TenantID, arg.Suspended, arg.ChangedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const turnDone = `-- name: TurnDone :exec
 UPDATE schedule SET claimed_turn = NULL, claimed_at = NULL
 WHERE monitor_id = $1 AND claimed_turn = $2
@@ -124,5 +161,15 @@ type UnscheduleParams struct {
 
 func (q *Queries) Unschedule(ctx context.Context, arg UnscheduleParams) error {
 	_, err := q.db.Exec(ctx, unschedule, arg.TenantID, arg.MonitorID)
+	return err
+}
+
+const unscheduleAll = `-- name: UnscheduleAll :exec
+DELETE FROM schedule WHERE tenant_id = $1
+`
+
+// Every monitor of the tenant comes off the schedule. The monitors stay.
+func (q *Queries) UnscheduleAll(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unscheduleAll, tenantID)
 	return err
 }

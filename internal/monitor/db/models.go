@@ -57,6 +57,12 @@ type Outbox struct {
 	PublishedAt *time.Time
 }
 
+type ProcessedEvent struct {
+	Consumer    string
+	EventID     uuid.UUID
+	ProcessedAt time.Time
+}
+
 type Schedule struct {
 	MonitorID   uuid.UUID
 	TenantID    uuid.UUID
@@ -64,4 +70,10 @@ type Schedule struct {
 	DueAt       time.Time
 	ClaimedTurn *time.Time
 	ClaimedAt   *time.Time
+}
+
+type Standing struct {
+	TenantID  uuid.UUID
+	Suspended bool
+	ChangedAt time.Time
 }

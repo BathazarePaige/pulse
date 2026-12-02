@@ -72,6 +72,8 @@ message Session {
   // The user's role in that organization, and what the role lets them do.
   string role = 7;
   repeated string permissions = 8;
+  // Billing has suspended the organization for an unpaid invoice.
+  bool suspended = 9;
 }
 
 message SignUpRequest {

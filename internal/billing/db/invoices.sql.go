@@ -12,10 +12,46 @@ import (
 	"uuid"
 )
 
+const countAttempt = `-- name: CountAttempt :one
+UPDATE invoices SET attempts = $3
+WHERE tenant_id = $1 AND id = $2 AND status = 'open' AND attempts < $3
+RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts
+`
+
+type CountAttemptParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Attempt  int32
+}
+
+// A failed try at an open invoice, counted once. Nothing comes back for a try
+// that's counted already, or an invoice that isn't open.
+func (q *Queries) CountAttempt(ctx context.Context, arg CountAttemptParams) (Invoice, error) {
+	row := q.db.QueryRow(ctx, countAttempt, arg.TenantID, arg.ID, arg.Attempt)
+	var i Invoice
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SubscriptionID,
+		&i.Number,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.Total,
+		&i.Currency,
+		&i.PaymentID,
+		&i.CreatedAt,
+		&i.FinalizedAt,
+		&i.PaidAt,
+		&i.Attempts,
+	)
+	return i, err
+}
+
 const draftInvoice = `-- name: DraftInvoice :one
 INSERT INTO invoices (tenant_id, subscription_id, status, period_start, period_end, currency)
 VALUES ($1, $2, 'draft', $3, $4, $5)
-RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at
+RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts
 `
 
 type DraftInvoiceParams struct {
@@ -49,6 +85,7 @@ func (q *Queries) DraftInvoice(ctx context.Context, arg DraftInvoiceParams) (Inv
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
@@ -57,7 +94,7 @@ const finalizeInvoice = `-- name: FinalizeInvoice :one
 UPDATE invoices
 SET status = 'open', number = next_invoice_number(), total = $3, finalized_at = now()
 WHERE tenant_id = $1 AND id = $2 AND status = 'draft'
-RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at
+RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts
 `
 
 type FinalizeInvoiceParams struct {
@@ -83,12 +120,13 @@ func (q *Queries) FinalizeInvoice(ctx context.Context, arg FinalizeInvoiceParams
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
 
 const getInvoice = `-- name: GetInvoice :one
-SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at FROM invoices WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts FROM invoices WHERE tenant_id = $1 AND id = $2
 `
 
 type GetInvoiceParams struct {
@@ -113,12 +151,13 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
 
 const invoiceForPeriod = `-- name: InvoiceForPeriod :one
-SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at FROM invoices WHERE tenant_id = $1 AND subscription_id = $2 AND period_start = $3
+SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts FROM invoices WHERE tenant_id = $1 AND subscription_id = $2 AND period_start = $3
 `
 
 type InvoiceForPeriodParams struct {
@@ -144,6 +183,7 @@ func (q *Queries) InvoiceForPeriod(ctx context.Context, arg InvoiceForPeriodPara
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
@@ -185,7 +225,7 @@ func (q *Queries) InvoiceLines(ctx context.Context, arg InvoiceLinesParams) ([]I
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at FROM invoices WHERE tenant_id = $1 ORDER BY id DESC
+SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts FROM invoices WHERE tenant_id = $1 ORDER BY id DESC
 `
 
 func (q *Queries) ListInvoices(ctx context.Context, tenantID uuid.UUID) ([]Invoice, error) {
@@ -211,6 +251,7 @@ func (q *Queries) ListInvoices(ctx context.Context, tenantID uuid.UUID) ([]Invoi
 			&i.CreatedAt,
 			&i.FinalizedAt,
 			&i.PaidAt,
+			&i.Attempts,
 		); err != nil {
 			return nil, err
 		}
@@ -223,7 +264,7 @@ func (q *Queries) ListInvoices(ctx context.Context, tenantID uuid.UUID) ([]Invoi
 }
 
 const lockInvoice = `-- name: LockInvoice :one
-SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at FROM invoices WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts FROM invoices WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockInvoiceParams struct {
@@ -248,6 +289,7 @@ func (q *Queries) LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoi
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
@@ -255,7 +297,7 @@ func (q *Queries) LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoi
 const markPaid = `-- name: MarkPaid :one
 UPDATE invoices SET status = 'paid', paid_at = $3, payment_id = $4
 WHERE tenant_id = $1 AND id = $2 AND status = 'open'
-RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at
+RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts
 `
 
 type MarkPaidParams struct {
@@ -288,6 +330,7 @@ func (q *Queries) MarkPaid(ctx context.Context, arg MarkPaidParams) (Invoice, er
 		&i.CreatedAt,
 		&i.FinalizedAt,
 		&i.PaidAt,
+		&i.Attempts,
 	)
 	return i, err
 }
@@ -336,4 +379,38 @@ func (q *Queries) MoveCharges(ctx context.Context, arg MoveChargesParams) ([]Inv
 		return nil, err
 	}
 	return items, nil
+}
+
+const writeOff = `-- name: WriteOff :one
+UPDATE invoices SET status = 'uncollectible'
+WHERE tenant_id = $1 AND id = $2 AND status = 'open'
+RETURNING id, tenant_id, subscription_id, number, status, period_start, period_end, total, currency, payment_id, created_at, finalized_at, paid_at, attempts
+`
+
+type WriteOffParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+// We gave up on an open invoice.
+func (q *Queries) WriteOff(ctx context.Context, arg WriteOffParams) (Invoice, error) {
+	row := q.db.QueryRow(ctx, writeOff, arg.TenantID, arg.ID)
+	var i Invoice
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SubscriptionID,
+		&i.Number,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.Total,
+		&i.Currency,
+		&i.PaymentID,
+		&i.CreatedAt,
+		&i.FinalizedAt,
+		&i.PaidAt,
+		&i.Attempts,
+	)
+	return i, err
 }

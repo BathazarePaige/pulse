@@ -6,7 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/billing/db"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -30,12 +32,26 @@ func (s *Store) Account(ctx context.Context) (Account, error) {
 	return a, err
 }
 
-// SaveAccount keeps how the tenant pays from now on.
+// SaveAccount keeps how the tenant pays from now on. When its subscription is
+// past due, the workflow hears of it, and tries the new way to pay at once.
 func (s *Store) SaveAccount(ctx context.Context, a Account) error {
 	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		org, _ := tenant.From(ctx)
-		return s.q.WithTx(tx).SaveCustomer(ctx, db.SaveCustomerParams{
+		q := s.q.WithTx(tx)
+		err := q.SaveCustomer(ctx, db.SaveCustomerParams{
 			TenantID: org, CustomerID: a.Customer, MethodID: a.Method,
 		})
+		if err != nil {
+			return err
+		}
+		sub, err := q.GetSubscription(ctx, org)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && sub.Status != string(PastDue) {
+			return nil // nothing is waiting for a way to pay
+		}
+		if err != nil {
+			return err
+		}
+		attached := &billingv1.PaymentMethodAttached{SubscriptionId: sub.ID.String()}
+		return events.Add(ctx, tx, events.MethodAttached, attached)
 	})
 }

@@ -16,7 +16,7 @@ SELECT * FROM subscriptions WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1 FOR UP
 -- name: SaveSubscription :one
 UPDATE subscriptions
 SET price_id = $3, status = $4, current_period_start = $5, current_period_end = $6, trial_end = $7,
-    cancel_at_period_end = $8, next_price_id = $9, updated_at = now()
+    cancel_at_period_end = $8, next_price_id = $9, suspended_at = $10, updated_at = now()
 WHERE tenant_id = $1 AND id = $2
 RETURNING *;
 

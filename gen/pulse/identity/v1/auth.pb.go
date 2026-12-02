@@ -33,8 +33,10 @@ type Session struct {
 	OrganizationId string                 `protobuf:"bytes,5,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	// The user's role in that organization, and what the role lets them do.
-	Role          string   `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
-	Permissions   []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Role        string   `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
+	Permissions []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// Billing has suspended the organization for an unpaid invoice.
+	Suspended     bool `protobuf:"varint,9,opt,name=suspended,proto3" json:"suspended,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -123,6 +125,13 @@ func (x *Session) GetPermissions() []string {
 		return x.Permissions
 	}
 	return nil
+}
+
+func (x *Session) GetSuspended() bool {
+	if x != nil {
+		return x.Suspended
+	}
+	return false
 }
 
 type SignUpRequest struct {
@@ -1368,7 +1377,7 @@ var File_pulse_identity_v1_auth_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\x84\x02\n" +
+	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\xa2\x02\n" +
 	"\aSession\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -1378,7 +1387,8 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x12\n" +
 	"\x04role\x18\a \x01(\tR\x04role\x12 \n" +
-	"\vpermissions\x18\b \x03(\tR\vpermissions\"\x9b\x01\n" +
+	"\vpermissions\x18\b \x03(\tR\vpermissions\x12\x1c\n" +
+	"\tsuspended\x18\t \x01(\bR\tsuspended\"\x9b\x01\n" +
 	"\rSignUpRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12+\n" +

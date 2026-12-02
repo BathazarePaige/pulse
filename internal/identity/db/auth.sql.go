@@ -163,9 +163,11 @@ func (q *Queries) GetOrganizationBySlug(ctx context.Context, slug string) (Organ
 }
 
 const getSession = `-- name: GetSession :one
-SELECT s.user_id, s.organization_id, s.expires_at, u.email, u.verified_at
+SELECT s.user_id, s.organization_id, s.expires_at, u.email, u.verified_at,
+    coalesce(st.suspended, false) AS suspended
 FROM sessions s
 JOIN users u ON u.id = s.user_id
+LEFT JOIN standings st ON st.organization_id = s.organization_id
 WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
@@ -175,6 +177,7 @@ type GetSessionRow struct {
 	ExpiresAt      time.Time
 	Email          string
 	VerifiedAt     *time.Time
+	Suspended      bool
 }
 
 func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
@@ -186,6 +189,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 		&i.ExpiresAt,
 		&i.Email,
 		&i.VerifiedAt,
+		&i.Suspended,
 	)
 	return i, err
 }

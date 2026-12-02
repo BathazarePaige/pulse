@@ -59,7 +59,10 @@ func run() error {
 	srv.AddCheck("postgres", db.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	monitors := monitor.NewHandler(monitor.NewStore(db), probe.New(guard))
+	store := monitor.NewStore(db)
+	srv.Go("standings", events.NewConsumer(
+		bus, db, "monitor-standings", events.Accounts, store.Standing, log).Run)
+	monitors := monitor.NewHandler(store, probe.New(guard))
 	monitor.Mount(srv, monitors, rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

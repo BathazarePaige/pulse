@@ -36,6 +36,7 @@ type Session struct {
 	VerifiedAt     *time.Time
 	Role           string
 	Permissions    []string
+	Suspended      bool // billing suspended the organization for an unpaid invoice
 }
 
 // What sign-up and login can say went wrong.
@@ -144,7 +145,7 @@ func (s *PostgresStore) Session(ctx context.Context, tokenHash []byte) (Session,
 	}
 	session := Session{
 		UserID: row.UserID, OrganizationID: row.OrganizationID, ExpiresAt: row.ExpiresAt,
-		Email: row.Email, VerifiedAt: row.VerifiedAt,
+		Email: row.Email, VerifiedAt: row.VerifiedAt, Suspended: row.Suspended,
 	}
 	// The third place we pick the tenant ourselves. The session's own row names it.
 	member := db.GetMembershipParams{TenantID: row.OrganizationID, UserID: &row.UserID}

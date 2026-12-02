@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -15,6 +16,7 @@ import (
 type Activities struct {
 	store    *Store
 	provider pay.Provider
+	schedule Schedule
 }
 
 // EndTrial ends the trial, if it's still on and over at the moment at.
@@ -43,19 +45,62 @@ func (a *Activities) Invoice(ctx context.Context, s Snapshot) (Invoice, error) {
 // Charge asks the provider for an invoice's total. The invoice's ID is the
 // key, so a try that runs again gets the first answer, and charges nothing new.
 func (a *Activities) Charge(ctx context.Context, s Snapshot, inv Invoice) (pay.Payment, error) {
+	return a.charge(ctx, s, inv, inv.ID.String())
+}
+
+// Retry asks for an invoice's total again, as try number attempt. Every try
+// has a key of its own, the invoice and the try, so each one charges once.
+func (a *Activities) Retry(ctx context.Context, s Snapshot, inv Invoice, attempt int) (pay.Payment, error) {
+	return a.charge(ctx, s, inv, fmt.Sprintf("%s/%d", inv.ID, attempt))
+}
+
+func (a *Activities) charge(ctx context.Context, s Snapshot, inv Invoice, key string) (pay.Payment, error) {
 	account, err := a.store.Account(tenant.With(ctx, s.Tenant))
 	if err != nil {
 		return pay.Payment{}, err
 	}
 	return a.provider.Charge(ctx, pay.Charge{
 		Customer: account.Customer, Method: account.Method, Amount: inv.Total,
-		Key: inv.ID.String(), Tenant: s.Tenant, Invoice: inv.ID,
+		Key: key, Tenant: s.Tenant, Invoice: inv.ID,
 	})
 }
 
 // Settle moves the subscription on, with how its invoice went.
 func (a *Activities) Settle(ctx context.Context, s Snapshot, invoice uuid.UUID) (Snapshot, error) {
 	sub, err := a.store.Settle(tenant.With(ctx, s.Tenant), invoice)
+	return snapshot(s.Tenant, sub), err
+}
+
+// Schedule is the dunning schedule as it's set now. A workflow asks once, and
+// keeps the answer in its history.
+func (a *Activities) Schedule(context.Context) (Schedule, error) {
+	return a.schedule, nil
+}
+
+// Failed tells the customer, once, that try number attempt failed, and what
+// comes next: the next try, and the suspension, if they're still ahead.
+func (a *Activities) Failed(ctx context.Context, s Snapshot, inv Invoice, attempt int, ahead []Step) error {
+	var next, suspension time.Time
+	for _, step := range ahead {
+		if step.Do == retry && next.IsZero() {
+			next = step.At
+		}
+		if step.Do == suspend {
+			suspension = step.At
+		}
+	}
+	return a.store.Failed(tenant.With(ctx, s.Tenant), inv, attempt, next, suspension)
+}
+
+// Suspend suspends the organization, if it's still past due.
+func (a *Activities) Suspend(ctx context.Context, s Snapshot, at time.Time) (Snapshot, error) {
+	sub, err := a.store.Suspend(tenant.With(ctx, s.Tenant), at)
+	return snapshot(s.Tenant, sub), err
+}
+
+// GiveUp writes the invoice off, and cancels the subscription.
+func (a *Activities) GiveUp(ctx context.Context, s Snapshot, invoice uuid.UUID) (Snapshot, error) {
+	sub, err := a.store.GiveUp(tenant.With(ctx, s.Tenant), invoice)
 	return snapshot(s.Tenant, sub), err
 }
 

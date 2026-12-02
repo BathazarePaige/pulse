@@ -14,6 +14,7 @@ const (
 	SignalChanged = "changed" // the subscription changed, and here it is now
 	QueryStory    = "story"   // where the subscription is in its story
 	SignalPayment = "payment" // how an invoice's payment went
+	SignalMethod  = "method"  // a new way to pay, while an invoice is unpaid
 )
 
 // An Outcome is the news of how an invoice's payment went.
@@ -68,6 +69,7 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 	}
 	changed := workflow.GetSignalChannel(ctx, SignalChanged)
 	payments := workflow.GetSignalChannel(ctx, SignalPayment)
+	methods := workflow.GetSignalChannel(ctx, SignalMethod)
 	ctx = workflow.WithActivityOptions(ctx, tries)
 	var a *Activities
 	// Version 1 reminds a trial three days before it ends. A workflow that
@@ -109,7 +111,7 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		}
 		// Version 1 bills every period that starts, and waits to hear how it went.
 		if sub.Status != Canceled && workflow.GetVersion(ctx, "payments", workflow.DefaultVersion, 1) == 1 {
-			if err := collect(ctx, &sub, payments); err != nil {
+			if err := collect(ctx, &sub, payments, methods); err != nil {
 				return err
 			}
 		}
@@ -123,9 +125,8 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 }
 
 // collect bills the period that has just started: an invoice, a charge for it,
-// and then the news of how the charge went, or an hour without any. Either way,
-// Settle looks at the invoice itself, and moves the subscription on.
-func collect(ctx workflow.Context, sub *Snapshot, payments workflow.ReceiveChannel) error {
+// and the news of how the charge went. When it isn't paid, dunning takes over.
+func collect(ctx workflow.Context, sub *Snapshot, payments, methods workflow.ReceiveChannel) error {
 	var a *Activities
 	var inv Invoice
 	if err := workflow.ExecuteActivity(ctx, a.Invoice, *sub).Get(ctx, &inv); err != nil {
@@ -137,6 +138,21 @@ func collect(ctx workflow.Context, sub *Snapshot, payments workflow.ReceiveChann
 	if err := workflow.ExecuteActivity(ctx, a.Charge, *sub, inv).Get(ctx, nil); err != nil {
 		return err
 	}
+	if err := settle(ctx, sub, inv, payments); err != nil {
+		return err
+	}
+	// Version 1 goes after an invoice that wasn't paid. A workflow that
+	// settled before version 1 never does.
+	if sub.Status == PastDue && workflow.GetVersion(ctx, "dunning", workflow.DefaultVersion, 1) == 1 {
+		return dun(ctx, sub, inv, payments, methods)
+	}
+	return nil
+}
+
+// settle waits for the news of how a charge of inv went, or an hour without
+// any. Either way, Settle looks at the invoice itself, and moves sub on.
+func settle(ctx workflow.Context, sub *Snapshot, inv Invoice, payments workflow.ReceiveChannel) error {
+	var a *Activities
 	wait, stop := workflow.WithCancel(ctx)
 	deadline := workflow.NewTimerWithOptions(wait, paymentWait, workflow.TimerOptions{Summary: "payment"})
 	for heard := false; !heard; {

@@ -41,3 +41,16 @@ SELECT * FROM invoice_lines WHERE tenant_id = $1 AND invoice_id = $2 ORDER BY id
 UPDATE invoices SET status = 'paid', paid_at = sqlc.arg(at), payment_id = sqlc.arg(payment_id)
 WHERE tenant_id = $1 AND id = $2 AND status = 'open'
 RETURNING *;
+
+-- name: CountAttempt :one
+-- A failed try at an open invoice, counted once. Nothing comes back for a try
+-- that's counted already, or an invoice that isn't open.
+UPDATE invoices SET attempts = sqlc.arg(attempt)
+WHERE tenant_id = $1 AND id = $2 AND status = 'open' AND attempts < sqlc.arg(attempt)
+RETURNING *;
+
+-- name: WriteOff :one
+-- We gave up on an open invoice.
+UPDATE invoices SET status = 'uncollectible'
+WHERE tenant_id = $1 AND id = $2 AND status = 'open'
+RETURNING *;

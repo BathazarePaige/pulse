@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/billing/db"
@@ -187,6 +188,36 @@ func (s *Store) Received(ctx context.Context, e pay.Event) (fresh bool, err erro
 		return false, ErrNoInvoice
 	}
 	return fresh, err
+}
+
+// Failed counts a failed try at an open invoice, and says so with an event,
+// once. next is when we try again, and suspend when the organization is
+// suspended. Either can be zero: no more tries, or suspended already.
+func (s *Store) Failed(
+	ctx context.Context, inv Invoice, attempt int, next, suspend time.Time,
+) error {
+	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		_, err := s.q.WithTx(tx).CountAttempt(ctx, db.CountAttemptParams{
+			TenantID: org, ID: inv.ID, Attempt: int32(attempt),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // told already, or it isn't open any more
+		}
+		if err != nil {
+			return err
+		}
+		msg := &billingv1.AttemptFailed{
+			InvoiceId: inv.ID.String(), InvoiceNumber: inv.Number, Attempt: int32(attempt),
+		}
+		if !next.IsZero() {
+			msg.NextAttemptAt = timestamppb.New(next)
+		}
+		if !suspend.IsZero() {
+			msg.SuspendAt = timestamppb.New(suspend)
+		}
+		return events.Add(ctx, tx, events.AttemptFailed, msg)
+	})
 }
 
 // news is the event that says how an invoice's payment went.

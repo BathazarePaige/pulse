@@ -171,26 +171,40 @@ func (s *Store) change(
 		if sub, err = load(ctx, q, row); err != nil {
 			return err
 		}
-		was := sub.Status
+		was, suspended := sub.Status, sub.SuspendedAt != nil
 		switch err := fn(q, &sub); {
 		case errors.Is(err, errUnchanged):
 			return nil // nothing to save, and nothing to announce
 		case err != nil:
 			return err
 		}
+		if sub.Status == Active {
+			sub.SuspendedAt = nil // paid up: nothing is held back
+		}
 		row, err = q.SaveSubscription(ctx, db.SaveSubscriptionParams{
 			TenantID: org, ID: sub.ID, PriceID: sub.Price.ID, Status: string(sub.Status),
 			CurrentPeriodStart: sub.Start, CurrentPeriodEnd: sub.End, TrialEnd: sub.TrialEnd,
 			CancelAtPeriodEnd: sub.CancelAtEnd, NextPriceID: sub.NextPriceID,
+			SuspendedAt: sub.SuspendedAt,
 		})
 		if err != nil {
 			return err
 		}
-		subject := events.SubscriptionChanged
+		subject, msg := events.SubscriptionChanged, announce(row, sub.Price.PlanID)
 		if sub.Status == Canceled && was != Canceled {
 			subject = events.SubscriptionCanceled
 		}
-		return events.Add(ctx, tx, subject, announce(row, sub.Price.PlanID))
+		if err := events.Add(ctx, tx, subject, msg); err != nil {
+			return err
+		}
+		// The organization's standing, for the services that hold back or give back.
+		switch {
+		case !suspended && sub.SuspendedAt != nil:
+			return events.Add(ctx, tx, events.AccountSuspended, msg)
+		case was == PastDue && sub.Status == Active:
+			return events.Add(ctx, tx, events.AccountRestored, msg)
+		}
+		return nil
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Subscription{}, ErrNotFound
@@ -268,6 +282,40 @@ func (s *Store) Settle(ctx context.Context, invoice uuid.UUID) (Subscription, er
 	})
 }
 
+// Suspend suspends the organization while its subscription is past due, at the
+// moment at. One that's suspended already, or paid, stays as it is.
+func (s *Store) Suspend(ctx context.Context, at time.Time) (Subscription, error) {
+	return s.change(ctx, func(_ *db.Queries, sub *Subscription) error {
+		if sub.Status != PastDue || sub.SuspendedAt != nil {
+			return errUnchanged
+		}
+		sub.SuspendedAt = &at
+		return nil
+	})
+}
+
+// GiveUp is the end of dunning. It looks at the invoice one last time: paid
+// after all, the subscription is active again. Still open, the invoice is
+// written off, and the subscription is canceled.
+func (s *Store) GiveUp(ctx context.Context, invoice uuid.UUID) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
+		org, _ := tenant.From(ctx)
+		inv, err := q.LockInvoice(ctx, db.LockInvoiceParams{TenantID: org, ID: invoice})
+		if err != nil || sub.Status != PastDue {
+			return cmp.Or(err, errUnchanged)
+		}
+		if InvoiceStatus(inv.Status) == Paid {
+			sub.State, err = Next(sub.State, PaymentSucceeded)
+			return err
+		}
+		if _, err := q.WriteOff(ctx, db.WriteOffParams{TenantID: org, ID: invoice}); err != nil {
+			return err
+		}
+		sub.State, err = Next(sub.State, GaveUp)
+		return err
+	})
+}
+
 // Renew ends the tenant's period, if it's over at the moment at, and starts
 // the next one, with its price owed. A downgrade that was waiting happens now,
 // and a subscription that was canceling ends instead. A period that has been
@@ -341,6 +389,7 @@ func load(ctx context.Context, q *db.Queries, row db.Subscription) (Subscription
 		End:         row.CurrentPeriodEnd.UTC(),
 		TrialEnd:    row.TrialEnd,
 		NextPriceID: row.NextPriceID,
+		SuspendedAt: row.SuspendedAt,
 	}, err
 }
 

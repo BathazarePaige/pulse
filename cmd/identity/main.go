@@ -72,5 +72,7 @@ func run() error {
 	roles := identity.NewRoleHandler(store)
 	sso := identity.NewSSOHandler(auth, cfg.Env == "dev")
 	identity.Mount(srv, store, members, roles, auth, sso, rpc.HandlerOptions(log, tokens))
+	srv.Go("standings", events.NewConsumer(
+		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

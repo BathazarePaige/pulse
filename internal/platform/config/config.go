@@ -35,6 +35,9 @@ type Config struct {
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
+	Retries         []time.Duration  // billing: after a failed payment, how long until each next try
+	Grace           time.Duration    // billing: from a failed payment until the organization is suspended
+	GiveUp          time.Duration    // billing: from the suspension until the invoice is written off
 	EgressAllow     []netip.AddrPort // dev only: what the egress guard lets through anyway
 }
 
@@ -92,6 +95,21 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	// Two weeks, unless a demo needs a trial it can watch end.
 	if c.TrialLength, err = time.ParseDuration(or(getenv("TRIAL_LENGTH"), "336h")); err != nil {
 		errs = append(errs, fmt.Errorf("TRIAL_LENGTH: %w", err))
+	}
+	// Try again after three days, four more and a week more. Suspend after three
+	// weeks, and give up a month after that.
+	for wait := range strings.SplitSeq(or(getenv("DUNNING_RETRIES"), "72h,96h,168h"), ",") {
+		retry, err := time.ParseDuration(wait)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("DUNNING_RETRIES: %w", err))
+		}
+		c.Retries = append(c.Retries, retry)
+	}
+	if c.Grace, err = time.ParseDuration(or(getenv("DUNNING_GRACE"), "504h")); err != nil {
+		errs = append(errs, fmt.Errorf("DUNNING_GRACE: %w", err))
+	}
+	if c.GiveUp, err = time.ParseDuration(or(getenv("DUNNING_GIVE_UP"), "720h")); err != nil {
+		errs = append(errs, fmt.Errorf("DUNNING_GIVE_UP: %w", err))
 	}
 	for addr := range strings.SplitSeq(getenv("EGRESS_ALLOW"), ",") {
 		if addr == "" {

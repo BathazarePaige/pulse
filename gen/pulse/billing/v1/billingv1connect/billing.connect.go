@@ -73,7 +73,8 @@ type BillingServiceClient interface {
 	// ListPlans is the catalog. It's on the pricing page, for anybody to read.
 	ListPlans(context.Context, *v1.ListPlansRequest) (*v1.ListPlansResponse, error)
 	GetSubscription(context.Context, *v1.GetSubscriptionRequest) (*v1.GetSubscriptionResponse, error)
-	// StartSubscription ends the trial now, and starts the first paid period.
+	// StartSubscription ends the trial now, so the first period is charged at once.
+	// It needs a way to pay.
 	StartSubscription(context.Context, *v1.StartSubscriptionRequest) (*v1.StartSubscriptionResponse, error)
 	// PreviewChange says what moving to another price would cost, and changes nothing.
 	PreviewChange(context.Context, *v1.PreviewChangeRequest) (*v1.PreviewChangeResponse, error)
@@ -291,7 +292,8 @@ type BillingServiceHandler interface {
 	// ListPlans is the catalog. It's on the pricing page, for anybody to read.
 	ListPlans(context.Context, *v1.ListPlansRequest) (*v1.ListPlansResponse, error)
 	GetSubscription(context.Context, *v1.GetSubscriptionRequest) (*v1.GetSubscriptionResponse, error)
-	// StartSubscription ends the trial now, and starts the first paid period.
+	// StartSubscription ends the trial now, so the first period is charged at once.
+	// It needs a way to pay.
 	StartSubscription(context.Context, *v1.StartSubscriptionRequest) (*v1.StartSubscriptionResponse, error)
 	// PreviewChange says what moving to another price would cost, and changes nothing.
 	PreviewChange(context.Context, *v1.PreviewChangeRequest) (*v1.PreviewChangeResponse, error)

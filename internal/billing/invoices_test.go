@@ -25,6 +25,7 @@ import (
 type fakeProvider struct {
 	store   *Store
 	outcome pay.Status
+	later   []pay.Status // the charges after the first, in turn, and the last one again
 	charges atomic.Int32
 }
 
@@ -37,9 +38,12 @@ func (f *fakeProvider) Attach(context.Context, string, string) (string, error) {
 }
 
 func (f *fakeProvider) Charge(ctx context.Context, c pay.Charge) (pay.Payment, error) {
-	f.charges.Add(1)
-	p := pay.Payment{ID: "ch_" + c.Key, Status: f.outcome, Reason: "card_declined"}
-	if f.outcome != pay.Pending {
+	outcome := f.outcome
+	if n := int(f.charges.Add(1)); n > 1 && len(f.later) > 0 {
+		outcome = f.later[min(n-2, len(f.later)-1)]
+	}
+	p := pay.Payment{ID: "ch_" + c.Key, Status: outcome, Reason: "card_declined"}
+	if outcome != pay.Pending {
 		e := pay.Event{ID: "evt_" + uuid.NewV7().String(), Payment: p, Amount: c.Amount,
 			Tenant: c.Tenant, Invoice: c.Invoice}
 		if _, err := f.store.Received(ctx, e); err != nil {
@@ -232,7 +236,7 @@ func TestPayingForATrial(t *testing.T) {
 			provider := &fakeProvider{store: s, outcome: tt.outcome}
 			var suite testsuite.WorkflowTestSuite
 			env := suite.NewTestWorkflowEnvironment()
-			env.RegisterActivity(&Activities{store: s, provider: provider})
+			env.RegisterActivity(&Activities{store: s, provider: provider, schedule: weeks})
 
 			status := func() Status {
 				sub, err := s.Subscription(acme)

@@ -251,6 +251,7 @@ func (h *AuthHandler) LookupSession(
 		ExpiresAt:      timestamppb.New(s.ExpiresAt),
 		Role:           s.Role,
 		Permissions:    s.Permissions,
+		Suspended:      s.Suspended,
 	}}, nil
 }
 

@@ -18,17 +18,18 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// sent is a Mailer that keeps who it was asked to write to, and can be told to fail.
+// sent is a Mailer that keeps who it was asked to write to, and about what,
+// and can be told to fail.
 type sent struct {
-	to   []string
-	fail error
+	to, subjects []string
+	fail         error
 }
 
 func (s *sent) Send(_ context.Context, to, subject, html string) error {
 	if s.fail != nil {
 		return s.fail
 	}
-	s.to = append(s.to, to)
+	s.to, s.subjects = append(s.to, to), append(s.subjects, subject)
 	return nil
 }
 
