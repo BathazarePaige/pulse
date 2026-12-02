@@ -46,6 +46,11 @@ type Organization struct {
 	CreatedAt time.Time
 }
 
+type RecoveryCode struct {
+	CodeHash []byte
+	UserID   uuid.UUID
+}
+
 type Role struct {
 	ID          uuid.UUID
 	TenantID    uuid.UUID
@@ -60,6 +65,35 @@ type Session struct {
 	OrganizationID uuid.UUID
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
+}
+
+type SsoConnection struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	Issuer        string
+	ClientID      string
+	ClientSecret  string
+	DefaultRole   *string
+	DefaultRoleID *uuid.UUID
+	Enforced      bool
+	CreatedAt     time.Time
+}
+
+type SsoIdentity struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Issuer    string
+	Subject   string
+	UserID    uuid.UUID
+	CreatedAt time.Time
+}
+
+type TotpSecret struct {
+	UserID      uuid.UUID
+	Secret      string
+	ConfirmedAt *time.Time
+	LastStep    int64
+	CreatedAt   time.Time
 }
 
 type User struct {

@@ -175,6 +175,11 @@ func (s *PostgresStore) AcceptInvitation(
 			return err
 		}
 		if userID == nil {
+			// A new account comes with a password. An organization that requires
+			// single sign-on doesn't take those.
+			if c, err := q.GetSSOConnection(ctx, org.ID); err == nil && c.Enforced {
+				return ErrSSORequired
+			}
 			// They clicked a link we sent to this address. So it's theirs.
 			user, err = q.CreateVerifiedUser(ctx, db.CreateVerifiedUserParams{
 				Email: inv.Email, PasswordHash: hash,

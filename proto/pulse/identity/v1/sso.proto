@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "pulse/authz/v1/options.proto";
+
+// An organization's connection to its own identity provider, over OpenID Connect.
+// Whoever holds sso:manage decides how everybody else in the organization logs in.
+service SSOService {
+  rpc GetConnection(GetConnectionRequest) returns (GetConnectionResponse) {
+    option (pulse.authz.v1.requires) = "sso:manage";
+  }
+  // SetConnection creates the organization's connection, or replaces it.
+  rpc SetConnection(SetConnectionRequest) returns (SetConnectionResponse) {
+    option (pulse.authz.v1.requires) = "sso:manage";
+  }
+  rpc RemoveConnection(RemoveConnectionRequest) returns (RemoveConnectionResponse) {
+    option (pulse.authz.v1.requires) = "sso:manage";
+  }
+}
+
+// What we show of a connection. The client secret goes in, and never comes out.
+message Connection {
+  string issuer = 1;
+  string client_id = 2;
+  // The role somebody gets the first time they log in through the provider.
+  string default_role = 3;
+  // When true, a password doesn't open this organization any more.
+  bool enforced = 4;
+}
+
+message GetConnectionRequest {}
+
+message GetConnectionResponse {
+  Connection connection = 1;
+}
+
+message SetConnectionRequest {
+  Connection connection = 1;
+  string client_secret = 2;
+}
+
+message SetConnectionResponse {
+  Connection connection = 1;
+}
+
+message RemoveConnectionRequest {}
+
+message RemoveConnectionResponse {}

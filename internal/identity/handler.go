@@ -82,16 +82,19 @@ func coded(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrMemberExists), errors.Is(err, ErrEmailTaken),
-		errors.Is(err, ErrRoleExists):
+		errors.Is(err, ErrRoleExists), errors.Is(err, ErrTwoFactorOn), errors.Is(err, ErrAccountExists):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, ErrNoSession), errors.Is(err, ErrBadLink), errors.Is(err, ErrNoMember),
-		errors.Is(err, ErrNoRole), errors.Is(err, ErrNoInvitation):
+		errors.Is(err, ErrNoRole), errors.Is(err, ErrNoInvitation), errors.Is(err, ErrNoUser),
+		errors.Is(err, ErrNoSSO):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrLastOwner), errors.Is(err, ErrRoleInUse):
+	case errors.Is(err, ErrLastOwner), errors.Is(err, ErrRoleInUse), errors.Is(err, ErrNoSecret):
 		// The request is fine. The state it would leave behind isn't.
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, ErrNotInvited):
+	case errors.Is(err, ErrNotInvited), errors.Is(err, ErrSSORequired):
 		return connect.NewError(connect.CodePermissionDenied, err)
+	case errors.Is(err, ErrBadCode), errors.Is(err, ErrNotStashed):
+		return connect.NewError(connect.CodeUnauthenticated, err)
 	case errors.Is(err, tenant.ErrNoTenant):
 		return connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
+	"github.com/dev-marker/pulse/internal/platform/redis/redistest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -57,13 +58,16 @@ func (o *outbox) messages(n int) []string {
 	return nil
 }
 
-// newAuth returns an AuthHandler on the real database, and the mail it sends.
+// newAuth returns an AuthHandler on the real database and the real Redis, and
+// the mail it sends.
 func newAuth(t *testing.T) (*AuthHandler, *outbox) {
 	t.Helper()
 	store := NewPostgresStore(pgtest.Open(t, "identity", migrations.FS))
+	stash := NewStash(redistest.Open(t))
 	mail := &outbox{}
 	log := slog.New(slog.DiscardHandler)
-	return NewAuthHandler(store, password.New(cheap, 2), noLimit{}, mail, log, "http://pulse.test"), mail
+	h := NewAuthHandler(store, password.New(cheap, 2), noLimit{}, stash, mail, log, "http://pulse.test")
+	return h, mail
 }
 
 // signUp creates a user and an organization that no other test has, and returns

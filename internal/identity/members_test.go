@@ -50,6 +50,11 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 			(tenant_id, email, role, token_hash, invited_by, expires_at)
 			VALUES ($1, 'grace@acme.test', 'member', '\x00', '%s', now() + interval '1 day')
 			RETURNING id`, ada.GetUserId()),
+		"sso_connections": `INSERT INTO sso_connections
+			(tenant_id, issuer, client_id, client_secret, default_role)
+			VALUES ($1, 'https://idp.acme.test', 'pulse', 'a-secret', 'member') RETURNING id`,
+		"sso_identities": fmt.Sprintf(`INSERT INTO sso_identities (tenant_id, issuer, subject, user_id)
+			VALUES ($1, 'https://idp.acme.test', 'ada', '%s') RETURNING id`, ada.GetUserId()),
 	}
 	for table, insert := range tables {
 		t.Run(table, func(t *testing.T) {

@@ -31,3 +31,16 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  # A customer's identity provider, played by Dex. Its login page is on port 5556.
+  dex:
+    image: dexidp/dex:v2.46.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "5556:5556"
+    volumes:
+      - ./deploy/dex/config.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5556/dex/healthz"]
+      interval: 2s
+      retries: 15

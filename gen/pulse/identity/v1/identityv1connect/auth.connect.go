@@ -37,6 +37,8 @@ const (
 	AuthServiceSignUpProcedure = "/pulse.identity.v1.AuthService/SignUp"
 	// AuthServiceLogInProcedure is the fully-qualified name of the AuthService's LogIn RPC.
 	AuthServiceLogInProcedure = "/pulse.identity.v1.AuthService/LogIn"
+	// AuthServiceFinishLogInProcedure is the fully-qualified name of the AuthService's FinishLogIn RPC.
+	AuthServiceFinishLogInProcedure = "/pulse.identity.v1.AuthService/FinishLogIn"
 	// AuthServiceLogOutProcedure is the fully-qualified name of the AuthService's LogOut RPC.
 	AuthServiceLogOutProcedure = "/pulse.identity.v1.AuthService/LogOut"
 	// AuthServiceLookupSessionProcedure is the fully-qualified name of the AuthService's LookupSession
@@ -53,13 +55,24 @@ const (
 	// AuthServiceAcceptInvitationProcedure is the fully-qualified name of the AuthService's
 	// AcceptInvitation RPC.
 	AuthServiceAcceptInvitationProcedure = "/pulse.identity.v1.AuthService/AcceptInvitation"
+	// AuthServiceEnrollTOTPProcedure is the fully-qualified name of the AuthService's EnrollTOTP RPC.
+	AuthServiceEnrollTOTPProcedure = "/pulse.identity.v1.AuthService/EnrollTOTP"
+	// AuthServiceConfirmTOTPProcedure is the fully-qualified name of the AuthService's ConfirmTOTP RPC.
+	AuthServiceConfirmTOTPProcedure = "/pulse.identity.v1.AuthService/ConfirmTOTP"
+	// AuthServiceStartSSOProcedure is the fully-qualified name of the AuthService's StartSSO RPC.
+	AuthServiceStartSSOProcedure = "/pulse.identity.v1.AuthService/StartSSO"
+	// AuthServiceFinishSSOProcedure is the fully-qualified name of the AuthService's FinishSSO RPC.
+	AuthServiceFinishSSOProcedure = "/pulse.identity.v1.AuthService/FinishSSO"
 )
 
 // AuthServiceClient is a client for the pulse.identity.v1.AuthService service.
 type AuthServiceClient interface {
 	// SignUp creates a user, an organization and the membership between them, or none of the three.
 	SignUp(context.Context, *v1.SignUpRequest) (*v1.SignUpResponse, error)
+	// LogIn answers with a session, or, for somebody with a second factor, with a
+	// pending token that FinishLogIn turns into one.
 	LogIn(context.Context, *v1.LogInRequest) (*v1.LogInResponse, error)
+	FinishLogIn(context.Context, *v1.FinishLogInRequest) (*v1.FinishLogInResponse, error)
 	LogOut(context.Context, *v1.LogOutRequest) (*v1.LogOutResponse, error)
 	// LookupSession says whose session a token is. The gateway asks on every request.
 	LookupSession(context.Context, *v1.LookupSessionRequest) (*v1.LookupSessionResponse, error)
@@ -70,6 +83,14 @@ type AuthServiceClient interface {
 	// AcceptInvitation makes the caller a member of the organization that invited
 	// them. Somebody with no account gets one, and a session with it.
 	AcceptInvitation(context.Context, *v1.AcceptInvitationRequest) (*v1.AcceptInvitationResponse, error)
+	// EnrollTOTP makes a secret for the caller's authenticator app. It doesn't
+	// count until ConfirmTOTP has seen a first code from that app.
+	EnrollTOTP(context.Context, *v1.EnrollTOTPRequest) (*v1.EnrollTOTPResponse, error)
+	ConfirmTOTP(context.Context, *v1.ConfirmTOTPRequest) (*v1.ConfirmTOTPResponse, error)
+	// StartSSO returns the address at an organization's identity provider to send
+	// a browser to. FinishSSO is where the browser comes back.
+	StartSSO(context.Context, *v1.StartSSORequest) (*v1.StartSSOResponse, error)
+	FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error)
 }
 
 // NewAuthServiceClient constructs a client for the pulse.identity.v1.AuthService service. By
@@ -93,6 +114,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+AuthServiceLogInProcedure,
 			connect.WithSchema(authServiceMethods.ByName("LogIn")),
+			connect.WithClientOptions(opts...),
+		),
+		finishLogIn: connect.NewClient[v1.FinishLogInRequest, v1.FinishLogInResponse](
+			httpClient,
+			baseURL+AuthServiceFinishLogInProcedure,
+			connect.WithSchema(authServiceMethods.ByName("FinishLogIn")),
 			connect.WithClientOptions(opts...),
 		),
 		logOut: connect.NewClient[v1.LogOutRequest, v1.LogOutResponse](
@@ -131,6 +158,30 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("AcceptInvitation")),
 			connect.WithClientOptions(opts...),
 		),
+		enrollTOTP: connect.NewClient[v1.EnrollTOTPRequest, v1.EnrollTOTPResponse](
+			httpClient,
+			baseURL+AuthServiceEnrollTOTPProcedure,
+			connect.WithSchema(authServiceMethods.ByName("EnrollTOTP")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmTOTP: connect.NewClient[v1.ConfirmTOTPRequest, v1.ConfirmTOTPResponse](
+			httpClient,
+			baseURL+AuthServiceConfirmTOTPProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ConfirmTOTP")),
+			connect.WithClientOptions(opts...),
+		),
+		startSSO: connect.NewClient[v1.StartSSORequest, v1.StartSSOResponse](
+			httpClient,
+			baseURL+AuthServiceStartSSOProcedure,
+			connect.WithSchema(authServiceMethods.ByName("StartSSO")),
+			connect.WithClientOptions(opts...),
+		),
+		finishSSO: connect.NewClient[v1.FinishSSORequest, v1.FinishSSOResponse](
+			httpClient,
+			baseURL+AuthServiceFinishSSOProcedure,
+			connect.WithSchema(authServiceMethods.ByName("FinishSSO")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -138,12 +189,17 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type authServiceClient struct {
 	signUp               *connect.Client[v1.SignUpRequest, v1.SignUpResponse]
 	logIn                *connect.Client[v1.LogInRequest, v1.LogInResponse]
+	finishLogIn          *connect.Client[v1.FinishLogInRequest, v1.FinishLogInResponse]
 	logOut               *connect.Client[v1.LogOutRequest, v1.LogOutResponse]
 	lookupSession        *connect.Client[v1.LookupSessionRequest, v1.LookupSessionResponse]
 	verifyEmail          *connect.Client[v1.VerifyEmailRequest, v1.VerifyEmailResponse]
 	requestPasswordReset *connect.Client[v1.RequestPasswordResetRequest, v1.RequestPasswordResetResponse]
 	resetPassword        *connect.Client[v1.ResetPasswordRequest, v1.ResetPasswordResponse]
 	acceptInvitation     *connect.Client[v1.AcceptInvitationRequest, v1.AcceptInvitationResponse]
+	enrollTOTP           *connect.Client[v1.EnrollTOTPRequest, v1.EnrollTOTPResponse]
+	confirmTOTP          *connect.Client[v1.ConfirmTOTPRequest, v1.ConfirmTOTPResponse]
+	startSSO             *connect.Client[v1.StartSSORequest, v1.StartSSOResponse]
+	finishSSO            *connect.Client[v1.FinishSSORequest, v1.FinishSSOResponse]
 }
 
 // SignUp calls pulse.identity.v1.AuthService.SignUp.
@@ -158,6 +214,15 @@ func (c *authServiceClient) SignUp(ctx context.Context, req *v1.SignUpRequest) (
 // LogIn calls pulse.identity.v1.AuthService.LogIn.
 func (c *authServiceClient) LogIn(ctx context.Context, req *v1.LogInRequest) (*v1.LogInResponse, error) {
 	response, err := c.logIn.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// FinishLogIn calls pulse.identity.v1.AuthService.FinishLogIn.
+func (c *authServiceClient) FinishLogIn(ctx context.Context, req *v1.FinishLogInRequest) (*v1.FinishLogInResponse, error) {
+	response, err := c.finishLogIn.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -218,11 +283,50 @@ func (c *authServiceClient) AcceptInvitation(ctx context.Context, req *v1.Accept
 	return nil, err
 }
 
+// EnrollTOTP calls pulse.identity.v1.AuthService.EnrollTOTP.
+func (c *authServiceClient) EnrollTOTP(ctx context.Context, req *v1.EnrollTOTPRequest) (*v1.EnrollTOTPResponse, error) {
+	response, err := c.enrollTOTP.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ConfirmTOTP calls pulse.identity.v1.AuthService.ConfirmTOTP.
+func (c *authServiceClient) ConfirmTOTP(ctx context.Context, req *v1.ConfirmTOTPRequest) (*v1.ConfirmTOTPResponse, error) {
+	response, err := c.confirmTOTP.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartSSO calls pulse.identity.v1.AuthService.StartSSO.
+func (c *authServiceClient) StartSSO(ctx context.Context, req *v1.StartSSORequest) (*v1.StartSSOResponse, error) {
+	response, err := c.startSSO.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// FinishSSO calls pulse.identity.v1.AuthService.FinishSSO.
+func (c *authServiceClient) FinishSSO(ctx context.Context, req *v1.FinishSSORequest) (*v1.FinishSSOResponse, error) {
+	response, err := c.finishSSO.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // AuthServiceHandler is an implementation of the pulse.identity.v1.AuthService service.
 type AuthServiceHandler interface {
 	// SignUp creates a user, an organization and the membership between them, or none of the three.
 	SignUp(context.Context, *v1.SignUpRequest) (*v1.SignUpResponse, error)
+	// LogIn answers with a session, or, for somebody with a second factor, with a
+	// pending token that FinishLogIn turns into one.
 	LogIn(context.Context, *v1.LogInRequest) (*v1.LogInResponse, error)
+	FinishLogIn(context.Context, *v1.FinishLogInRequest) (*v1.FinishLogInResponse, error)
 	LogOut(context.Context, *v1.LogOutRequest) (*v1.LogOutResponse, error)
 	// LookupSession says whose session a token is. The gateway asks on every request.
 	LookupSession(context.Context, *v1.LookupSessionRequest) (*v1.LookupSessionResponse, error)
@@ -233,6 +337,14 @@ type AuthServiceHandler interface {
 	// AcceptInvitation makes the caller a member of the organization that invited
 	// them. Somebody with no account gets one, and a session with it.
 	AcceptInvitation(context.Context, *v1.AcceptInvitationRequest) (*v1.AcceptInvitationResponse, error)
+	// EnrollTOTP makes a secret for the caller's authenticator app. It doesn't
+	// count until ConfirmTOTP has seen a first code from that app.
+	EnrollTOTP(context.Context, *v1.EnrollTOTPRequest) (*v1.EnrollTOTPResponse, error)
+	ConfirmTOTP(context.Context, *v1.ConfirmTOTPRequest) (*v1.ConfirmTOTPResponse, error)
+	// StartSSO returns the address at an organization's identity provider to send
+	// a browser to. FinishSSO is where the browser comes back.
+	StartSSO(context.Context, *v1.StartSSORequest) (*v1.StartSSOResponse, error)
+	FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -252,6 +364,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceLogInProcedure,
 		svc.LogIn,
 		connect.WithSchema(authServiceMethods.ByName("LogIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceFinishLogInHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceFinishLogInProcedure,
+		svc.FinishLogIn,
+		connect.WithSchema(authServiceMethods.ByName("FinishLogIn")),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceLogOutHandler := connect.NewUnaryHandlerSimple(
@@ -290,12 +408,38 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("AcceptInvitation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceEnrollTOTPHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceEnrollTOTPProcedure,
+		svc.EnrollTOTP,
+		connect.WithSchema(authServiceMethods.ByName("EnrollTOTP")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceConfirmTOTPHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceConfirmTOTPProcedure,
+		svc.ConfirmTOTP,
+		connect.WithSchema(authServiceMethods.ByName("ConfirmTOTP")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceStartSSOHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceStartSSOProcedure,
+		svc.StartSSO,
+		connect.WithSchema(authServiceMethods.ByName("StartSSO")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceFinishSSOHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceFinishSSOProcedure,
+		svc.FinishSSO,
+		connect.WithSchema(authServiceMethods.ByName("FinishSSO")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/pulse.identity.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceSignUpProcedure:
 			authServiceSignUpHandler.ServeHTTP(w, r)
 		case AuthServiceLogInProcedure:
 			authServiceLogInHandler.ServeHTTP(w, r)
+		case AuthServiceFinishLogInProcedure:
+			authServiceFinishLogInHandler.ServeHTTP(w, r)
 		case AuthServiceLogOutProcedure:
 			authServiceLogOutHandler.ServeHTTP(w, r)
 		case AuthServiceLookupSessionProcedure:
@@ -308,6 +452,14 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceResetPasswordHandler.ServeHTTP(w, r)
 		case AuthServiceAcceptInvitationProcedure:
 			authServiceAcceptInvitationHandler.ServeHTTP(w, r)
+		case AuthServiceEnrollTOTPProcedure:
+			authServiceEnrollTOTPHandler.ServeHTTP(w, r)
+		case AuthServiceConfirmTOTPProcedure:
+			authServiceConfirmTOTPHandler.ServeHTTP(w, r)
+		case AuthServiceStartSSOProcedure:
+			authServiceStartSSOHandler.ServeHTTP(w, r)
+		case AuthServiceFinishSSOProcedure:
+			authServiceFinishSSOHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -323,6 +475,10 @@ func (UnimplementedAuthServiceHandler) SignUp(context.Context, *v1.SignUpRequest
 
 func (UnimplementedAuthServiceHandler) LogIn(context.Context, *v1.LogInRequest) (*v1.LogInResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.LogIn is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) FinishLogIn(context.Context, *v1.FinishLogInRequest) (*v1.FinishLogInResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.FinishLogIn is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) LogOut(context.Context, *v1.LogOutRequest) (*v1.LogOutResponse, error) {
@@ -347,4 +503,20 @@ func (UnimplementedAuthServiceHandler) ResetPassword(context.Context, *v1.ResetP
 
 func (UnimplementedAuthServiceHandler) AcceptInvitation(context.Context, *v1.AcceptInvitationRequest) (*v1.AcceptInvitationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.AcceptInvitation is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) EnrollTOTP(context.Context, *v1.EnrollTOTPRequest) (*v1.EnrollTOTPResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.EnrollTOTP is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ConfirmTOTP(context.Context, *v1.ConfirmTOTPRequest) (*v1.ConfirmTOTPResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.ConfirmTOTP is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) StartSSO(context.Context, *v1.StartSSORequest) (*v1.StartSSOResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.StartSSO is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.FinishSSO is not implemented"))
 }

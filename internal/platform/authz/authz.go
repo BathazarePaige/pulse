@@ -24,12 +24,13 @@ const (
 	BillingManage = "billing:manage" // change the plan, and the card that pays for it
 	APIKeysManage = "apikeys:manage"
 	AuditRead     = "audit:read"
+	SSOManage     = "sso:manage" // connect an identity provider, and require it
 )
 
 // All is every permission, in the order we show them.
 var All = []string{
 	MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite,
-	BillingRead, BillingManage, APIKeysManage, AuditRead,
+	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage,
 }
 
 // Known reports whether p is a permission Pulse has.
@@ -51,7 +52,7 @@ var Roles = []string{Owner, Admin, Member}
 // the day a new service brings a permission, every owner has it with the deploy.
 var builtIn = map[string][]string{
 	Owner:  All,
-	Admin:  without(All, BillingManage),
+	Admin:  without(All, BillingManage, SSOManage),
 	Member: {MembersRead, MonitorsRead, MonitorsWrite},
 }
 

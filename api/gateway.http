@@ -12,48 +12,29 @@ Content-Type: application/json
   "slug": "acme"
 }
 
-### Who am I, and what may I do here?
-# @name me
-GET {{gateway}}/v1/me
+### Ada asks for a second factor
+# @name enroll
+POST {{gateway}}/v1/two-factor
 Cookie: {{ada.response.headers.set-cookie}}
 
-### Ada invites Grace
-# @name invite
-POST {{gateway}}/v1/invitations
-Cookie: {{ada.response.headers.set-cookie}}
-Content-Type: application/json
-
-{ "email": "grace@acme.test", "role": "member" }
-
-### Grace logs in
-# @name grace
+### Ada logs in
+# @name login
 POST {{gateway}}/v1/login
 Content-Type: application/json
 
-{ "email": "grace@acme.test", "password": "horse-battery-staple", "organization": "acme" }
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
 
-### What may Grace do?
-# @name graceMe
-GET {{gateway}}/v1/me
-Cookie: {{grace.response.headers.set-cookie}}
-
-### Grace invites Heidi
-# @name graceInvites
-POST {{gateway}}/v1/invitations
-Cookie: {{grace.response.headers.set-cookie}}
-Content-Type: application/json
-
-{ "email": "heidi@acme.test", "role": "member" }
-
-### Ada makes a role: a member who can also invite
-# @name role
-POST {{gateway}}/v1/roles
+### Acme connects its identity provider
+# @name sso
+PUT {{gateway}}/v1/sso
 Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
 {
-  "name": "team-lead",
-  "permissions": ["members:read", "members:invite", "monitors:read", "monitors:write"]
+  "issuer": "http://localhost:5556/dex",
+  "client_id": "pulse",
+  "client_secret": "pulse-dev-secret",
+  "default_role": "member"
 }
 
 ### Who's on Ada's team?
@@ -61,83 +42,35 @@ Content-Type: application/json
 GET {{gateway}}/v1/members
 Cookie: {{ada.response.headers.set-cookie}}
 
-### Ada gives Grace the new role
-# @name promote
-PUT {{gateway}}/v1/members/{{members.response.body.members[2].id}}/role
-Cookie: {{ada.response.headers.set-cookie}}
+### Grace asks for a password of her own
+# @name forgot
+POST {{gateway}}/v1/password-reset
 Content-Type: application/json
 
-{ "role": "team-lead" }
+{ "email": "grace@acme.test" }
 
-### Grace invites an owner
-# @name graceOwner
-POST {{gateway}}/v1/invitations
-Cookie: {{grace.response.headers.set-cookie}}
-Content-Type: application/json
-
-{ "email": "mallory@acme.test", "role": "owner" }
-
-### Ada deletes the role
-# @name deleteRole
-DELETE {{gateway}}/v1/roles/{{role.response.body.id}}
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Hank signs up, and Globex exists
-# @name hank
-POST {{gateway}}/v1/signup
-Content-Type: application/json
-
-{
-  "email": "hank@globex.test",
-  "password": "staple-battery-horse",
-  "organization": "Globex",
-  "slug": "globex"
-}
-
-### Hank invites Grace too
-# @name hankInvites
-POST {{gateway}}/v1/invitations
-Cookie: {{hank.response.headers.set-cookie}}
-Content-Type: application/json
-
-{ "email": "grace@acme.test", "role": "admin" }
-
-### Grace logs in to Globex
-# @name graceGlobex
+### Grace logs in with that password
+# @name grace
 POST {{gateway}}/v1/login
 Content-Type: application/json
 
-{ "email": "grace@acme.test", "password": "horse-battery-staple", "organization": "globex" }
+{ "email": "grace@acme.test", "password": "a-password-of-her-own", "organization": "acme" }
 
-### Who is she there?
-# @name globexMe
+### Is Grace still logged in?
+# @name graceMe
 GET {{gateway}}/v1/me
-Cookie: {{graceGlobex.response.headers.set-cookie}}
+Cookie: {{grace.response.headers.set-cookie}}
 
-### Which invitations are still waiting?
-# @name invitations
-GET {{gateway}}/v1/invitations
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Ada takes Heidi's invitation back
-# @name revoke
-DELETE {{gateway}}/v1/invitations/{{invitations.response.body.invitations[0].id}}
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Ada removes Grace
-# @name remove
-DELETE {{gateway}}/v1/members/{{members.response.body.members[2].id}}
-Cookie: {{ada.response.headers.set-cookie}}
-
-### And Eve, from the start of the episode
-# @name removeEve
-DELETE {{gateway}}/v1/members/{{members.response.body.members[1].id}}
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Ada steps down
-# @name demote
-PUT {{gateway}}/v1/members/{{members.response.body.members[0].id}}/role
+### Acme requires single sign-on
+# @name enforce
+PUT {{gateway}}/v1/sso
 Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
-{ "role": "member" }
+{
+  "issuer": "http://localhost:5556/dex",
+  "client_id": "pulse",
+  "client_secret": "pulse-dev-secret",
+  "default_role": "member",
+  "enforced": true
+}

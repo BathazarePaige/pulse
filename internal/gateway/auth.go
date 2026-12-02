@@ -55,8 +55,13 @@ func publicAccount(s *identityv1.Session) account {
 // started answers a sign-up or a login: the token goes into the cookie, and
 // only into the cookie.
 func (a *API) started(w http.ResponseWriter, status int, s *identityv1.Session) {
-	a.setCookie(w, s.GetToken(), int(time.Until(s.GetExpiresAt().AsTime()).Round(time.Second).Seconds()))
+	a.setCookie(w, s.GetToken(), sessionSeconds(s))
 	respond(w, status, publicAccount(s))
+}
+
+// sessionSeconds is how long a session's cookie should live.
+func sessionSeconds(s *identityv1.Session) int {
+	return int(time.Until(s.GetExpiresAt().AsTime()).Round(time.Second).Seconds())
 }
 
 func (a *API) signUp(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +107,63 @@ func (a *API) logIn(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	// The password was right, and this account has a second factor. No cookie
+	// yet: a 202, and the token that the code goes back with.
+	if res.GetSession() == nil {
+		respond(w, http.StatusAccepted, map[string]string{
+			"second_factor": "totp", "pending_token": res.GetPendingToken(),
+		})
+		return
+	}
 	a.started(w, http.StatusOK, res.GetSession())
+}
+
+// finishLogIn is the second step of a login: the pending token, and a code.
+func (a *API) finishLogIn(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PendingToken string `json:"pending_token"`
+		Code         string `json:"code"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
+		return
+	}
+	address, _, _ := net.SplitHostPort(r.RemoteAddr)
+	res, err := a.auth.FinishLogIn(r.Context(), &identityv1.FinishLogInRequest{
+		PendingToken: in.PendingToken, Code: in.Code, ClientAddress: address,
+	})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.started(w, http.StatusOK, res.GetSession())
+}
+
+// enrollTOTP answers with a secret for the caller's authenticator app.
+func (a *API) enrollTOTP(w http.ResponseWriter, r *http.Request) {
+	res, err := a.auth.EnrollTOTP(r.Context(), &identityv1.EnrollTOTPRequest{})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"secret": res.GetSecret(), "uri": res.GetUri()})
+}
+
+// confirmTOTP turns two-factor on, and answers with the recovery codes, once.
+func (a *API) confirmTOTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
+		return
+	}
+	res, err := a.auth.ConfirmTOTP(r.Context(), &identityv1.ConfirmTOTPRequest{Code: in.Code})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{"recovery_codes": res.GetRecoveryCodes()})
 }
 
 // logOut ends the session on the server, and then tells the browser to forget the cookie.

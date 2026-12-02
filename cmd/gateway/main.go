@@ -38,6 +38,7 @@ func run() error {
 	auth := rpc.NewClient(identityv1connect.NewAuthServiceClient, cfg.IdentityURL, log)
 	members := rpc.NewClient(identityv1connect.NewMemberServiceClient, cfg.IdentityURL, log)
 	roles := rpc.NewClient(identityv1connect.NewRoleServiceClient, cfg.IdentityURL, log)
+	sso := rpc.NewClient(identityv1connect.NewSSOServiceClient, cfg.IdentityURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -50,6 +51,6 @@ func run() error {
 
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
-	srv.Handle("/v1/", gateway.New(log, tokens, auth, members, roles, cfg.Env == "prod").Handler())
+	srv.Handle("/v1/", gateway.New(log, tokens, auth, members, roles, sso, cfg.Env == "prod").Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

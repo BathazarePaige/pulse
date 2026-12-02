@@ -13,7 +13,12 @@ service AuthService {
   rpc SignUp(SignUpRequest) returns (SignUpResponse) {
     option (pulse.authz.v1.open) = true;
   }
+  // LogIn answers with a session, or, for somebody with a second factor, with a
+  // pending token that FinishLogIn turns into one.
   rpc LogIn(LogInRequest) returns (LogInResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc FinishLogIn(FinishLogInRequest) returns (FinishLogInResponse) {
     option (pulse.authz.v1.open) = true;
   }
   rpc LogOut(LogOutRequest) returns (LogOutResponse) {
@@ -36,6 +41,22 @@ service AuthService {
   // AcceptInvitation makes the caller a member of the organization that invited
   // them. Somebody with no account gets one, and a session with it.
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // EnrollTOTP makes a secret for the caller's authenticator app. It doesn't
+  // count until ConfirmTOTP has seen a first code from that app.
+  rpc EnrollTOTP(EnrollTOTPRequest) returns (EnrollTOTPResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc ConfirmTOTP(ConfirmTOTPRequest) returns (ConfirmTOTPResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // StartSSO returns the address at an organization's identity provider to send
+  // a browser to. FinishSSO is where the browser comes back.
+  rpc StartSSO(StartSSORequest) returns (StartSSOResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  rpc FinishSSO(FinishSSORequest) returns (FinishSSOResponse) {
     option (pulse.authz.v1.open) = true;
   }
 }
@@ -74,6 +95,20 @@ message LogInRequest {
 }
 
 message LogInResponse {
+  Session session = 1;
+  // Set instead of the session when the password was right and a code is needed.
+  // It's good for five minutes, and only for FinishLogIn.
+  string pending_token = 2;
+}
+
+message FinishLogInRequest {
+  string pending_token = 1;
+  // Six digits from the authenticator app, or one of the recovery codes.
+  string code = 2;
+  string client_address = 3;
+}
+
+message FinishLogInResponse {
   Session session = 1;
 }
 
@@ -121,5 +156,44 @@ message AcceptInvitationRequest {
 message AcceptInvitationResponse {
   // Set when the invitation made a new account. Somebody who already had one
   // keeps the session they're in.
+  Session session = 1;
+}
+
+message EnrollTOTPRequest {}
+
+message EnrollTOTPResponse {
+  // The secret, for typing into an app by hand, and the same secret as an
+  // otpauth:// address, for a QR code.
+  string secret = 1;
+  string uri = 2;
+}
+
+message ConfirmTOTPRequest {
+  string code = 1;
+}
+
+message ConfirmTOTPResponse {
+  // Shown once, here. We keep their hashes.
+  repeated string recovery_codes = 1;
+}
+
+message StartSSORequest {
+  string organization_slug = 1;
+}
+
+message StartSSOResponse {
+  // Where the browser goes: the provider's login page, with our request in the query.
+  string redirect_url = 1;
+  // The gateway gives this to the browser in a cookie, and wants it back in FinishSSO.
+  string state = 2;
+}
+
+message FinishSSORequest {
+  // Both come back from the provider, in the query of our callback address.
+  string state = 1;
+  string code = 2;
+}
+
+message FinishSSOResponse {
   Session session = 1;
 }

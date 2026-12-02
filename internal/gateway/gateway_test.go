@@ -37,6 +37,8 @@ type fakeAuth struct {
 	loggedOut                           string
 	calls                               int
 	ctx                                 context.Context
+	twoFactor                           bool   // a login needs a code
+	state                               string // the state the last FinishSSO came with
 }
 
 func ada(verified bool) *identityv1.Session {
@@ -58,7 +60,36 @@ func (f *fakeAuth) LogIn(
 	ctx context.Context, _ *identityv1.LogInRequest,
 ) (*identityv1.LogInResponse, error) {
 	f.calls, f.ctx = f.calls+1, ctx
+	if f.twoFactor {
+		return &identityv1.LogInResponse{PendingToken: "a-pending-token"}, f.err
+	}
 	return &identityv1.LogInResponse{Session: f.session}, f.err
+}
+
+func (f *fakeAuth) FinishLogIn(
+	ctx context.Context, req *identityv1.FinishLogInRequest,
+) (*identityv1.FinishLogInResponse, error) {
+	f.calls, f.ctx = f.calls+1, ctx
+	if req.GetPendingToken() != "a-pending-token" || req.GetCode() != "123456" {
+		return nil, coded(connect.CodeUnauthenticated, "wrong code")
+	}
+	return &identityv1.FinishLogInResponse{Session: f.session}, f.err
+}
+
+func (f *fakeAuth) StartSSO(
+	ctx context.Context, req *identityv1.StartSSORequest,
+) (*identityv1.StartSSOResponse, error) {
+	f.calls, f.ctx = f.calls+1, ctx
+	return &identityv1.StartSSOResponse{
+		RedirectUrl: "https://idp.acme.test/auth?state=the-state", State: "the-state",
+	}, f.err
+}
+
+func (f *fakeAuth) FinishSSO(
+	ctx context.Context, req *identityv1.FinishSSORequest,
+) (*identityv1.FinishSSOResponse, error) {
+	f.calls, f.ctx, f.state = f.calls+1, ctx, req.GetState()
+	return &identityv1.FinishSSOResponse{Session: f.session}, f.err
 }
 
 func (f *fakeAuth) LogOut(
@@ -188,7 +219,7 @@ func TestStatuses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			method, path, _ := strings.Cut(tt.route, " ")
 			auth := &fakeAuth{session: ada(true), err: tt.err}
-			rec := call(New(quiet, signer, auth, nil, nil, false).Handler(), method, path, `{}`)
+			rec := call(New(quiet, signer, auth, nil, nil, nil, false).Handler(), method, path, `{}`)
 			body := rec.Body.String()
 			if rec.Code != tt.status || !strings.Contains(body, tt.want) {
 				t.Fatalf("got %d %s, want %d with %s", rec.Code, body, tt.status, tt.want)
@@ -213,7 +244,7 @@ func TestBadBody(t *testing.T) {
 	bodies := []string{``, `{"email":"ada@acme.test"`, `{"email":"ada@acme.test","admin":true}`, `{} {}`}
 	for _, body := range bodies {
 		auth := &fakeAuth{}
-		rec := call(New(quiet, signer, auth, nil, nil, false).Handler(), "POST", "/v1/signup", body)
+		rec := call(New(quiet, signer, auth, nil, nil, nil, false).Handler(), "POST", "/v1/signup", body)
 		var p problem
 		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
 			t.Fatal(err)
@@ -231,7 +262,7 @@ func TestBadBody(t *testing.T) {
 func TestSessionCookie(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		auth := &fakeAuth{session: ada(true)}
-		api := New(quiet, signer, auth, nil, nil, secure).Handler()
+		api := New(quiet, signer, auth, nil, nil, nil, secure).Handler()
 		rec := call(api, "POST", "/v1/login", `{"email":"ada@acme.test","password":"x"}`)
 		cookies := rec.Result().Cookies()
 		if len(cookies) != 1 {
@@ -263,7 +294,7 @@ func TestSessionCookie(t *testing.T) {
 func TestIdentify(t *testing.T) {
 	session := ada(false)
 	members := &fakeMembers{}
-	api := New(quiet, signer, &fakeAuth{session: session}, members, nil, false).Handler()
+	api := New(quiet, signer, &fakeAuth{session: session}, members, nil, nil, false).Handler()
 	cookie := "pulse_session=adas-token"
 
 	rec := call(api, "GET", "/v1/members", "", "Cookie", cookie)
@@ -341,7 +372,7 @@ func TestRefusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			members := &fakeMembers{err: tt.err}
-			api := New(quiet, signer, &fakeAuth{session: ada(true)}, members, nil, false).Handler()
+			api := New(quiet, signer, &fakeAuth{session: ada(true)}, members, nil, nil, false).Handler()
 			rec := call(api, tt.method, tt.path, tt.body, "Cookie", cookie)
 			if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.want) || members.ctx == nil {
 				t.Fatalf("got %d %s, want %d with %q", rec.Code, rec.Body, tt.status, tt.want)
@@ -354,7 +385,7 @@ func TestRefusals(t *testing.T) {
 func TestAcceptInvitation(t *testing.T) {
 	session := ada(true)
 	auth := &fakeAuth{session: session}
-	api := New(quiet, signer, auth, nil, nil, false).Handler()
+	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
 	const body = `{"organization":"globex","token":"T","password":"horse-battery-staple"}`
 	subject := func() string {
 		claims, err := authn.NewVerifier(signer.Keys()).Verify(t.Context(), authn.Token(auth.ctx))
@@ -379,5 +410,86 @@ func TestAcceptInvitation(t *testing.T) {
 	rec = call(api, "POST", "/v1/invitations/accept", body, "Cookie", "pulse_session=made-up")
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("got %d %s, want 401", rec.Code, rec.Body)
+	}
+}
+
+// With a second factor, the right password gets a 202 and no cookie. The cookie
+// comes with the code.
+func TestLoginInTwoSteps(t *testing.T) {
+	auth := &fakeAuth{session: ada(true), twoFactor: true}
+	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
+	rec := call(api, "POST", "/v1/login", `{"email":"ada@acme.test","password":"x"}`)
+	if rec.Code != http.StatusAccepted || len(rec.Result().Cookies()) != 0 ||
+		!strings.Contains(rec.Body.String(), `"pending_token":"a-pending-token"`) {
+		t.Fatalf("got %d %s, with %d cookies", rec.Code, rec.Body, len(rec.Result().Cookies()))
+	}
+	rec = call(api, "POST", "/v1/login/code", `{"pending_token":"a-pending-token","code":"000000"}`)
+	if rec.Code != http.StatusUnauthorized || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("a wrong code: got %d %s", rec.Code, rec.Body)
+	}
+	rec = call(api, "POST", "/v1/login/code", `{"pending_token":"a-pending-token","code":"123456"}`)
+	cookies := rec.Result().Cookies()
+	if rec.Code != http.StatusOK || len(cookies) != 1 || cookies[0].Value != "adas-token" {
+		t.Fatalf("the right code: got %d %s, cookies %v", rec.Code, rec.Body, cookies)
+	}
+}
+
+// A login at an identity provider ends in the browser that started it, or not at all.
+func TestSSOState(t *testing.T) {
+	auth := &fakeAuth{session: ada(true)}
+	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
+
+	// The login page is a link to the start route, and nothing else happens yet.
+	rec := call(api, "GET", "/v1/sso/acme/login", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `href="/v1/sso/acme/start"`) ||
+		auth.calls != 0 {
+		t.Fatalf("got %d %s, and %d calls to identity", rec.Code, rec.Body, auth.calls)
+	}
+	rec = call(api, "GET", "/v1/sso/acme/start", "")
+	cookies := rec.Result().Cookies()
+	if rec.Code != http.StatusFound || len(cookies) != 1 ||
+		rec.Header().Get("Location") != "https://idp.acme.test/auth?state=the-state" {
+		t.Fatalf("got %d, to %s, with %d cookies", rec.Code, rec.Header().Get("Location"), len(cookies))
+	}
+	state := cookies[0]
+	if state.Name != "pulse_sso" || state.Value != "the-state" || !state.HttpOnly ||
+		state.Path != "/v1/sso/" || state.SameSite != http.SameSiteLaxMode || state.MaxAge != 600 {
+		t.Fatalf("the state cookie is %+v", state)
+	}
+
+	// The callback, from a browser that never started: identity isn't even asked.
+	const back = "/v1/sso/callback?code=a-code&state="
+	refused := []struct {
+		name, path string
+		headers    []string
+	}{
+		{"no cookie", back + "the-state", nil},
+		{"another login's cookie", back + "the-state", []string{"Cookie", "pulse_sso=another-state"}},
+		{"no state in the address", "/v1/sso/callback?code=a-code", []string{"Cookie", "pulse_sso="}},
+	}
+	for _, tt := range refused {
+		auth.calls = 0
+		rec := call(api, "GET", tt.path, "", tt.headers...)
+		if rec.Code != http.StatusForbidden || auth.calls != 0 {
+			t.Fatalf("%s: got %d %s, and %d calls to identity", tt.name, rec.Code, rec.Body, auth.calls)
+		}
+	}
+
+	// From the browser that did: a session cookie, the state cookie gone, and
+	// on to an address with no code in it.
+	rec = call(api, "GET", back+"the-state", "", "Cookie", "pulse_sso=the-state")
+	got := map[string]*http.Cookie{}
+	for _, c := range rec.Result().Cookies() {
+		got[c.Name] = c
+	}
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/v1/sso/done" ||
+		auth.state != "the-state" || got["pulse_session"].Value != "adas-token" ||
+		got["pulse_sso"].MaxAge != -1 {
+		t.Fatalf("got %d, to %s, cookies %v", rec.Code, rec.Header().Get("Location"), got)
+	}
+	// And that page knows who came in.
+	rec = call(api, "GET", "/v1/sso/done", "", "Cookie", "pulse_session=adas-token")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ada@acme.test") {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
 }

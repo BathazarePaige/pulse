@@ -22,19 +22,23 @@ type API struct {
 	auth    identityv1connect.AuthServiceClient
 	members identityv1connect.MemberServiceClient
 	roles   identityv1connect.RoleServiceClient
+	sso     identityv1connect.SSOServiceClient
 	secure  bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
-// New returns the API. It reaches identity through auth, members and roles.
+// New returns the API. It reaches identity through auth, members, roles and sso.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
 	auth identityv1connect.AuthServiceClient,
 	members identityv1connect.MemberServiceClient,
 	roles identityv1connect.RoleServiceClient,
+	sso identityv1connect.SSOServiceClient,
 	secure bool,
 ) *API {
-	return &API{log: log, tokens: tokens, auth: auth, members: members, roles: roles, secure: secure}
+	return &API{
+		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso, secure: secure,
+	}
 }
 
 // Handler returns every public route, behind the request ID and the log line.
@@ -42,6 +46,7 @@ func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/signup", a.anonymous(a.signUp))
 	mux.HandleFunc("POST /v1/login", a.anonymous(a.logIn))
+	mux.HandleFunc("POST /v1/login/code", a.anonymous(a.finishLogIn))
 	mux.HandleFunc("POST /v1/logout", a.anonymous(a.logOut))
 	mux.HandleFunc("GET /v1/verify-email", a.anonymous(a.verifyEmail))
 	mux.HandleFunc("POST /v1/password-reset", a.anonymous(a.requestReset))
@@ -58,6 +63,15 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/roles", a.identify(a.createRole))
 	mux.HandleFunc("PUT /v1/roles/{id}", a.identify(a.updateRole))
 	mux.HandleFunc("DELETE /v1/roles/{id}", a.identify(a.deleteRole))
+	mux.HandleFunc("POST /v1/two-factor", a.identify(a.enrollTOTP))
+	mux.HandleFunc("POST /v1/two-factor/confirm", a.identify(a.confirmTOTP))
+	mux.HandleFunc("GET /v1/sso", a.identify(a.getSSO))
+	mux.HandleFunc("PUT /v1/sso", a.identify(a.setSSO))
+	mux.HandleFunc("DELETE /v1/sso", a.identify(a.removeSSO))
+	mux.HandleFunc("GET /v1/sso/{slug}/login", a.loginSSO)
+	mux.HandleFunc("GET /v1/sso/{slug}/start", a.anonymous(a.startSSO))
+	mux.HandleFunc("GET /v1/sso/callback", a.anonymous(a.finishSSO))
+	mux.HandleFunc("GET /v1/sso/done", a.identify(a.signedIn))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

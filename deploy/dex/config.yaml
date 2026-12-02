@@ -1,0 +1,35 @@
+# Dex is the identity provider of a customer, on this laptop. In production an
+# organization brings its own: Okta, Entra ID, Google Workspace, or anything
+# else that speaks OpenID Connect.
+issuer: http://localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+# Pulse, as the provider knows it. The same ID and secret go into the
+# organization's connection, and the redirect address is our callback.
+staticClients:
+  - id: pulse
+    name: Pulse
+    secret: pulse-dev-secret
+    redirectURIs:
+      - http://localhost:8080/v1/sso/callback
+
+# Two people who work at Acme. Local test accounts: the password of both is
+# dex-password, and Dex wants it as a bcrypt hash.
+enablePasswordDB: true
+staticPasswords:
+  - email: grace@acme.test
+    username: grace
+    userID: 4f0c2d0e-8f0a-4c0b-9a51-6d1f2f3a7b10
+    hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"
+  - email: ada@acme.test
+    username: ada
+    userID: 9b7e1c44-2a6d-4e3f-8c15-0e5a4d9c2f71
+    hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"
