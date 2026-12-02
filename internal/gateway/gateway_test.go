@@ -180,7 +180,7 @@ func coded(code connect.Code, msg string) error {
 func newAPI(
 	auth identityv1connect.AuthServiceClient, members identityv1connect.MemberServiceClient, secure bool,
 ) http.Handler {
-	return New(quiet, signer, auth, members, nil, nil, nil, nil, secure).Handler()
+	return New(quiet, signer, auth, members, nil, nil, nil, nil, nil, secure).Handler()
 }
 
 // call sends one request to the API, with any headers, and returns the response.

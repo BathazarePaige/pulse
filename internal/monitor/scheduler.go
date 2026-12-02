@@ -23,9 +23,9 @@ const (
 	// every slot busy. And no job ever waits behind more than a hundred.
 	queueAhead = 100
 
-	// inFlight is how many turns one tenant may have out at once: claimed, and
-	// no result yet. It's less than one prober's slots, so one tenant's slow
-	// sites can never take all of them.
+	// inFlight is how many turns a tenant may have out at once, claimed and with
+	// no result yet, until entitlements tells us the number its plan allows. It's
+	// less than one prober's slots, so one tenant's slow sites can't take them all.
 	inFlight = 24
 )
 

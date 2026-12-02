@@ -34,7 +34,7 @@ import (
 func newHandler(t *testing.T, allowed ...netip.AddrPort) *Handler {
 	t.Helper()
 	db := pgtest.Open(t, "monitor", migrations.FS)
-	return NewHandler(NewStore(db), probe.New(egress.New(allowed...)))
+	return NewHandler(NewStore(db), probe.New(egress.New(allowed...)), generous)
 }
 
 // as returns a context that works for a new tenant. Its monitors are deleted
@@ -193,7 +193,7 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 	acme := as(t, h)
 	org, _ := tenant.From(acme)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: "https://shop.acme.test"})
-	m, err := h.store.Create(acme, shop)
+	m, err := h.store.Create(acme, shop, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestOldResultKeepsStatus(t *testing.T) {
 	h := newHandler(t)
 	acme := as(t, h)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: "https://shop.acme.test"})
-	m, err := h.store.Create(acme, shop)
+	m, err := h.store.Create(acme, shop, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}

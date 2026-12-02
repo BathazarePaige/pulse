@@ -33,6 +33,14 @@ var All = []string{
 	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage,
 }
 
+// Staff permissions are for the people who run Pulse. They're in no role, and
+// an organization can't put one in a role of its own, because Known says no.
+// Only a token that staff sign carries them.
+const EntitlementsOverride = "entitlements:override" // give one organization a value of its own
+
+// Staff is every staff permission.
+var Staff = []string{EntitlementsOverride}
+
 // Known reports whether p is a permission Pulse has.
 func Known(p string) bool {
 	return slices.Contains(All, p)

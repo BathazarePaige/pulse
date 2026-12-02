@@ -33,7 +33,7 @@ func TestCheckJob(t *testing.T) {
 	checker := NewChecker(h.store, probe.New(guard), slog.New(slog.DiscardHandler))
 	acme, globex := as(t, h), as(t, h)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: site.URL})
-	m, err := h.store.Create(acme, shop)
+	m, err := h.store.Create(acme, shop, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}

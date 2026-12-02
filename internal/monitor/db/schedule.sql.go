@@ -27,7 +27,8 @@ WITH busy AS (
     WHERE due_at <= now()
 ), due AS (
     SELECT s.monitor_id, s.due_at FROM schedule s JOIN ranked USING (monitor_id)
-    WHERE s.due_at <= now() AND ranked.place <= $1::integer
+    LEFT JOIN allowances a ON a.tenant_id = s.tenant_id
+    WHERE s.due_at <= now() AND ranked.place <= coalesce(a.checks_in_flight, $1::integer)
     ORDER BY ranked.place, s.due_at
     LIMIT $2
     FOR UPDATE OF s SKIP LOCKED
@@ -109,6 +110,25 @@ ON CONFLICT (monitor_id) DO NOTHING
 // first due at a random moment of its interval.
 func (q *Queries) ScheduleAll(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, scheduleAll, tenantID)
+	return err
+}
+
+const setAllowance = `-- name: SetAllowance :exec
+INSERT INTO allowances (tenant_id, checks_in_flight, changed_at) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO UPDATE SET checks_in_flight = $2, changed_at = $3
+WHERE allowances.changed_at < $3
+`
+
+type SetAllowanceParams struct {
+	TenantID       uuid.UUID
+	ChecksInFlight int32
+	ChangedAt      time.Time
+}
+
+// How many checks a tenant may have in flight, unless we've heard a newer
+// word: events can arrive out of order.
+func (q *Queries) SetAllowance(ctx context.Context, arg SetAllowanceParams) error {
+	_, err := q.db.Exec(ctx, setAllowance, arg.TenantID, arg.ChecksInFlight, arg.ChangedAt)
 	return err
 }
 

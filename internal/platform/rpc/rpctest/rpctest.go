@@ -106,7 +106,7 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 		case !ok:
 			t.Errorf("%s: the contract doesn't say who may call it", name)
 			continue
-		case !rule.Open && !authz.Known(rule.Permission):
+		case !rule.Open && !authz.Known(rule.Permission) && !slices.Contains(authz.Staff, rule.Permission):
 			t.Errorf("%s requires %q, and Pulse has no such permission", name, rule.Permission)
 			continue
 		}

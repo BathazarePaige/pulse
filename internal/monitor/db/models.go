@@ -11,6 +11,12 @@ import (
 	"uuid"
 )
 
+type Allowance struct {
+	TenantID       uuid.UUID
+	ChecksInFlight int32
+	ChangedAt      time.Time
+}
+
 type CheckResult struct {
 	ID            uuid.UUID
 	TenantID      uuid.UUID

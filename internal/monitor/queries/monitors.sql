@@ -21,3 +21,11 @@ RETURNING *;
 
 -- name: DeleteMonitor :execrows
 DELETE FROM monitors WHERE tenant_id = $1 AND id = $2;
+
+-- name: LockMonitors :exec
+-- Takes the tenant's lock on its monitors until the transaction ends. It's a
+-- lock on a number, not on a row, so it works before there's a row to lock.
+SELECT pg_advisory_xact_lock(hashtextextended('monitors/' || @tenant_id::uuid, 0));
+
+-- name: CountMonitors :one
+SELECT count(*) FROM monitors WHERE tenant_id = $1;

@@ -21,6 +21,7 @@ type Config struct {
 	IdentityURL     string
 	MonitorURL      string
 	BillingURL      string
+	EntitlementsURL string
 	SigningKey      string // the gateway's private key, for internal tokens
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
@@ -57,6 +58,8 @@ const (
 	NATS                 // the event stream between services
 	Temporal             // the server that keeps durable workflows
 	Payments             // the payment provider: where it is, our key, and its webhook secret
+
+	Entitlements // the entitlements service: what each organization may do
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -90,6 +93,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		errs = append(errs, fmt.Errorf("SHUTDOWN_TIMEOUT: %w", err))
 	}
 	c.ShutdownTimeout = d
+	c.EntitlementsURL = getenv("ENTITLEMENTS_URL")
 	c.TemporalAddr = getenv("TEMPORAL_ADDR")
 	c.WebhookSecret = getenv("PAYMENTS_WEBHOOK_SECRET")
 	// Two weeks, unless a demo needs a trial it can watch end.
@@ -129,6 +133,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.IdentityURL = or(c.IdentityURL, "http://localhost:8081")
 		c.MonitorURL = or(c.MonitorURL, "http://localhost:8082")
 		c.BillingURL = or(c.BillingURL, "http://localhost:8083")
+		c.EntitlementsURL = or(c.EntitlementsURL, "http://localhost:8084")
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
@@ -155,6 +160,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.BillingURL == "" && slices.Contains(needs, Billing) {
 			errs = append(errs, errors.New("BILLING_URL is required in prod"))
+		}
+		if c.EntitlementsURL == "" && slices.Contains(needs, Entitlements) {
+			errs = append(errs, errors.New("ENTITLEMENTS_URL is required in prod"))
 		}
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))

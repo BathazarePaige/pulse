@@ -19,11 +19,11 @@ func TestStandings(t *testing.T) {
 	org, _ := tenant.From(acme)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: "https://shop.acme.test"})
 	api, _ := valid(Settings{Name: "Acme's API", URL: "https://api.acme.test"})
-	running, err := h.store.Create(acme, shop)
+	running, err := h.store.Create(acme, shop, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}
-	paused, err := h.store.Create(acme, api)
+	paused, err := h.store.Create(acme, api, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}

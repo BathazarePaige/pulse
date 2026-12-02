@@ -8,10 +8,12 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/internal/identity"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
@@ -29,7 +31,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
-		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS)
+		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements)
 	if err != nil {
 		return err
 	}
@@ -70,7 +72,10 @@ func run() error {
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	members := identity.NewMemberHandler(store, mailer, log, cfg.PublicURL)
 	roles := identity.NewRoleHandler(store)
-	sso := identity.NewSSOHandler(auth, cfg.Env == "dev")
+	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
+	plan := entitled.New(api, log)
+	srv.Go("entitlements", plan.Watch(bus))
+	sso := identity.NewSSOHandler(auth, cfg.Env == "dev", plan)
 	identity.Mount(srv, store, members, roles, auth, sso, rpc.HandlerOptions(log, tokens))
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)

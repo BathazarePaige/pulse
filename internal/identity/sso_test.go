@@ -21,6 +21,7 @@ import (
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -71,7 +72,7 @@ func newIDP(t *testing.T) *idp {
 // way an owner does: through the handler.
 func (p *idp) connect(t *testing.T, tm team, owner *identityv1.Session, enforced bool) {
 	t.Helper()
-	sso := NewSSOHandler(tm.auth, true)
+	sso := NewSSOHandler(tm.auth, true, everything{})
 	_, err := sso.SetConnection(tm.as(t, owner), &identityv1.SetConnectionRequest{
 		Connection: &identityv1.Connection{
 			Issuer: p.issuer, ClientId: "pulse", DefaultRole: authz.Member, Enforced: enforced,
@@ -337,7 +338,7 @@ func TestSetConnection(t *testing.T) {
 	tm := newTeam(t)
 	_, ada := signUp(t, tm.auth, "ada")
 	p := newIDP(t)
-	sso := NewSSOHandler(tm.auth, false) // as in production: no plain HTTP
+	sso := NewSSOHandler(tm.auth, false, everything{}) // as in production: no plain HTTP
 	set := func(issuer, role, secret string) error {
 		_, err := sso.SetConnection(tm.as(t, ada), &identityv1.SetConnectionRequest{
 			Connection:   &identityv1.Connection{Issuer: issuer, ClientId: "pulse", DefaultRole: role},
@@ -372,5 +373,37 @@ func TestSetConnection(t *testing.T) {
 	}
 	if _, err := tm.auth.store.SSO(tenant.With(t.Context(), uuid.NewV7())); !errors.Is(err, ErrNoSSO) {
 		t.Fatalf("another tenant read the connection (err: %v)", err)
+	}
+}
+
+// everything is a plan with every feature in it.
+type everything struct{}
+
+func (everything) Has(context.Context, string) (bool, error) { return true, nil }
+
+// nothing is a plan with no feature in it.
+type nothing struct{}
+
+func (nothing) Has(context.Context, string) (bool, error) { return false, nil }
+
+// A connection is set up only on a plan that has single sign-on, and the
+// refusal names the key. One that's set up keeps working on any plan.
+func TestSSOComesWithThePlan(t *testing.T) {
+	tm := newTeam(t)
+	req, ada := signUp(t, tm.auth, "ada")
+	p := newIDP(t)
+	p.connect(t, tm, ada, false)
+
+	smaller := NewSSOHandler(tm.auth, true, nothing{})
+	_, err := smaller.SetConnection(tm.as(t, ada), &identityv1.SetConnectionRequest{
+		Connection:   &identityv1.Connection{Issuer: p.issuer, ClientId: "pulse", DefaultRole: authz.Member},
+		ClientSecret: "a-secret",
+	})
+	if key, ok := entitled.Refused(err); !ok || key != entitled.SSO {
+		t.Fatalf("a connection on a plan without it: got %v, want a refusal for sso", err)
+	}
+	slug := req.GetOrganizationSlug()
+	if _, err := p.login(t, tm.auth, slug, "grace-1", address("grace"), nil); err != nil {
+		t.Fatalf("a login after the move to a smaller plan: %v", err)
 	}
 }

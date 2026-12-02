@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -167,12 +169,20 @@ type SSOHandler struct {
 	store *PostgresStore
 	idps  *providers
 	local bool // on a laptop, an issuer may be plain http://localhost
+	plan  Features
 }
 
-// NewSSOHandler returns an SSOHandler that knows the same providers as auth.
-// With local, an issuer may be http://localhost, for development.
-func NewSSOHandler(auth *AuthHandler, local bool) *SSOHandler {
-	return &SSOHandler{store: auth.store, idps: auth.idps, local: local}
+// Features says what the calling organization may use. entitled.Client is
+// one, and a test brings its own.
+type Features interface {
+	Has(ctx context.Context, key string) (bool, error)
+}
+
+// NewSSOHandler returns an SSOHandler that knows the same providers as auth,
+// and sets a connection up only for an organization that plan says may have
+// one. With local, an issuer may be http://localhost, for development.
+func NewSSOHandler(auth *AuthHandler, local bool, plan Features) *SSOHandler {
+	return &SSOHandler{store: auth.store, idps: auth.idps, local: local, plan: plan}
 }
 
 // GetConnection returns the organization's connection, without its secret.
@@ -191,6 +201,12 @@ func (h *SSOHandler) GetConnection(
 func (h *SSOHandler) SetConnection(
 	ctx context.Context, req *identityv1.SetConnectionRequest,
 ) (*identityv1.SetConnectionResponse, error) {
+	// Only a new connection asks. One that's set up keeps working after a move
+	// to a smaller plan, because its people may have no password to fall back on.
+	on, err := h.plan.Has(ctx, entitled.SSO)
+	if err != nil || !on {
+		return nil, cmp.Or(err, entitled.Refuse(entitled.SSO, "your plan doesn't include single sign-on"))
+	}
 	in := req.GetConnection()
 	issuer, err := url.Parse(in.GetIssuer())
 	onLaptop := h.local && err == nil && issuer.Scheme == "http" && issuer.Hostname() == "localhost"

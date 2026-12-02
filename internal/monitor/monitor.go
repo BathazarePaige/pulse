@@ -52,6 +52,7 @@ const (
 var (
 	ErrNotFound = errors.New("no such monitor")
 	ErrRecorded = errors.New("this turn has a result already")
+	ErrLimit    = errors.New("as many monitors as the plan allows")
 )
 
 // valid checks the settings somebody sent, fills in the defaults, and returns

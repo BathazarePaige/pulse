@@ -38,6 +38,8 @@ const (
 	AccountSuspended     = "pulse.billing.account.suspended"
 	AccountRestored      = "pulse.billing.account.restored"
 	Accounts             = "pulse.billing.account.>" // both
+
+	EntitlementsChanged = "pulse.entitlements.organization.changed"
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

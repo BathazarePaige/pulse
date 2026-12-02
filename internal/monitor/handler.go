@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -11,6 +12,7 @@ import (
 
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -18,12 +20,19 @@ import (
 type Handler struct {
 	store  *Store
 	prober *probe.Prober
+	limits Limits
 }
 
-// NewHandler returns a Handler that keeps its monitors in store, and visits
-// their addresses with prober.
-func NewHandler(store *Store, prober *probe.Prober) *Handler {
-	return &Handler{store: store, prober: prober}
+// Limits says how far the calling organization may go. entitled.Client is
+// one, and a test brings its own.
+type Limits interface {
+	Limit(ctx context.Context, key string) (entitled.Limit, error)
+}
+
+// NewHandler returns a Handler that keeps its monitors in store, visits their
+// addresses with prober, and stays inside what limits allows.
+func NewHandler(store *Store, prober *probe.Prober, limits Limits) *Handler {
+	return &Handler{store: store, prober: prober, limits: limits}
 }
 
 // asked is the settings in a request, to create a monitor or to change one.
@@ -52,11 +61,41 @@ func (h *Handler) CreateMonitor(
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.store.Create(ctx, set)
+	if err := h.allowed(ctx, &set, req.GetIntervalSeconds() != 0); err != nil {
+		return nil, err
+	}
+	most, err := h.limits.Limit(ctx, entitled.Monitors)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.store.Create(ctx, set, most.Value)
+	if errors.Is(err, ErrLimit) {
+		msg := fmt.Sprintf("the %s plan allows %d monitors", most.Plan, most.Value)
+		return nil, entitled.Refuse(entitled.Monitors, msg)
+	}
 	if err != nil {
 		return nil, coded(err)
 	}
 	return &monitorv1.CreateMonitorResponse{Monitor: toProto(m)}, nil
+}
+
+// allowed holds settings to what the organization's plan allows. A monitor
+// whose interval wasn't chosen gets the plan's shortest, if the default is
+// shorter than that.
+func (h *Handler) allowed(ctx context.Context, set *Settings, chosen bool) error {
+	shortest, err := h.limits.Limit(ctx, entitled.MinInterval)
+	if err != nil {
+		return err
+	}
+	least := time.Duration(shortest.Value) * time.Second
+	switch {
+	case !chosen:
+		set.Interval = max(set.Interval, least)
+	case set.Interval < least:
+		msg := fmt.Sprintf("the %s plan's shortest interval is %ds", shortest.Plan, shortest.Value)
+		return entitled.Refuse(entitled.MinInterval, msg)
+	}
+	return nil
 }
 
 // GetMonitor returns one monitor by its ID.
@@ -99,6 +138,9 @@ func (h *Handler) UpdateMonitor(
 	}
 	set, err := settingsOf(req)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allowed(ctx, &set, req.GetIntervalSeconds() != 0); err != nil {
 		return nil, err
 	}
 	m, err := h.store.Update(ctx, id, set)

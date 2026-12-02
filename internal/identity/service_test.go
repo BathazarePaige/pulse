@@ -29,6 +29,7 @@ func TestPermissionMatrix(t *testing.T) {
 	signer := authn.NewSigner(authn.NewKey())
 	srv := server.New(log)
 	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()))
-	Mount(srv, auth.store, members, NewRoleHandler(auth.store), auth, NewSSOHandler(auth, true), opts)
+	sso := NewSSOHandler(auth, true, everything{})
+	Mount(srv, auth.store, members, NewRoleHandler(auth.store), auth, sso, opts)
 	rpctest.Matrix(t, srv, signer, "pulse.identity.v1")
 }

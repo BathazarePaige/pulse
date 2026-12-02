@@ -11,6 +11,17 @@ import (
 	"uuid"
 )
 
+const countMonitors = `-- name: CountMonitors :one
+SELECT count(*) FROM monitors WHERE tenant_id = $1
+`
+
+func (q *Queries) CountMonitors(ctx context.Context, tenantID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countMonitors, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMonitor = `-- name: CreateMonitor :one
 INSERT INTO monitors (tenant_id, name, url, interval_seconds, timeout_seconds, expected_status)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -131,6 +142,17 @@ func (q *Queries) ListMonitors(ctx context.Context, tenantID uuid.UUID) ([]Monit
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockMonitors = `-- name: LockMonitors :exec
+SELECT pg_advisory_xact_lock(hashtextextended('monitors/' || $1::uuid, 0))
+`
+
+// Takes the tenant's lock on its monitors until the transaction ends. It's a
+// lock on a number, not on a row, so it works before there's a row to lock.
+func (q *Queries) LockMonitors(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockMonitors, tenantID)
+	return err
 }
 
 const setMonitorPaused = `-- name: SetMonitorPaused :one

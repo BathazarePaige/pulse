@@ -37,7 +37,7 @@ func TestScheduleKeepsInStep(t *testing.T) {
 	acme := as(t, h)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: "https://shop.acme.test"})
 	before := time.Now()
-	m, err := h.store.Create(acme, shop)
+	m, err := h.store.Create(acme, shop, plenty)
 	if err != nil {
 		t.Fatal(err)
 	}

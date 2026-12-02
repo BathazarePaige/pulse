@@ -1,0 +1,72 @@
+@gateway = http://localhost:8080
+
+### Ada signs up for Acme, and gets a trial of Pro
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### What Acme may do
+# @name adaEntitlements
+GET {{gateway}}/v1/entitlements
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Acme moves down to Starter
+# @name adaStarter
+PUT {{gateway}}/v1/subscription/price
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "starter-monthly-2026" }
+
+### Hank signs up for Globex
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### Globex picks Starter, while it's still a trial
+# @name hankStarter
+PUT {{gateway}}/v1/subscription/price
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "starter-monthly-2026" }
+
+### What Globex may do
+# @name hankEntitlements
+GET {{gateway}}/v1/entitlements
+Cookie: {{hank.response.headers.set-cookie}}
+
+### One more monitor for Globex
+# @name hankMonitor
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Globex API", "url": "http://localhost:9900/ok" }
+
+### Globex's own single sign-on
+# @name hankSSO
+PUT {{gateway}}/v1/sso
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{
+  "issuer": "http://localhost:5556/dex",
+  "client_id": "pulse",
+  "client_secret": "pulse-dev-secret",
+  "default_role": "member"
+}

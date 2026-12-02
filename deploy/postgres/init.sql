@@ -48,3 +48,14 @@ GRANT CONNECT ON DATABASE billing TO billing_app;
 \connect billing
 ALTER DEFAULT PRIVILEGES FOR ROLE billing_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO billing_app;
+
+-- And entitlements: what each plan unlocks, and what each organization may do.
+\connect postgres
+CREATE ROLE entitlements_owner LOGIN PASSWORD 'entitlements_owner';
+CREATE ROLE entitlements_app LOGIN PASSWORD 'entitlements_app';
+CREATE DATABASE entitlements OWNER entitlements_owner;
+REVOKE ALL ON DATABASE entitlements FROM PUBLIC;
+GRANT CONNECT ON DATABASE entitlements TO entitlements_app;
+\connect entitlements
+ALTER DEFAULT PRIVILEGES FOR ROLE entitlements_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO entitlements_app;

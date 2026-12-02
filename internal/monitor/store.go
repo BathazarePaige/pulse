@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -49,9 +50,18 @@ func (s *Store) one(
 	return m, err
 }
 
-// Create stores a new monitor for the tenant in ctx.
-func (s *Store) Create(ctx context.Context, set Settings) (Monitor, error) {
+// Create stores a new monitor for the tenant in ctx, unless it has most of
+// them already: that's ErrLimit. Creates for one tenant take turns, so two at
+// once can't both see room for one more.
+func (s *Store) Create(ctx context.Context, set Settings, most int64) (Monitor, error) {
 	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+		if err := q.LockMonitors(ctx, org); err != nil {
+			return db.Monitor{}, err
+		}
+		n, err := q.CountMonitors(ctx, org)
+		if err != nil || n >= most {
+			return db.Monitor{}, cmp.Or(err, ErrLimit)
+		}
 		row, err := q.CreateMonitor(ctx, db.CreateMonitorParams{
 			TenantID: org, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
 			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),

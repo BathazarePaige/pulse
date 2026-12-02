@@ -30,7 +30,8 @@ WITH busy AS (
     WHERE due_at <= now()
 ), due AS (
     SELECT s.monitor_id, s.due_at FROM schedule s JOIN ranked USING (monitor_id)
-    WHERE s.due_at <= now() AND ranked.place <= @in_flight::integer
+    LEFT JOIN allowances a ON a.tenant_id = s.tenant_id
+    WHERE s.due_at <= now() AND ranked.place <= coalesce(a.checks_in_flight, @in_flight::integer)
     ORDER BY ranked.place, s.due_at
     LIMIT @max
     FOR UPDATE OF s SKIP LOCKED
@@ -66,3 +67,10 @@ SELECT m.id, m.tenant_id, every, now() + random() * every
 FROM monitors m, make_interval(secs => m.interval_seconds) AS every
 WHERE m.tenant_id = $1 AND NOT m.paused
 ON CONFLICT (monitor_id) DO NOTHING;
+
+-- name: SetAllowance :exec
+-- How many checks a tenant may have in flight, unless we've heard a newer
+-- word: events can arrive out of order.
+INSERT INTO allowances (tenant_id, checks_in_flight, changed_at) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO UPDATE SET checks_in_flight = $2, changed_at = $3
+WHERE allowances.changed_at < $3;

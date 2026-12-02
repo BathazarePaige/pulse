@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package pulse.entitlements.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// What an organization may do: the limits and features its plan grants, and
+// any override on top. Code asks about one entitlement, never about a plan.
+service EntitlementService {
+  // GetEntitlements is the calling organization's set. Every member may ask,
+  // because the product asks on their behalf, and the UI shows it to them.
+  rpc GetEntitlements(GetEntitlementsRequest) returns (GetEntitlementsResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // SetOverride gives the organization a value of its own for one key, until a
+  // moment. It's for staff: no customer role has the permission.
+  rpc SetOverride(SetOverrideRequest) returns (SetOverrideResponse) {
+    option (pulse.authz.v1.requires) = "entitlements:override";
+  }
+}
+
+// Entitlements is what one organization may do right now. It's also the
+// event on pulse.entitlements.organization.changed.
+message Entitlements {
+  // The plan it's on, or none, without a live subscription.
+  string plan = 1;
+  // How far it may go, by key.
+  map<string, int64> limits = 2;
+  // What it may use, by key: on or off.
+  map<string, bool> features = 3;
+  // The keys whose value comes from an override, and when each one ends.
+  map<string, google.protobuf.Timestamp> overrides = 4;
+}
+
+message GetEntitlementsRequest {}
+
+message GetEntitlementsResponse {
+  Entitlements entitlements = 1;
+}
+
+message SetOverrideRequest {
+  string key = 1;
+  // The limit, or 1 for a feature that's on, and 0 for one that's off.
+  int64 value = 2;
+  // Why, in words: who promised what.
+  string reason = 3;
+  // When it stops counting. Every override ends.
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message SetOverrideResponse {
+  Entitlements entitlements = 1;
+}
+
+// NotEntitled travels with an error that refused something the organization's
+// plan doesn't allow. It names the key, so a client knows a bigger plan fixes it.
+message NotEntitled {
+  string key = 1;
+}
