@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package pulse.monitor.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The facts monitor publishes. They say which monitor, and what happened to
+// it. They don't carry its URL: an address can have a key in it, and an event
+// may be kept for a long time.
+
+// MonitorDown is published on pulse.monitor.monitor.down when a check finds a
+// monitor down that wasn't down before.
+message MonitorDown {
+  string monitor_id = 1;
+  string name = 2;
+  // Why, in the words of the check.
+  string error = 3;
+  google.protobuf.Timestamp checked_at = 4;
+}
+
+// MonitorUp is published on pulse.monitor.monitor.up when a monitor that was
+// down answers again.
+message MonitorUp {
+  string monitor_id = 1;
+  string name = 2;
+  google.protobuf.Timestamp checked_at = 3;
+}

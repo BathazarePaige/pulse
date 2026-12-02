@@ -103,11 +103,24 @@ func recovered(log *slog.Logger) connect.HandlerOption {
 	})
 }
 
-// deadline gives a call at most d. A caller with less time left keeps its own deadline.
+type timeoutKey struct{}
+
+// WithTimeout returns a context whose calls may take up to d, in place of
+// DefaultTimeout. It's for the rare call that waits on somebody else's server.
+func WithTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, timeoutKey{}, d)
+}
+
+// deadline gives a call at most d, or what WithTimeout asked for. A caller with
+// less time left keeps its own deadline.
 func deadline(d time.Duration) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			ctx, cancel := context.WithTimeout(ctx, d)
+			limit := d
+			if own, ok := ctx.Value(timeoutKey{}).(time.Duration); ok {
+				limit = own
+			}
+			ctx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
 			return next(ctx, req)
 		}

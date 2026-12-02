@@ -12,21 +12,24 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
 // API holds the public routes, and the clients they call.
 type API struct {
-	log     *slog.Logger
-	tokens  *authn.Signer
-	auth    identityv1connect.AuthServiceClient
-	members identityv1connect.MemberServiceClient
-	roles   identityv1connect.RoleServiceClient
-	sso     identityv1connect.SSOServiceClient
-	secure  bool // cookies are for HTTPS only: everywhere but on a laptop
+	log      *slog.Logger
+	tokens   *authn.Signer
+	auth     identityv1connect.AuthServiceClient
+	members  identityv1connect.MemberServiceClient
+	roles    identityv1connect.RoleServiceClient
+	sso      identityv1connect.SSOServiceClient
+	monitors monitorv1connect.MonitorServiceClient
+	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
-// New returns the API. It reaches identity through auth, members, roles and sso.
+// New returns the API. It reaches identity through auth, members, roles and sso,
+// and the product through monitors.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
@@ -34,10 +37,12 @@ func New(
 	members identityv1connect.MemberServiceClient,
 	roles identityv1connect.RoleServiceClient,
 	sso identityv1connect.SSOServiceClient,
+	monitors monitorv1connect.MonitorServiceClient,
 	secure bool,
 ) *API {
 	return &API{
-		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso, secure: secure,
+		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
+		monitors: monitors, secure: secure,
 	}
 }
 
@@ -72,6 +77,15 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sso/{slug}/start", a.anonymous(a.startSSO))
 	mux.HandleFunc("GET /v1/sso/callback", a.anonymous(a.finishSSO))
 	mux.HandleFunc("GET /v1/sso/done", a.identify(a.signedIn))
+	mux.HandleFunc("GET /v1/monitors", a.identify(a.listMonitors))
+	mux.HandleFunc("POST /v1/monitors", a.identify(a.createMonitor))
+	mux.HandleFunc("GET /v1/monitors/{id}", a.identify(a.getMonitor))
+	mux.HandleFunc("PUT /v1/monitors/{id}", a.identify(a.updateMonitor))
+	mux.HandleFunc("DELETE /v1/monitors/{id}", a.identify(a.deleteMonitor))
+	mux.HandleFunc("POST /v1/monitors/{id}/pause", a.identify(a.pauseMonitor))
+	mux.HandleFunc("POST /v1/monitors/{id}/resume", a.identify(a.resumeMonitor))
+	mux.HandleFunc("GET /v1/monitors/{id}/checks", a.identify(a.listChecks))
+	mux.HandleFunc("POST /v1/monitors/{id}/checks", a.identify(a.runCheck))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

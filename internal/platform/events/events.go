@@ -22,6 +22,8 @@ import (
 // Every subject in Pulse, in one place: pulse.<service>.<entity>.<event>.
 const (
 	OrganizationCreated = "pulse.identity.organization.created"
+	MonitorDown         = "pulse.monitor.monitor.down"
+	MonitorUp           = "pulse.monitor.monitor.up"
 )
 
 // One stream keeps every event, whatever service it came from.

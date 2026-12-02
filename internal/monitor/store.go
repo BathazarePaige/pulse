@@ -1,0 +1,126 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dev-marker/pulse/internal/monitor/db"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// Store keeps monitors and their checks in monitor's own database.
+type Store struct {
+	db *pgxpool.Pool
+	q  *db.Queries
+}
+
+// NewStore returns a store that runs its queries on pool.
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{db: pool, q: db.New(pool)}
+}
+
+// inTenant runs fn in a transaction for the tenant in ctx, with our queries bound to it.
+func (s *Store) inTenant(ctx context.Context, fn func(q *db.Queries, org uuid.UUID) error) error {
+	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		return fn(s.q.WithTx(tx), org)
+	})
+}
+
+// one runs a query that returns a single monitor of the tenant in ctx. No row
+// is ErrNotFound: that's the answer for a monitor of somebody else's, too.
+func (s *Store) one(
+	ctx context.Context, query func(q *db.Queries, org uuid.UUID) (db.Monitor, error),
+) (Monitor, error) {
+	var m Monitor
+	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+		row, err := query(q, org)
+		m = fromRow(row)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Monitor{}, ErrNotFound
+	}
+	return m, err
+}
+
+// Create stores a new monitor for the tenant in ctx.
+func (s *Store) Create(ctx context.Context, set Settings) (Monitor, error) {
+	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+		return q.CreateMonitor(ctx, db.CreateMonitorParams{
+			TenantID: org, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
+			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
+		})
+	})
+}
+
+// Monitor returns one monitor of the tenant in ctx, or ErrNotFound.
+func (s *Store) Monitor(ctx context.Context, id uuid.UUID) (Monitor, error) {
+	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+		return q.GetMonitor(ctx, db.GetMonitorParams{TenantID: org, ID: id})
+	})
+}
+
+// List returns the monitors of the tenant in ctx, oldest first.
+func (s *Store) List(ctx context.Context) ([]Monitor, error) {
+	var monitors []Monitor
+	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+		rows, err := q.ListMonitors(ctx, org)
+		for _, row := range rows {
+			monitors = append(monitors, fromRow(row))
+		}
+		return err
+	})
+	return monitors, err
+}
+
+// Update replaces a monitor's settings, or returns ErrNotFound.
+func (s *Store) Update(ctx context.Context, id uuid.UUID, set Settings) (Monitor, error) {
+	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+		return q.UpdateMonitor(ctx, db.UpdateMonitorParams{
+			TenantID: org, ID: id, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
+			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
+		})
+	})
+}
+
+// SetPaused takes a monitor off the schedule, or puts it back.
+func (s *Store) SetPaused(ctx context.Context, id uuid.UUID, paused bool) (Monitor, error) {
+	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+		return q.SetMonitorPaused(ctx, db.SetMonitorPausedParams{TenantID: org, ID: id, Paused: paused})
+	})
+}
+
+// Delete removes a monitor and its checks, or returns ErrNotFound.
+func (s *Store) Delete(ctx context.Context, id uuid.UUID) error {
+	var n int64
+	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+		n, err = q.DeleteMonitor(ctx, db.DeleteMonitorParams{TenantID: org, ID: id})
+		return err
+	})
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func fromRow(row db.Monitor) Monitor {
+	return Monitor{
+		ID: row.ID,
+		Settings: Settings{
+			Name: row.Name, URL: row.Url,
+			Interval: time.Duration(row.IntervalSeconds) * time.Second,
+			Timeout:  time.Duration(row.TimeoutSeconds) * time.Second, ExpectedStatus: int(row.ExpectedStatus),
+		},
+		Paused: row.Paused, Status: row.Status, CheckedAt: row.CheckedAt, CreatedAt: row.CreatedAt,
+	}
+}
+
+func seconds(d time.Duration) int32 {
+	return int32(d / time.Second)
+}

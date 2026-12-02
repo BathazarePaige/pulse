@@ -175,6 +175,14 @@ func coded(code connect.Code, msg string) error {
 	return connect.NewError(code, errors.New(msg))
 }
 
+// newAPI builds the gateway these tests call, around the clients a test brings.
+// The ones it leaves nil are never called.
+func newAPI(
+	auth identityv1connect.AuthServiceClient, members identityv1connect.MemberServiceClient, secure bool,
+) http.Handler {
+	return New(quiet, signer, auth, members, nil, nil, nil, secure).Handler()
+}
+
 // call sends one request to the API, with any headers, and returns the response.
 func call(api http.Handler, method, path, body string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -219,7 +227,7 @@ func TestStatuses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			method, path, _ := strings.Cut(tt.route, " ")
 			auth := &fakeAuth{session: ada(true), err: tt.err}
-			rec := call(New(quiet, signer, auth, nil, nil, nil, false).Handler(), method, path, `{}`)
+			rec := call(newAPI(auth, nil, false), method, path, `{}`)
 			body := rec.Body.String()
 			if rec.Code != tt.status || !strings.Contains(body, tt.want) {
 				t.Fatalf("got %d %s, want %d with %s", rec.Code, body, tt.status, tt.want)
@@ -244,7 +252,7 @@ func TestBadBody(t *testing.T) {
 	bodies := []string{``, `{"email":"ada@acme.test"`, `{"email":"ada@acme.test","admin":true}`, `{} {}`}
 	for _, body := range bodies {
 		auth := &fakeAuth{}
-		rec := call(New(quiet, signer, auth, nil, nil, nil, false).Handler(), "POST", "/v1/signup", body)
+		rec := call(newAPI(auth, nil, false), "POST", "/v1/signup", body)
 		var p problem
 		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
 			t.Fatal(err)
@@ -262,7 +270,7 @@ func TestBadBody(t *testing.T) {
 func TestSessionCookie(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		auth := &fakeAuth{session: ada(true)}
-		api := New(quiet, signer, auth, nil, nil, nil, secure).Handler()
+		api := newAPI(auth, nil, secure)
 		rec := call(api, "POST", "/v1/login", `{"email":"ada@acme.test","password":"x"}`)
 		cookies := rec.Result().Cookies()
 		if len(cookies) != 1 {
@@ -294,7 +302,7 @@ func TestSessionCookie(t *testing.T) {
 func TestIdentify(t *testing.T) {
 	session := ada(false)
 	members := &fakeMembers{}
-	api := New(quiet, signer, &fakeAuth{session: session}, members, nil, nil, false).Handler()
+	api := newAPI(&fakeAuth{session: session}, members, false)
 	cookie := "pulse_session=adas-token"
 
 	rec := call(api, "GET", "/v1/members", "", "Cookie", cookie)
@@ -372,7 +380,7 @@ func TestRefusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			members := &fakeMembers{err: tt.err}
-			api := New(quiet, signer, &fakeAuth{session: ada(true)}, members, nil, nil, false).Handler()
+			api := newAPI(&fakeAuth{session: ada(true)}, members, false)
 			rec := call(api, tt.method, tt.path, tt.body, "Cookie", cookie)
 			if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.want) || members.ctx == nil {
 				t.Fatalf("got %d %s, want %d with %q", rec.Code, rec.Body, tt.status, tt.want)
@@ -385,7 +393,7 @@ func TestRefusals(t *testing.T) {
 func TestAcceptInvitation(t *testing.T) {
 	session := ada(true)
 	auth := &fakeAuth{session: session}
-	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
+	api := newAPI(auth, nil, false)
 	const body = `{"organization":"globex","token":"T","password":"horse-battery-staple"}`
 	subject := func() string {
 		claims, err := authn.NewVerifier(signer.Keys()).Verify(t.Context(), authn.Token(auth.ctx))
@@ -417,7 +425,7 @@ func TestAcceptInvitation(t *testing.T) {
 // comes with the code.
 func TestLoginInTwoSteps(t *testing.T) {
 	auth := &fakeAuth{session: ada(true), twoFactor: true}
-	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
+	api := newAPI(auth, nil, false)
 	rec := call(api, "POST", "/v1/login", `{"email":"ada@acme.test","password":"x"}`)
 	if rec.Code != http.StatusAccepted || len(rec.Result().Cookies()) != 0 ||
 		!strings.Contains(rec.Body.String(), `"pending_token":"a-pending-token"`) {
@@ -437,7 +445,7 @@ func TestLoginInTwoSteps(t *testing.T) {
 // A login at an identity provider ends in the browser that started it, or not at all.
 func TestSSOState(t *testing.T) {
 	auth := &fakeAuth{session: ada(true)}
-	api := New(quiet, signer, auth, nil, nil, nil, false).Handler()
+	api := newAPI(auth, nil, false)
 
 	// The login page is a link to the start route, and nothing else happens yet.
 	rec := call(api, "GET", "/v1/sso/acme/login", "")

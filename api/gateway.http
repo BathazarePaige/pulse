@@ -12,7 +12,23 @@ Content-Type: application/json
   "slug": "acme"
 }
 
-### Hank signs up, while NATS is down
+### Ada wants her shop watched
+# @name shop
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme shop", "url": "http://localhost:9900/ok" }
+
+### A monitor needs a web address
+# @name files
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Acme files", "url": "ftp://files.acme.test/" }
+
+### Hank signs up, and Globex exists
 # @name hank
 POST {{gateway}}/v1/signup
 Content-Type: application/json
@@ -24,50 +40,144 @@ Content-Type: application/json
   "slug": "globex"
 }
 
-### Grace signs up, and NATS is down again
-# @name grace
-POST {{gateway}}/v1/signup
+### What does Hank see?
+# @name hankList
+GET {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Can Hank read Ada's monitor, if he knows its ID?
+# @name hankPeek
+GET {{gateway}}/v1/monitors/{{shop.response.body.id}}
+Cookie: {{hank.response.headers.set-cookie}}
+
+### And what does Ada see?
+# @name adaList
+GET {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Pulse visits the shop, now
+# @name shopCheck
+POST {{gateway}}/v1/monitors/{{shop.response.body.id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The reports page takes its time
+# @name reports
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
-{
-  "email": "grace@acme.test",
-  "password": "correct-horse-battery",
-  "organization": "Acme Labs",
-  "slug": "acme-labs"
-}
+{ "name": "Acme reports", "url": "http://localhost:9900/slow?wait=800ms" }
 
-### Alan signs up, while notify is away
-# @name alan
-POST {{gateway}}/v1/signup
+### Pulse visits the reports page
+# @name reportsCheck
+POST {{gateway}}/v1/monitors/{{reports.response.body.id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The search page gets two seconds, and needs three
+# @name search
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
-{
-  "email": "alan@globex.test",
-  "password": "correct-horse-battery",
-  "organization": "Globex Labs",
-  "slug": "globex-labs"
-}
+{ "name": "Acme search", "url": "http://localhost:9900/slow", "timeout_seconds": 2 }
 
-### Tim signs up, and the mail server is gone
-# @name tim
-POST {{gateway}}/v1/signup
+### Pulse visits the search page
+# @name searchCheck
+POST {{gateway}}/v1/monitors/{{search.response.body.id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The checkout is broken
+# @name checkout
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
-{
-  "email": "tim@globex.test",
-  "password": "correct-horse-battery",
-  "organization": "Globex Studio",
-  "slug": "globex-studio"
-}
+{ "name": "Acme checkout", "url": "http://localhost:9900/broken" }
 
-### Joan signs up, with everything in place
-# @name joan
-POST {{gateway}}/v1/signup
+### Pulse visits the checkout
+# @name checkoutCheck
+POST {{gateway}}/v1/monitors/{{checkout.response.body.id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The blog moved, and says where to
+# @name blog
+POST {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
 Content-Type: application/json
 
-{
-  "email": "joan@acme.test",
-  "password": "correct-horse-battery",
-  "organization": "Acme Studio",
-  "slug": "acme-studio"
-}
+{ "name": "Acme blog", "url": "http://localhost:9900/moved" }
+
+### Pulse visits the blog, wherever it is now
+# @name blogCheck
+POST {{gateway}}/v1/monitors/{{blog.response.body.id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Hank adds a monitor that isn't his to add
+# @name inside
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Nothing to see here", "url": "http://localhost:8081/healthz" }
+
+### Pulse visits it for him
+# @name insideCheck
+POST {{gateway}}/v1/monitors/{{inside.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Is there a database on this host?
+# @name database
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Port 5432", "url": "http://localhost:5432/" }
+
+### Pulse knocks on that port
+# @name databaseCheck
+POST {{gateway}}/v1/monitors/{{database.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}
+
+### 127.0.0.1, written as one number
+# @name number
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Just a number", "url": "http://2130706433:8081/healthz" }
+
+### Pulse visits the number
+# @name numberCheck
+POST {{gateway}}/v1/monitors/{{number.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}
+
+### A page of Hank's own, that sends its visitors somewhere else
+# @name detour
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Globex home", "url": "http://localhost:9900/inside" }
+
+### Pulse follows the detour
+# @name detourCheck
+POST {{gateway}}/v1/monitors/{{detour.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}
+
+### The address where a cloud keeps its credentials
+# @name metadata
+POST {{gateway}}/v1/monitors
+Cookie: {{hank.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "Metadata", "url": "http://169.254.169.254/latest/meta-data/" }
+
+### Pulse visits that one too
+# @name metadataCheck
+POST {{gateway}}/v1/monitors/{{metadata.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}
+
+### What happened to Hank's first monitor, check by check?
+# @name insideChecks
+GET {{gateway}}/v1/monitors/{{inside.response.body.id}}/checks
+Cookie: {{hank.response.headers.set-cookie}}

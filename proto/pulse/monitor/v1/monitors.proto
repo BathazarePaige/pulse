@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package pulse.monitor.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// The product. A monitor is an address that an organization asked us to watch,
+// and a check is one visit to it.
+service MonitorService {
+  rpc CreateMonitor(CreateMonitorRequest) returns (CreateMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  rpc GetMonitor(GetMonitorRequest) returns (GetMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:read";
+  }
+  // ListMonitors returns the organization's monitors, oldest first.
+  rpc ListMonitors(ListMonitorsRequest) returns (ListMonitorsResponse) {
+    option (pulse.authz.v1.requires) = "monitors:read";
+  }
+  // UpdateMonitor replaces a monitor's settings. Its checks stay.
+  rpc UpdateMonitor(UpdateMonitorRequest) returns (UpdateMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  // PauseMonitor takes a monitor off the schedule, and ResumeMonitor puts it back.
+  rpc PauseMonitor(PauseMonitorRequest) returns (PauseMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  rpc ResumeMonitor(ResumeMonitorRequest) returns (ResumeMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  // DeleteMonitor removes a monitor, and every check it ever had.
+  rpc DeleteMonitor(DeleteMonitorRequest) returns (DeleteMonitorResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  // RunCheck visits the monitor's address now, and waits for the result. It
+  // makes Pulse send a request, so reading isn't enough to call it.
+  rpc RunCheck(RunCheckRequest) returns (RunCheckResponse) {
+    option (pulse.authz.v1.requires) = "monitors:write";
+  }
+  // ListChecks returns a monitor's latest checks, newest first.
+  rpc ListChecks(ListChecksRequest) returns (ListChecksResponse) {
+    option (pulse.authz.v1.requires) = "monitors:read";
+  }
+}
+
+message Monitor {
+  string id = 1;
+  string name = 2;
+  // What we visit: an http or https address.
+  string url = 3;
+  // How often, and how long one visit may take.
+  int32 interval_seconds = 4;
+  int32 timeout_seconds = 5;
+  // The status code that counts as up. Zero means any 2xx.
+  int32 expected_status = 6;
+  bool paused = 7;
+  // What the latest check found: "up" or "down", and "unknown" before the first one.
+  string status = 8;
+  google.protobuf.Timestamp checked_at = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
+
+// A Check is one visit: when, what came back, and where the time went.
+message Check {
+  string id = 1;
+  string monitor_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+  bool up = 4;
+  // Zero when no response came at all.
+  int32 status_code = 5;
+  // Why it's down, in words the customer can read. Empty when it's up.
+  string error = 6;
+  // The address we really connected to, whatever the URL said.
+  string remote_address = 7;
+  google.protobuf.Duration dns = 8;
+  google.protobuf.Duration connect = 9;
+  google.protobuf.Duration tls = 10;
+  // From the request sent to the first byte of the answer.
+  google.protobuf.Duration first_byte = 11;
+  google.protobuf.Duration total = 12;
+}
+
+message CreateMonitorRequest {
+  string name = 1;
+  string url = 2;
+  // Zero means the default: every 60 seconds, 10 seconds to answer.
+  int32 interval_seconds = 3;
+  int32 timeout_seconds = 4;
+  int32 expected_status = 5;
+}
+
+message CreateMonitorResponse {
+  Monitor monitor = 1;
+}
+
+message GetMonitorRequest {
+  string id = 1;
+}
+
+message GetMonitorResponse {
+  Monitor monitor = 1;
+}
+
+message ListMonitorsRequest {}
+
+message ListMonitorsResponse {
+  repeated Monitor monitors = 1;
+}
+
+message UpdateMonitorRequest {
+  string id = 1;
+  string name = 2;
+  string url = 3;
+  int32 interval_seconds = 4;
+  int32 timeout_seconds = 5;
+  int32 expected_status = 6;
+}
+
+message UpdateMonitorResponse {
+  Monitor monitor = 1;
+}
+
+message PauseMonitorRequest {
+  string id = 1;
+}
+
+message PauseMonitorResponse {
+  Monitor monitor = 1;
+}
+
+message ResumeMonitorRequest {
+  string id = 1;
+}
+
+message ResumeMonitorResponse {
+  Monitor monitor = 1;
+}
+
+message DeleteMonitorRequest {
+  string id = 1;
+}
+
+message DeleteMonitorResponse {}
+
+message RunCheckRequest {
+  string monitor_id = 1;
+}
+
+message RunCheckResponse {
+  Check check = 1;
+}
+
+message ListChecksRequest {
+  string monitor_id = 1;
+  // How many, 20 when it's zero, and never more than 100.
+  int32 limit = 2;
+}
+
+message ListChecksResponse {
+  repeated Check checks = 1;
+}

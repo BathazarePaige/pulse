@@ -1,0 +1,181 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
+	"github.com/dev-marker/pulse/internal/monitor/db"
+	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// A Check is one visit to a monitor's address, as we stored it.
+type Check struct {
+	ID        uuid.UUID
+	MonitorID uuid.UUID
+	probe.Result
+}
+
+// Record stores what one visit found, makes it the monitor's status, and adds
+// an event when that status changed. It all happens in one transaction: the
+// list never says "up" over a check that says "down", and no change goes untold.
+func (s *Store) Record(ctx context.Context, monitorID uuid.UUID, res probe.Result) (Check, error) {
+	var check Check
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		// Two checks of one monitor take turns here, so only one of them can be
+		// the one that found it down.
+		m, err := q.LockMonitor(ctx, db.LockMonitorParams{TenantID: org, ID: monitorID})
+		if err != nil {
+			return err
+		}
+		row, err := q.AddCheckResult(ctx, db.AddCheckResultParams{
+			TenantID: org, MonitorID: monitorID, StartedAt: res.StartedAt, Up: res.Up,
+			StatusCode: int32(res.StatusCode), Error: res.Error, RemoteAddress: res.RemoteAddr,
+			DnsUs: micros(res.DNS), ConnectUs: micros(res.Connect), TlsUs: micros(res.TLS),
+			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total),
+		})
+		if err != nil {
+			return err
+		}
+		check = checkFromRow(row)
+		// A result that arrives late is kept, and changes nothing.
+		if m.CheckedAt != nil && !res.StartedAt.After(*m.CheckedAt) {
+			return nil
+		}
+		status := StatusDown
+		if res.Up {
+			status = StatusUp
+		}
+		err = q.SetMonitorStatus(ctx, db.SetMonitorStatusParams{
+			TenantID: org, ID: monitorID, Status: status, CheckedAt: &res.StartedAt,
+		})
+		if err != nil {
+			return err
+		}
+		return announce(ctx, tx, m, res)
+	})
+	// The monitor was deleted while we were out visiting its address.
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Check{}, ErrNotFound
+	}
+	return check, err
+}
+
+// announce adds an event when a check changed what we know about a monitor:
+// down, when it wasn't down before, and up, when it was down. A first check
+// that finds everything fine is no news.
+func announce(ctx context.Context, tx pgx.Tx, m db.Monitor, res probe.Result) error {
+	at := timestamppb.New(res.StartedAt)
+	switch {
+	case !res.Up && m.Status != StatusDown:
+		return events.Add(ctx, tx, events.MonitorDown, &monitorv1.MonitorDown{
+			MonitorId: m.ID.String(), Name: m.Name, Error: res.Error, CheckedAt: at,
+		})
+	case res.Up && m.Status == StatusDown:
+		return events.Add(ctx, tx, events.MonitorUp, &monitorv1.MonitorUp{
+			MonitorId: m.ID.String(), Name: m.Name, CheckedAt: at,
+		})
+	}
+	return nil
+}
+
+// Checks returns the latest checks of one monitor, newest first.
+func (s *Store) Checks(ctx context.Context, monitorID uuid.UUID, limit int) ([]Check, error) {
+	var checks []Check
+	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+		rows, err := q.ListCheckResults(ctx, db.ListCheckResultsParams{
+			TenantID: org, MonitorID: monitorID, Limit: int32(limit),
+		})
+		for _, row := range rows {
+			checks = append(checks, checkFromRow(row))
+		}
+		return err
+	})
+	return checks, err
+}
+
+func checkFromRow(row db.CheckResult) Check {
+	us := func(n int32) time.Duration { return time.Duration(n) * time.Microsecond }
+	return Check{ID: row.ID, MonitorID: row.MonitorID, Result: probe.Result{
+		StartedAt: row.StartedAt, Up: row.Up, StatusCode: int(row.StatusCode), Error: row.Error,
+		RemoteAddr: row.RemoteAddress,
+		Timings: probe.Timings{
+			DNS: us(row.DnsUs), Connect: us(row.ConnectUs), TLS: us(row.TlsUs),
+			FirstByte: us(row.FirstByteUs), Total: us(row.TotalUs),
+		},
+	}}
+}
+
+func micros(d time.Duration) int32 {
+	return int32(d / time.Microsecond)
+}
+
+// RunCheck visits a monitor's address now, stores what it found, and returns it.
+func (h *Handler) RunCheck(
+	ctx context.Context, req *monitorv1.RunCheckRequest,
+) (*monitorv1.RunCheckResponse, error) {
+	id, err := uuid.Parse(req.GetMonitorId())
+	if err != nil {
+		return nil, invalid("monitor_id must be a UUID")
+	}
+	m, err := h.store.Monitor(ctx, id)
+	if err != nil {
+		return nil, coded(err)
+	}
+	// No transaction is open while we wait for somebody else's server.
+	res := h.prober.Check(ctx, probe.Target{URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus})
+	check, err := h.store.Record(ctx, m.ID, res)
+	if err != nil {
+		return nil, coded(err)
+	}
+	return &monitorv1.RunCheckResponse{Check: checkToProto(check)}, nil
+}
+
+// ListChecks returns a monitor's latest checks, newest first.
+func (h *Handler) ListChecks(
+	ctx context.Context, req *monitorv1.ListChecksRequest,
+) (*monitorv1.ListChecksResponse, error) {
+	id, err := uuid.Parse(req.GetMonitorId())
+	if err != nil {
+		return nil, invalid("monitor_id must be a UUID")
+	}
+	limit := int(req.GetLimit())
+	switch {
+	case limit == 0:
+		limit = 20
+	case limit < 0 || limit > 100:
+		return nil, invalid("limit must be between 1 and 100")
+	}
+	// A monitor of another tenant doesn't exist, as far as this caller can tell.
+	if _, err := h.store.Monitor(ctx, id); err != nil {
+		return nil, coded(err)
+	}
+	checks, err := h.store.Checks(ctx, id, limit)
+	if err != nil {
+		return nil, coded(err)
+	}
+	res := &monitorv1.ListChecksResponse{}
+	for _, c := range checks {
+		res.Checks = append(res.Checks, checkToProto(c))
+	}
+	return res, nil
+}
+
+func checkToProto(c Check) *monitorv1.Check {
+	return &monitorv1.Check{
+		Id: c.ID.String(), MonitorId: c.MonitorID.String(), StartedAt: timestamppb.New(c.StartedAt),
+		Up: c.Up, StatusCode: int32(c.StatusCode), Error: c.Error, RemoteAddress: c.RemoteAddr,
+		Dns: durationpb.New(c.DNS), Connect: durationpb.New(c.Connect), Tls: durationpb.New(c.TLS),
+		FirstByte: durationpb.New(c.FirstByte), Total: durationpb.New(c.Total),
+	}
+}

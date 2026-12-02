@@ -131,3 +131,31 @@ func TestDeadline(t *testing.T) {
 		t.Fatalf("got %v after %s, want deadline_exceeded after 50ms", err, time.Since(start))
 	}
 }
+
+// A call that waits on somebody else's server asks for more time. That call
+// gets it, and the next one is back to the default.
+func TestWithTimeout(t *testing.T) {
+	var left time.Duration
+	url, _ := serve(t, func(ctx context.Context) error {
+		deadline, _ := ctx.Deadline()
+		left = time.Until(deadline)
+		return nil
+	})
+	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
+	patient := 25 * time.Second
+	for _, tt := range []struct {
+		ctx  context.Context
+		want time.Duration
+	}{
+		{signed(t), DefaultTimeout},
+		{WithTimeout(signed(t), patient), patient},
+		{signed(t), DefaultTimeout},
+	} {
+		if _, err := client.GetOrganization(tt.ctx, &identityv1.GetOrganizationRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if left > tt.want || left < tt.want-time.Second {
+			t.Fatalf("the handler had %v left, want about %v", left, tt.want)
+		}
+	}
+}

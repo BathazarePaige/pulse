@@ -76,3 +76,27 @@ func TestDevRoles(t *testing.T) {
 		t.Fatalf("the migrations log in with %s", c.MigrateURL)
 	}
 }
+
+// The allowance for the egress guard is for a laptop. It's empty unless
+// somebody sets it, it has to be an address with a port, and prod refuses it.
+func TestEgressAllow(t *testing.T) {
+	load := func(env map[string]string) (Config, error) {
+		return Load("monitor", ":8082", func(k string) string { return env[k] })
+	}
+	if c, err := load(nil); err != nil || len(c.EgressAllow) != 0 {
+		t.Fatalf("got %v, %v, want no allowance by default", c.EgressAllow, err)
+	}
+	c, err := load(map[string]string{"EGRESS_ALLOW": "127.0.0.1:9900,[::1]:9900"})
+	if err != nil || len(c.EgressAllow) != 2 || c.EgressAllow[0].String() != "127.0.0.1:9900" {
+		t.Fatalf("got %v, %v, want two addresses", c.EgressAllow, err)
+	}
+	for _, bad := range []string{"localhost:9900", "127.0.0.1", "127.0.0.0/8", "*"} {
+		if _, err := load(map[string]string{"EGRESS_ALLOW": bad}); err == nil {
+			t.Errorf("EGRESS_ALLOW=%s was accepted", bad)
+		}
+	}
+	_, err = load(map[string]string{"PULSE_ENV": "prod", "EGRESS_ALLOW": "127.0.0.1:9900"})
+	if err == nil || !strings.Contains(err.Error(), "never for prod") {
+		t.Fatalf("got %v, want prod to refuse an allowance", err)
+	}
+}

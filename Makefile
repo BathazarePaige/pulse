@@ -14,7 +14,7 @@ sqlc:
 	sqlc generate
 
 migrate:
-	go run ./cmd/migrate identity notify
+	go run ./cmd/migrate identity notify monitor
 
 as ?= app
 

@@ -1,0 +1,65 @@
+// Command monitor is Pulse's product: the addresses our customers asked us to
+// watch, and the checks we run on them.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/dev-marker/pulse/internal/monitor"
+	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/egress"
+	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/logs"
+	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/rpc"
+	"github.com/dev-marker/pulse/internal/platform/server"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "monitor:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load("monitor", ":8082", os.Getenv, config.Database, config.JWKS, config.NATS)
+	if err != nil {
+		return err
+	}
+	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := postgres.Open(ctx, cfg.DatabaseURL, cfg.Service)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	bus, err := events.Connect(cfg.NATSURL, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer bus.Close()
+
+	for _, addr := range cfg.EgressAllow {
+		log.Warn("egress: letting through an address that isn't public", "addr", addr.String())
+	}
+	guard := egress.New(cfg.EgressAllow...)
+
+	srv := server.New(log)
+	srv.AddCheck("postgres", db.Ping)
+	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	monitors := monitor.NewHandler(monitor.NewStore(db), probe.New(guard))
+	monitor.Mount(srv, monitors, rpc.HandlerOptions(log, tokens))
+	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
+}

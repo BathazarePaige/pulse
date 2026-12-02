@@ -1,6 +1,7 @@
 // Command pulse is a small tool for the people who run Pulse. pulse token signs an
 // internal token, for calling a service by hand. pulse totp prints the code that an
-// authenticator app would show right now.
+// authenticator app would show right now. pulse target serves a small site for
+// checks to visit on a laptop.
 package main
 
 import (
@@ -25,6 +26,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "target" {
+		return target(args[1:])
+	}
 	if len(args) == 2 && args[0] == "totp" {
 		code, err := totp.GenerateCode(args[1], time.Now())
 		if err != nil {

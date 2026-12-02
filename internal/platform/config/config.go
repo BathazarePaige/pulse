@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -17,6 +19,7 @@ type Config struct {
 	DatabaseURL     string
 	MigrateURL      string
 	IdentityURL     string
+	MonitorURL      string
 	SigningKey      string // the gateway's private key, for internal tokens
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
@@ -26,6 +29,7 @@ type Config struct {
 	PublicURL       string // where the world reaches the gateway: links in emails start with it
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+	EgressAllow     []netip.AddrPort // dev only: what the egress guard lets through anyway
 }
 
 // A Need is something a service can't start without in prod.
@@ -35,6 +39,7 @@ const (
 	Database Need = iota // its own Postgres database
 	Migrate              // the same database, as the role that owns its tables
 	Identity             // the identity service
+	Monitor              // the monitor service
 	Signing              // the private key that signs internal tokens
 	JWKS                 // the gateway's public keys, to check those tokens
 	Redis                // counters that every copy of a service shares
@@ -52,6 +57,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		DatabaseURL: getenv("DATABASE_URL"),
 		MigrateURL:  getenv("MIGRATE_URL"),
 		IdentityURL: getenv("IDENTITY_URL"),
+		MonitorURL:  getenv("MONITOR_URL"),
 		SigningKey:  getenv("TOKEN_SIGNING_KEY"),
 		JWKSURL:     getenv("JWKS_URL"),
 		RedisURL:    getenv("REDIS_URL"),
@@ -69,11 +75,23 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		errs = append(errs, fmt.Errorf("SHUTDOWN_TIMEOUT: %w", err))
 	}
 	c.ShutdownTimeout = d
+	for addr := range strings.SplitSeq(getenv("EGRESS_ALLOW"), ",") {
+		if addr == "" {
+			continue
+		}
+		allowed, err := netip.ParseAddrPort(addr)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("EGRESS_ALLOW: %w", err))
+			continue
+		}
+		c.EgressAllow = append(c.EgressAllow, allowed)
+	}
 	switch c.Env {
 	case "dev":
 		c.DatabaseURL = or(c.DatabaseURL, devURL(service, "app"))
 		c.MigrateURL = or(c.MigrateURL, devURL(service, "owner"))
 		c.IdentityURL = or(c.IdentityURL, "http://localhost:8081")
+		c.MonitorURL = or(c.MonitorURL, "http://localhost:8082")
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
@@ -90,6 +108,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		if c.IdentityURL == "" && slices.Contains(needs, Identity) {
 			errs = append(errs, errors.New("IDENTITY_URL is required in prod"))
 		}
+		if c.MonitorURL == "" && slices.Contains(needs, Monitor) {
+			errs = append(errs, errors.New("MONITOR_URL is required in prod"))
+		}
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))
 		}
@@ -101,6 +122,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.NATSURL == "" && slices.Contains(needs, NATS) {
 			errs = append(errs, errors.New("NATS_URL is required in prod"))
+		}
+		if len(c.EgressAllow) > 0 {
+			errs = append(errs, errors.New("EGRESS_ALLOW is for development, and never for prod"))
 		}
 		if slices.Contains(needs, Mail) && (c.SMTPAddr == "" || c.MailFrom == "" || c.PublicURL == "") {
 			errs = append(errs, errors.New("SMTP_ADDR, MAIL_FROM and PUBLIC_URL are required in prod"))

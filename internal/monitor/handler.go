@@ -1,0 +1,185 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
+	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+)
+
+// Handler serves MonitorService, the contract in monitors.proto.
+type Handler struct {
+	store  *Store
+	prober *probe.Prober
+}
+
+// NewHandler returns a Handler that keeps its monitors in store, and visits
+// their addresses with prober.
+func NewHandler(store *Store, prober *probe.Prober) *Handler {
+	return &Handler{store: store, prober: prober}
+}
+
+// asked is the settings in a request, to create a monitor or to change one.
+type asked interface {
+	GetName() string
+	GetUrl() string
+	GetIntervalSeconds() int32
+	GetTimeoutSeconds() int32
+	GetExpectedStatus() int32
+}
+
+// settingsOf reads the settings out of a request, and checks them.
+func settingsOf(req asked) (Settings, error) {
+	return valid(Settings{
+		Name: req.GetName(), URL: req.GetUrl(), ExpectedStatus: int(req.GetExpectedStatus()),
+		Interval: time.Duration(req.GetIntervalSeconds()) * time.Second,
+		Timeout:  time.Duration(req.GetTimeoutSeconds()) * time.Second,
+	})
+}
+
+// CreateMonitor checks the settings, and stores a new monitor.
+func (h *Handler) CreateMonitor(
+	ctx context.Context, req *monitorv1.CreateMonitorRequest,
+) (*monitorv1.CreateMonitorResponse, error) {
+	set, err := settingsOf(req)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.store.Create(ctx, set)
+	if err != nil {
+		return nil, coded(err)
+	}
+	return &monitorv1.CreateMonitorResponse{Monitor: toProto(m)}, nil
+}
+
+// GetMonitor returns one monitor by its ID.
+func (h *Handler) GetMonitor(
+	ctx context.Context, req *monitorv1.GetMonitorRequest,
+) (*monitorv1.GetMonitorResponse, error) {
+	id, err := uuid.Parse(req.GetId())
+	if err != nil {
+		return nil, invalid("id must be a UUID")
+	}
+	m, err := h.store.Monitor(ctx, id)
+	if err != nil {
+		return nil, coded(err)
+	}
+	return &monitorv1.GetMonitorResponse{Monitor: toProto(m)}, nil
+}
+
+// ListMonitors returns the organization's monitors, oldest first.
+func (h *Handler) ListMonitors(
+	ctx context.Context, req *monitorv1.ListMonitorsRequest,
+) (*monitorv1.ListMonitorsResponse, error) {
+	monitors, err := h.store.List(ctx)
+	if err != nil {
+		return nil, coded(err)
+	}
+	res := &monitorv1.ListMonitorsResponse{}
+	for _, m := range monitors {
+		res.Monitors = append(res.Monitors, toProto(m))
+	}
+	return res, nil
+}
+
+// UpdateMonitor checks the new settings, and stores them in place of the old.
+func (h *Handler) UpdateMonitor(
+	ctx context.Context, req *monitorv1.UpdateMonitorRequest,
+) (*monitorv1.UpdateMonitorResponse, error) {
+	id, err := uuid.Parse(req.GetId())
+	if err != nil {
+		return nil, invalid("id must be a UUID")
+	}
+	set, err := settingsOf(req)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.store.Update(ctx, id, set)
+	if err != nil {
+		return nil, coded(err)
+	}
+	return &monitorv1.UpdateMonitorResponse{Monitor: toProto(m)}, nil
+}
+
+// PauseMonitor takes a monitor off the schedule.
+func (h *Handler) PauseMonitor(
+	ctx context.Context, req *monitorv1.PauseMonitorRequest,
+) (*monitorv1.PauseMonitorResponse, error) {
+	m, err := h.setPaused(ctx, req.GetId(), true)
+	if err != nil {
+		return nil, err
+	}
+	return &monitorv1.PauseMonitorResponse{Monitor: m}, nil
+}
+
+// ResumeMonitor puts a paused monitor back on the schedule.
+func (h *Handler) ResumeMonitor(
+	ctx context.Context, req *monitorv1.ResumeMonitorRequest,
+) (*monitorv1.ResumeMonitorResponse, error) {
+	m, err := h.setPaused(ctx, req.GetId(), false)
+	if err != nil {
+		return nil, err
+	}
+	return &monitorv1.ResumeMonitorResponse{Monitor: m}, nil
+}
+
+func (h *Handler) setPaused(ctx context.Context, rawID string, paused bool) (*monitorv1.Monitor, error) {
+	id, err := uuid.Parse(rawID)
+	if err != nil {
+		return nil, invalid("id must be a UUID")
+	}
+	m, err := h.store.SetPaused(ctx, id, paused)
+	if err != nil {
+		return nil, coded(err)
+	}
+	return toProto(m), nil
+}
+
+// DeleteMonitor removes a monitor, and every check it had.
+func (h *Handler) DeleteMonitor(
+	ctx context.Context, req *monitorv1.DeleteMonitorRequest,
+) (*monitorv1.DeleteMonitorResponse, error) {
+	id, err := uuid.Parse(req.GetId())
+	if err != nil {
+		return nil, invalid("id must be a UUID")
+	}
+	if err := h.store.Delete(ctx, id); err != nil {
+		return nil, coded(err)
+	}
+	return &monitorv1.DeleteMonitorResponse{}, nil
+}
+
+// invalid is an error the caller can fix: it says what's wrong with the request.
+func invalid(msg string) error {
+	return connect.NewError(connect.CodeInvalidArgument, errors.New(msg))
+}
+
+// coded gives an error from the store the code a caller can act on.
+func coded(err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, tenant.ErrNoTenant):
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
+	}
+	return err
+}
+
+func toProto(m Monitor) *monitorv1.Monitor {
+	out := &monitorv1.Monitor{
+		Id: m.ID.String(), Name: m.Name, Url: m.URL, ExpectedStatus: int32(m.ExpectedStatus),
+		IntervalSeconds: seconds(m.Interval), TimeoutSeconds: seconds(m.Timeout),
+		Paused: m.Paused, Status: m.Status, CreatedAt: timestamppb.New(m.CreatedAt),
+	}
+	if m.CheckedAt != nil {
+		out.CheckedAt = timestamppb.New(*m.CheckedAt)
+	}
+	return out
+}

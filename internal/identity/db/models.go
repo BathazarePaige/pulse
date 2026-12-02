@@ -46,6 +46,15 @@ type Organization struct {
 	CreatedAt time.Time
 }
 
+type Outbox struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Type        string
+	Payload     []byte
+	CreatedAt   time.Time
+	PublishedAt *time.Time
+}
+
 type RecoveryCode struct {
 	CodeHash []byte
 	UserID   uuid.UUID

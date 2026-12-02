@@ -26,3 +26,14 @@ GRANT CONNECT ON DATABASE notify TO notify_app;
 \connect notify
 ALTER DEFAULT PRIVILEGES FOR ROLE notify_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO notify_app;
+
+-- And monitor, the product itself: its own database, and its own two roles.
+\connect postgres
+CREATE ROLE monitor_owner LOGIN PASSWORD 'monitor_owner';
+CREATE ROLE monitor_app LOGIN PASSWORD 'monitor_app';
+CREATE DATABASE monitor OWNER monitor_owner;
+REVOKE ALL ON DATABASE monitor FROM PUBLIC;
+GRANT CONNECT ON DATABASE monitor TO monitor_app;
+\connect monitor
+ALTER DEFAULT PRIVILEGES FOR ROLE monitor_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO monitor_app;
