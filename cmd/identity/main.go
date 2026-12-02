@@ -12,6 +12,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 	"github.com/dev-marker/pulse/internal/platform/redis"
@@ -28,7 +29,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
-		config.Database, config.JWKS, config.Redis, config.Mail)
+		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS)
 	if err != nil {
 		return err
 	}
@@ -49,8 +50,16 @@ func run() error {
 	}
 	defer rdb.Close()
 
+	bus, err := events.Connect(cfg.NATSURL, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer bus.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
+	// No check for NATS: identity serves without it, and the outbox waits.
+	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	store := identity.NewPostgresStore(db)
 	// Four hashes at once is 256 MiB at most, however many people log in.
 	hasher := password.New(password.Default, 4)

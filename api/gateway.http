@@ -12,65 +12,62 @@ Content-Type: application/json
   "slug": "acme"
 }
 
-### Ada asks for a second factor
-# @name enroll
-POST {{gateway}}/v1/two-factor
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Ada logs in
-# @name login
-POST {{gateway}}/v1/login
-Content-Type: application/json
-
-{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
-
-### Acme connects its identity provider
-# @name sso
-PUT {{gateway}}/v1/sso
-Cookie: {{ada.response.headers.set-cookie}}
+### Hank signs up, while NATS is down
+# @name hank
+POST {{gateway}}/v1/signup
 Content-Type: application/json
 
 {
-  "issuer": "http://localhost:5556/dex",
-  "client_id": "pulse",
-  "client_secret": "pulse-dev-secret",
-  "default_role": "member"
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
 }
 
-### Who's on Ada's team?
-# @name members
-GET {{gateway}}/v1/members
-Cookie: {{ada.response.headers.set-cookie}}
-
-### Grace asks for a password of her own
-# @name forgot
-POST {{gateway}}/v1/password-reset
-Content-Type: application/json
-
-{ "email": "grace@acme.test" }
-
-### Grace logs in with that password
+### Grace signs up, and NATS is down again
 # @name grace
-POST {{gateway}}/v1/login
-Content-Type: application/json
-
-{ "email": "grace@acme.test", "password": "a-password-of-her-own", "organization": "acme" }
-
-### Is Grace still logged in?
-# @name graceMe
-GET {{gateway}}/v1/me
-Cookie: {{grace.response.headers.set-cookie}}
-
-### Acme requires single sign-on
-# @name enforce
-PUT {{gateway}}/v1/sso
-Cookie: {{ada.response.headers.set-cookie}}
+POST {{gateway}}/v1/signup
 Content-Type: application/json
 
 {
-  "issuer": "http://localhost:5556/dex",
-  "client_id": "pulse",
-  "client_secret": "pulse-dev-secret",
-  "default_role": "member",
-  "enforced": true
+  "email": "grace@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Labs",
+  "slug": "acme-labs"
+}
+
+### Alan signs up, while notify is away
+# @name alan
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "alan@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex Labs",
+  "slug": "globex-labs"
+}
+
+### Tim signs up, and the mail server is gone
+# @name tim
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "tim@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex Studio",
+  "slug": "globex-studio"
+}
+
+### Joan signs up, with everything in place
+# @name joan
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "joan@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Studio",
+  "slug": "acme-studio"
 }

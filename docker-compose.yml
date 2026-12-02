@@ -44,3 +44,16 @@ services:
       test: ["CMD", "wget", "-qO-", "http://localhost:5556/dex/healthz"]
       interval: 2s
       retries: 15
+
+  # Where our services tell each other what happened. JetStream keeps every
+  # message on disk, and port 8222 is the server's own status page.
+  nats:
+    image: nats:2.15.3-alpine
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
+      interval: 2s
+      retries: 15

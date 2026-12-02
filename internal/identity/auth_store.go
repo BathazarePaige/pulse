@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/db"
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -63,8 +65,16 @@ func (s *PostgresStore) SignUp(
 			return err
 		}
 		owner := authz.Owner
-		return q.AddMember(ctx, db.AddMemberParams{
+		err = q.AddMember(ctx, db.AddMemberParams{
 			TenantID: org.ID, UserID: &user.ID, Email: email, Role: &owner,
+		})
+		if err != nil {
+			return err
+		}
+		// The event commits with the rows it's about, or not at all.
+		return events.Add(ctx, tx, events.OrganizationCreated, &identityv1.OrganizationCreated{
+			OrganizationId: org.ID.String(), Name: name, Slug: slug,
+			OwnerUserId: user.ID.String(), OwnerEmail: email,
 		})
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {

@@ -5,9 +5,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -19,6 +22,13 @@ type Server struct {
 	log    *slog.Logger
 	mux    *http.ServeMux
 	checks map[string]Check
+	tasks  []task
+}
+
+// A task is background work that runs next to the HTTP server.
+type task struct {
+	name string
+	run  func(ctx context.Context) error
 }
 
 // New returns a server that already answers /healthz and /readyz.
@@ -65,6 +75,13 @@ func (s *Server) AddCheck(name string, check Check) {
 	s.checks[name] = check
 }
 
+// Go makes Run start a piece of background work next to the HTTP server: a relay,
+// a consumer. Its context ends when the service stops. If run returns an error
+// before that, the whole service stops, and Run returns that error.
+func (s *Server) Go(name string, run func(ctx context.Context) error) {
+	s.tasks = append(s.tasks, task{name: name, run: run})
+}
+
 // ServeHTTP makes the server a handler itself, so a test can call it without a network.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
@@ -92,11 +109,23 @@ func (s *Server) Run(ctx context.Context, addr string, grace time.Duration) erro
 	}
 	s.log.Info("listening", "addr", ln.Addr().String())
 
-	errc := make(chan error, 1)
+	// The server and the background work stop together, whoever goes first.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	errc := make(chan error, 1+len(s.tasks))
 	go func() { errc <- srv.Serve(ln) }()
+	var tasks sync.WaitGroup
+	for _, t := range s.tasks {
+		tasks.Go(func() {
+			if err := t.run(ctx); err != nil {
+				errc <- fmt.Errorf("%s: %w", t.name, err)
+			}
+		})
+	}
+	var failed error
 	select {
-	case err := <-errc:
-		return err
+	case failed = <-errc:
+		stop()
 	case <-ctx.Done():
 	}
 
@@ -104,8 +133,9 @@ func (s *Server) Run(ctx context.Context, addr string, grace time.Duration) erro
 	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil {
-		return err
+		return errors.Join(failed, err)
 	}
+	tasks.Wait()
 	s.log.Info("stopped")
-	return nil
+	return failed
 }

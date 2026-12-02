@@ -1,0 +1,159 @@
+// Package events is how Pulse's services tell each other what happened, through
+// NATS JetStream. Every service publishes and listens with this one package.
+package events
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync/atomic"
+	"time"
+	"uuid"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	eventsv1 "github.com/dev-marker/pulse/gen/pulse/events/v1"
+)
+
+// Every subject in Pulse, in one place: pulse.<service>.<entity>.<event>.
+const (
+	OrganizationCreated = "pulse.identity.organization.created"
+)
+
+// One stream keeps every event, whatever service it came from.
+const (
+	streamName     = "PULSE"
+	streamSubjects = "pulse.>"
+)
+
+var errNoNATS = errors.New("events: no connection to NATS right now")
+
+// A Bus is a service's connection to NATS.
+type Bus struct {
+	nc       *nats.Conn
+	js       jetstream.JetStream
+	streamed atomic.Bool // the stream is known to exist
+}
+
+// Connect returns a Bus for the server at url. It doesn't wait for NATS: a
+// service starts without it, and the connection is retried for as long as the
+// service runs.
+func Connect(url, service string, log *slog.Logger) (*Bus, error) {
+	nc, err := nats.Connect(url,
+		nats.Name(service),
+		nats.RetryOnFailedConnect(true),
+		nats.MaxReconnects(-1),
+		// While NATS is away, a publish fails at once. Nothing waits in memory.
+		nats.ReconnectBufSize(-1),
+		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+			log.Warn("nats: disconnected", "err", err)
+		}),
+		nats.ReconnectHandler(func(*nats.Conn) { log.Info("nats: connected again") }),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("nats: %w", err)
+	}
+	js, err := jetstream.New(nc)
+	if err != nil {
+		nc.Close()
+		return nil, fmt.Errorf("nats: %w", err)
+	}
+	return &Bus{nc: nc, js: js}, nil
+}
+
+// Close sends what's still on its way out, and closes the connection.
+func (b *Bus) Close() {
+	_ = b.nc.Drain()
+}
+
+// Ping returns an error while NATS can't be reached.
+func (b *Bus) Ping(ctx context.Context) error {
+	return b.nc.FlushWithContext(ctx)
+}
+
+// stream makes sure the stream exists. When it's there already, with these
+// settings, nothing changes: every service can ask, in any order.
+func (b *Bus) stream(ctx context.Context) error {
+	if !b.nc.IsConnected() {
+		return errNoNATS
+	}
+	if b.streamed.Load() {
+		return nil
+	}
+	_, err := b.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:     streamName,
+		Subjects: []string{streamSubjects},
+		Storage:  jetstream.FileStorage,
+		// Long enough to replay a bad week. The stream isn't anybody's database.
+		MaxAge: 30 * 24 * time.Hour,
+		// A message with a Nats-Msg-Id the stream saw this recently is dropped.
+		Duplicates: 2 * time.Minute,
+	})
+	if err == nil {
+		b.streamed.Store(true)
+	}
+	return err
+}
+
+// An Event is one thing that happened, as a publisher wrote it and as a
+// consumer gets it.
+type Event struct {
+	ID      uuid.UUID
+	Type    string    // the subject, like pulse.identity.organization.created
+	Tenant  uuid.UUID // whose it is
+	Time    time.Time // when it happened
+	Payload []byte    // the event's own message, as protobuf
+}
+
+// Decode reads the event's own message into msg.
+func (e Event) Decode(msg proto.Message) error {
+	return proto.Unmarshal(e.Payload, msg)
+}
+
+// encode wraps an event in the envelope that travels on NATS.
+func encode(e Event) ([]byte, error) {
+	return proto.Marshal(&eventsv1.Envelope{
+		Id: e.ID.String(), Type: e.Type, TenantId: e.Tenant.String(),
+		Time: timestamppb.New(e.Time), Payload: e.Payload,
+	})
+}
+
+// decode opens an envelope. One without an ID or without a tenant is refused:
+// no handler should ever have to wonder whose event it's holding.
+func decode(data []byte) (Event, error) {
+	var env eventsv1.Envelope
+	if err := proto.Unmarshal(data, &env); err != nil {
+		return Event{}, fmt.Errorf("events: not an envelope: %w", err)
+	}
+	id, err := uuid.Parse(env.GetId())
+	if err != nil {
+		return Event{}, fmt.Errorf("events: event ID: %w", err)
+	}
+	tenant, err := uuid.Parse(env.GetTenantId())
+	if err != nil || tenant == uuid.Nil() {
+		return Event{}, errors.New("events: an event without a tenant")
+	}
+	return Event{
+		ID: id, Type: env.GetType(), Tenant: tenant,
+		Time: env.GetTime().AsTime(), Payload: env.GetPayload(),
+	}, nil
+}
+
+// publish sends one event to the stream, and waits until JetStream has stored
+// it. The event's ID travels as Nats-Msg-Id, so a second publish of the same
+// event, inside the stream's window, is dropped.
+func (b *Bus) publish(ctx context.Context, e Event) error {
+	if err := b.stream(ctx); err != nil {
+		return err
+	}
+	data, err := encode(e)
+	if err != nil {
+		return err
+	}
+	_, err = b.js.Publish(ctx, e.Type, data, jetstream.WithMsgID(e.ID.String()))
+	return err
+}

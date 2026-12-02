@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package pulse.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Envelope is what travels on NATS. Every event in Pulse is wrapped in one, so a
+// consumer can tell what it holds, and whose it is, before it opens the payload.
+message Envelope {
+  // A UUIDv7. A consumer that has seen this ID has seen this event.
+  string id = 1;
+  // The subject it was published on, like pulse.identity.organization.created.
+  // It says which message is in the payload.
+  string type = 2;
+  // The organization the event belongs to. Background work has no request and
+  // no token, so this is where it learns its tenant.
+  string tenant_id = 3;
+  // When it happened, which can be long before it's delivered.
+  google.protobuf.Timestamp time = 4;
+  // The event itself: one of the messages in a service's events.proto.
+  bytes payload = 5;
+}

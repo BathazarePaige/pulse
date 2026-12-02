@@ -20,6 +20,7 @@ type Config struct {
 	SigningKey      string // the gateway's private key, for internal tokens
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
+	NATSURL         string // where services tell each other what happened
 	SMTPAddr        string // the mail server, as host:port
 	MailFrom        string // the address our email comes from
 	PublicURL       string // where the world reaches the gateway: links in emails start with it
@@ -38,6 +39,7 @@ const (
 	JWKS                 // the gateway's public keys, to check those tokens
 	Redis                // counters that every copy of a service shares
 	Mail                 // a mail server, a sender, and the public address for links
+	NATS                 // the event stream between services
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -53,6 +55,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		SigningKey:  getenv("TOKEN_SIGNING_KEY"),
 		JWKSURL:     getenv("JWKS_URL"),
 		RedisURL:    getenv("REDIS_URL"),
+		NATSURL:     getenv("NATS_URL"),
 		SMTPAddr:    getenv("SMTP_ADDR"),
 		MailFrom:    getenv("MAIL_FROM"),
 		PublicURL:   getenv("PUBLIC_URL"),
@@ -73,6 +76,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.IdentityURL = or(c.IdentityURL, "http://localhost:8081")
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
+		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
 		c.SMTPAddr = or(c.SMTPAddr, "localhost:1025")
 		c.MailFrom = or(c.MailFrom, "hello@pulse.test")
 		c.PublicURL = or(c.PublicURL, "http://localhost:8080")
@@ -94,6 +98,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.RedisURL == "" && slices.Contains(needs, Redis) {
 			errs = append(errs, errors.New("REDIS_URL is required in prod"))
+		}
+		if c.NATSURL == "" && slices.Contains(needs, NATS) {
+			errs = append(errs, errors.New("NATS_URL is required in prod"))
 		}
 		if slices.Contains(needs, Mail) && (c.SMTPAddr == "" || c.MailFrom == "" || c.PublicURL == "") {
 			errs = append(errs, errors.New("SMTP_ADDR, MAIL_FROM and PUBLIC_URL are required in prod"))

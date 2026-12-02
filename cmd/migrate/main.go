@@ -1,4 +1,4 @@
-// Command migrate brings a service's database up to date: migrate identity.
+// Command migrate brings a service's database up to date: migrate identity notify.
 package main
 
 import (
@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	identity "github.com/dev-marker/pulse/internal/identity/migrations"
+	notify "github.com/dev-marker/pulse/internal/notify/migrations"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 )
@@ -17,6 +18,7 @@ import (
 // migrations is every service's schema, compiled into this one binary.
 var migrations = map[string]fs.FS{
 	"identity": identity.FS,
+	"notify":   notify.FS,
 }
 
 func main() {

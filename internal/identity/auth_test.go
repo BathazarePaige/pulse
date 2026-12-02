@@ -87,6 +87,9 @@ func signUp(t *testing.T, h *AuthHandler, name string) (*identityv1.SignUpReques
 		ctx := context.Background()
 		_, _ = h.store.db.Exec(ctx, "DELETE FROM users WHERE id = $1", res.GetSession().GetUserId())
 		_, _ = h.store.db.Exec(ctx, "DELETE FROM organizations WHERE slug = $1", req.GetOrganizationSlug())
+		// The sign-up's event never reaches a relay: tests don't send welcome emails.
+		_, _ = h.store.db.Exec(ctx, "UPDATE outbox SET published_at = now() WHERE tenant_id = $1",
+			res.GetSession().GetOrganizationId())
 	})
 	return req, res.GetSession()
 }

@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+// The facts identity publishes. An event is something other services may keep
+// forever: no tokens, no links and no passwords ever go into one.
+
+// OrganizationCreated is published on pulse.identity.organization.created when
+// somebody signs up, and a new tenant exists.
+message OrganizationCreated {
+  string organization_id = 1;
+  string name = 2;
+  string slug = 3;
+  string owner_user_id = 4;
+  string owner_email = 5;
+}
