@@ -12,18 +12,37 @@ SET every = excluded.every, due_at = least(schedule.due_at, excluded.due_at);
 DELETE FROM schedule WHERE tenant_id = $1 AND monitor_id = $2;
 
 -- name: ClaimDue :many
--- The monitors whose turn has come, oldest first, up to a limit. SKIP LOCKED
--- leaves the rows that another scheduler is claiming right now to that one.
--- Each due time moves on to the first turn after now: that's the lease.
-WITH due AS (
-    SELECT monitor_id, due_at FROM schedule
+-- The turns that are due, taken fairly: every tenant's oldest turn first, then
+-- every tenant's second, and so on, up to a limit. SKIP LOCKED leaves the rows
+-- that another scheduler is claiming right now to that one. Each due time
+-- moves on to the first turn after now: that's the lease.
+WITH busy AS (
+    -- Each tenant's turns in flight. One that's been out for two minutes has
+    -- no result coming, and stops counting.
+    SELECT tenant_id, count(*) AS turns FROM schedule
+    WHERE claimed_at > now() - interval '2 minutes'
+    GROUP BY tenant_id
+), ranked AS (
+    -- A due turn's place in its own tenant's line, behind the turns in flight.
+    SELECT monitor_id,
+        coalesce(busy.turns, 0) + row_number() OVER (PARTITION BY tenant_id ORDER BY due_at) AS place
+    FROM schedule LEFT JOIN busy USING (tenant_id)
     WHERE due_at <= now()
-    ORDER BY due_at
-    LIMIT $1
-    FOR UPDATE SKIP LOCKED
+), due AS (
+    SELECT s.monitor_id, s.due_at FROM schedule s JOIN ranked USING (monitor_id)
+    WHERE s.due_at <= now() AND ranked.place <= @in_flight::integer
+    ORDER BY ranked.place, s.due_at
+    LIMIT @max
+    FOR UPDATE OF s SKIP LOCKED
 )
 UPDATE schedule s
-SET due_at = date_bin(s.every, now(), due.due_at) + s.every
+SET due_at = date_bin(s.every, now(), due.due_at) + s.every,
+    claimed_turn = due.due_at, claimed_at = now()
 FROM due
 WHERE s.monitor_id = due.monitor_id
 RETURNING s.monitor_id, s.tenant_id, due.due_at;
+
+-- name: TurnDone :exec
+-- A turn has its result, so it's no longer in flight.
+UPDATE schedule SET claimed_turn = NULL, claimed_at = NULL
+WHERE monitor_id = $1 AND claimed_turn = $2;

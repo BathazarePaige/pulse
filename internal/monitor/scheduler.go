@@ -15,21 +15,38 @@ import (
 )
 
 const (
-	claimBatch = 500         // monitors per claim
-	claimEvery = time.Second // how often a scheduler looks, when the last claim wasn't full
+	// claimEvery is how often a scheduler looks.
+	claimEvery = 250 * time.Millisecond
+
+	// queueAhead is how many jobs may wait in the queue for a prober. Three
+	// probers take about twenty jobs between two looks, so a hundred keeps
+	// every slot busy. And no job ever waits behind more than a hundred.
+	queueAhead = 100
+
+	// inFlight is how many turns one tenant may have out at once: claimed, and
+	// no result yet. It's less than one prober's slots, so one tenant's slow
+	// sites can never take all of them.
+	inFlight = 24
 )
+
+// A Queue is where the jobs wait. It says how many no worker has taken yet.
+type Queue interface {
+	Waiting(ctx context.Context) (int, error)
+}
 
 // A Scheduler turns monitors that are due into check jobs. Run as many as you
 // like, one in every prober: they share the work, and two of them never claim
 // the same turn.
 type Scheduler struct {
-	db  *pgxpool.Pool
-	log *slog.Logger
+	db    *pgxpool.Pool
+	queue Queue
+	log   *slog.Logger
 }
 
-// NewScheduler returns a scheduler for the schedule in db.
-func NewScheduler(db *pgxpool.Pool, log *slog.Logger) *Scheduler {
-	return &Scheduler{db: db, log: log}
+// NewScheduler returns a scheduler for the schedule in db. It never lets queue
+// grow past queueAhead.
+func NewScheduler(db *pgxpool.Pool, queue Queue, log *slog.Logger) *Scheduler {
+	return &Scheduler{db: db, queue: queue, log: log}
 }
 
 // Claim takes up to limit due monitors, moves each one on to its next turn, and
@@ -38,7 +55,7 @@ func NewScheduler(db *pgxpool.Pool, log *slog.Logger) *Scheduler {
 func (s *Scheduler) Claim(ctx context.Context, limit int) (int, error) {
 	var n int
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		due, err := db.New(tx).ClaimDue(ctx, int32(limit))
+		due, err := db.New(tx).ClaimDue(ctx, db.ClaimDueParams{InFlight: inFlight, Max: int32(limit)})
 		if err != nil {
 			return err
 		}
@@ -59,7 +76,7 @@ func (s *Scheduler) Claim(ctx context.Context, limit int) (int, error) {
 func (s *Scheduler) Run(ctx context.Context) error {
 	failing := false
 	for {
-		n, err := s.Claim(ctx, claimBatch)
+		_, err := s.next(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -71,13 +88,24 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.log.InfoContext(ctx, "scheduler: claiming again")
 		}
 		failing = err != nil
-		if n == claimBatch {
-			continue // there may be more
-		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(claimEvery):
 		}
 	}
+}
+
+// next claims as many turns as the queue has room for. When it's full, the
+// turns that are due wait in the schedule, where we still decide what goes next.
+func (s *Scheduler) next(ctx context.Context) (int, error) {
+	waiting, err := s.queue.Waiting(ctx)
+	if err != nil {
+		return 0, err
+	}
+	room := queueAhead - waiting
+	if room <= 0 {
+		return 0, nil
+	}
+	return s.Claim(ctx, room)
 }

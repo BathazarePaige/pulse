@@ -45,3 +45,15 @@ Cookie: {{ada.response.headers.set-cookie}}
 # @name resume
 POST {{gateway}}/v1/monitors/{{reports.response.body.id}}/resume
 Cookie: {{ada.response.headers.set-cookie}}
+
+### Hank signs up, and Globex exists
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}

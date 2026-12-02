@@ -13,7 +13,6 @@ import (
 
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/platform/events"
-	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 // placeOf returns a monitor's row on the schedule, and false when it has none.
@@ -83,30 +82,18 @@ func TestScheduleKeepsInStep(t *testing.T) {
 	}
 }
 
-// Two schedulers claim at the same time. Every due monitor is claimed once,
-// moves on to a turn in the future, and gets exactly one job.
+// Two schedulers claim at the same time, for twenty tenants. Every due monitor
+// is claimed once, moves on to a turn in the future, and gets exactly one job.
 func TestClaimSharesTheWork(t *testing.T) {
 	h := newHandler(t)
-	acme := as(t, h)
-	org, _ := tenant.From(acme)
-	const monitors = 200
-	// Two hundred monitors, every one of them due, and for a while now.
-	err := tenant.InTx(acme, h.store.db, func(tx pgx.Tx) error {
-		_, err := tx.Exec(acme, `WITH m AS (
-				INSERT INTO monitors (tenant_id, name, url, interval_seconds, timeout_seconds)
-				SELECT $1, 'shop ' || i, 'https://shop.acme.test', 60, 10
-				FROM generate_series(1, $2) AS i RETURNING tenant_id, id)
-			INSERT INTO schedule (monitor_id, tenant_id, every, due_at)
-			SELECT id, tenant_id, interval '1 minute', now() - interval '90 seconds' FROM m`, org, monitors)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+	var orgs []uuid.UUID
+	for range 20 {
+		orgs = append(orgs, overdue(t, h, as(t, h), 10, 90*time.Second))
 	}
 
 	var wg sync.WaitGroup
 	for range 2 {
-		s := NewScheduler(h.store.db, slog.New(slog.DiscardHandler))
+		s := NewScheduler(h.store.db, queueOf(0), slog.New(slog.DiscardHandler))
 		wg.Go(func() {
 			for {
 				n, err := s.Claim(context.Background(), 7)
@@ -121,8 +108,8 @@ func TestClaimSharesTheWork(t *testing.T) {
 	}
 	wg.Wait()
 
-	const jobs = "SELECT payload FROM outbox WHERE tenant_id = $1 AND type = $2"
-	rows, _ := h.store.db.Query(t.Context(), jobs, org, events.CheckJob)
+	const jobs = "SELECT payload FROM outbox WHERE tenant_id = ANY($1) AND type = $2"
+	rows, _ := h.store.db.Query(t.Context(), jobs, orgs, events.CheckJob)
 	payloads, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	if err != nil {
 		t.Fatal(err)
@@ -138,15 +125,15 @@ func TestClaimSharesTheWork(t *testing.T) {
 		}
 		seen[job.GetMonitorId()] = true
 	}
-	if len(seen) != monitors {
-		t.Fatalf("got %d jobs, want %d", len(seen), monitors)
+	if len(seen) != 200 {
+		t.Fatalf("got %d jobs, want 200", len(seen))
 	}
 	// Ninety seconds late, with a turn every minute: the next turn is the one
 	// after now, and the turn we missed in between isn't owed to anybody.
 	const next = `SELECT count(*) FROM schedule
-		WHERE tenant_id = $1 AND due_at > now() AND due_at <= now() + interval '1 minute'`
+		WHERE tenant_id = ANY($1) AND due_at > now() AND due_at <= now() + interval '1 minute'`
 	var moved int
-	if err := h.store.db.QueryRow(t.Context(), next, org).Scan(&moved); err != nil || moved != monitors {
-		t.Fatalf("%d of %d moved on to their next turn, %v", moved, monitors, err)
+	if err := h.store.db.QueryRow(t.Context(), next, orgs).Scan(&moved); err != nil || moved != 200 {
+		t.Fatalf("%d of 200 moved on to their next turn, %v", moved, err)
 	}
 }

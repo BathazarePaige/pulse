@@ -101,6 +101,19 @@ func (w *Worker) work(ctx context.Context) error {
 	}
 }
 
+// Waiting says how many jobs are in the queue that no worker has taken yet.
+func (w *Worker) Waiting(ctx context.Context) (int, error) {
+	cons, err := w.bus.js.Consumer(ctx, jobStream, w.name)
+	if err != nil {
+		return 0, err
+	}
+	info, err := cons.Info(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return int(info.NumPending), nil
+}
+
 // deliver does one job, and tells JetStream how it went.
 func (w *Worker) deliver(ctx context.Context, msg jetstream.Msg) {
 	// A job that has started finishes, even when the service is stopping.

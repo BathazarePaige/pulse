@@ -56,6 +56,13 @@ func (s *Store) Record(
 			return err
 		}
 		check = checkFromRow(row)
+		if due != nil {
+			// The turn has its result, so it no longer counts as in flight.
+			err = q.TurnDone(ctx, db.TurnDoneParams{MonitorID: monitorID, ClaimedTurn: due})
+			if err != nil {
+				return err
+			}
+		}
 		// A result that arrives late is kept, and changes nothing.
 		if m.CheckedAt != nil && !res.StartedAt.After(*m.CheckedAt) {
 			return nil

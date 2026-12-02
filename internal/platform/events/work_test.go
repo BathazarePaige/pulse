@@ -109,3 +109,39 @@ func TestWorkerParksAndReplays(t *testing.T) {
 		t.Fatalf("%v, and %d tries without the job's tenant", err, wrongTenant.Load())
 	}
 }
+
+// Waiting counts the jobs that no worker has taken: not the ones in its hands.
+func TestWorkerCountsWaiting(t *testing.T) {
+	bus := connect(t)
+	id := uuid.NewV7().String()
+	subject, name := "jobs.test."+id, "test-"+id
+	release := make(chan struct{})
+	do := func(ctx context.Context, e Event) error {
+		<-release
+		return nil
+	}
+	w := NewWorker(bus, name, subject, 1, do, slog.New(slog.DiscardHandler))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		close(release)
+		cancel()
+		<-done
+		_ = bus.js.DeleteConsumer(context.Background(), jobStream, name)
+	})
+	for range 3 {
+		job := Event{ID: uuid.NewV7(), Type: subject, Tenant: uuid.NewV7(), Time: time.Now().UTC()}
+		if err := bus.publish(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One slot: one job in its hands, and two waiting.
+	eventually(t, "two jobs waiting", func() bool {
+		n, err := w.Waiting(t.Context())
+		return err == nil && n == 2
+	})
+}

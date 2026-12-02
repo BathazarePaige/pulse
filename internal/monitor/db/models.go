@@ -52,8 +52,10 @@ type Outbox struct {
 }
 
 type Schedule struct {
-	MonitorID uuid.UUID
-	TenantID  uuid.UUID
-	Every     pgtype.Interval
-	DueAt     time.Time
+	MonitorID   uuid.UUID
+	TenantID    uuid.UUID
+	Every       pgtype.Interval
+	DueAt       time.Time
+	ClaimedTurn *time.Time
+	ClaimedAt   *time.Time
 }

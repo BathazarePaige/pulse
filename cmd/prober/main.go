@@ -64,8 +64,9 @@ func run() error {
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
-	srv.Go("scheduler", monitor.NewScheduler(db, log).Run)
 	work := events.NewWorker(bus, "monitor-checks", events.CheckJob, checksAtOnce, checker.Do, log)
+	srv.Go("scheduler", monitor.NewScheduler(db, work, log).Run)
+	srv.Go("sweeper", monitor.NewSweeper(db, log).Run)
 	srv.Go("checks", work.Run)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }
