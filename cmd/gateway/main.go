@@ -53,6 +53,7 @@ func run() error {
 	usage := rpc.NewClient(meteringv1connect.NewMeteringServiceClient, cfg.MeteringURL, log)
 	notifications := rpc.NewClient(notifyv1connect.NewNotificationServiceClient, cfg.NotifyURL, log)
 	webhooks := rpc.NewClient(webhooksv1connect.NewWebhookServiceClient, cfg.NotifyURL, log)
+	keys := rpc.NewClient(identityv1connect.NewAPIKeyServiceClient, cfg.IdentityURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -65,8 +66,10 @@ func run() error {
 
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
-	api := gateway.New(log, tokens, auth, members, roles, sso, monitors, billing, plans, usage,
-		notifications, webhooks, cfg.Env == "prod")
+	api := gateway.New(log, tokens, gateway.Clients{
+		Auth: auth, Members: members, Roles: roles, SSO: sso, Keys: keys, Monitors: monitors,
+		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
+	}, cfg.Env == "prod")
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

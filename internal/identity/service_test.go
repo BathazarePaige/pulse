@@ -15,7 +15,7 @@ import (
 func TestEveryCallNeedsAToken(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	srv := server.New(log)
-	Mount(srv, nil, nil, nil, nil, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
+	Mount(srv, nil, nil, nil, nil, nil, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
 	rpctest.RequireToken(t, srv, "pulse.identity.v1")
 }
 
@@ -30,6 +30,7 @@ func TestPermissionMatrix(t *testing.T) {
 	srv := server.New(log)
 	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()))
 	sso := NewSSOHandler(auth, true, everything{})
-	Mount(srv, auth.store, members, NewRoleHandler(auth.store), auth, sso, opts)
+	keys := NewAPIKeyHandler(auth.store)
+	Mount(srv, auth.store, members, NewRoleHandler(auth.store), auth, sso, keys, opts)
 	rpctest.Matrix(t, srv, signer, "pulse.identity.v1")
 }

@@ -16,8 +16,9 @@ UPDATE monitors SET status = $3, checked_at = $4, failures = $5, failing_since =
 WHERE tenant_id = $1 AND id = $2;
 
 -- name: ListCheckResults :many
+-- A page of checks, newest first: the ones before the last of the page before.
 SELECT * FROM check_results
-WHERE tenant_id = $1 AND monitor_id = $2
+WHERE tenant_id = $1 AND monitor_id = $2 AND id < sqlc.arg(before)
 ORDER BY id DESC
 LIMIT $3;
 

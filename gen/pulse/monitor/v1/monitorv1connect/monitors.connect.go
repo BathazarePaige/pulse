@@ -65,9 +65,10 @@ const (
 type MonitorServiceClient interface {
 	CreateMonitor(context.Context, *v1.CreateMonitorRequest) (*v1.CreateMonitorResponse, error)
 	GetMonitor(context.Context, *v1.GetMonitorRequest) (*v1.GetMonitorResponse, error)
-	// ListMonitors returns the organization's monitors, oldest first.
+	// ListMonitors returns a page of the organization's monitors, oldest first.
 	ListMonitors(context.Context, *v1.ListMonitorsRequest) (*v1.ListMonitorsResponse, error)
-	// UpdateMonitor replaces a monitor's settings. Its checks stay.
+	// UpdateMonitor changes a monitor's settings: the ones named in fields, or
+	// all of them when fields is empty. Its checks stay.
 	UpdateMonitor(context.Context, *v1.UpdateMonitorRequest) (*v1.UpdateMonitorResponse, error)
 	// PauseMonitor takes a monitor off the schedule, and ResumeMonitor puts it back.
 	PauseMonitor(context.Context, *v1.PauseMonitorRequest) (*v1.PauseMonitorResponse, error)
@@ -77,7 +78,7 @@ type MonitorServiceClient interface {
 	// RunCheck visits the monitor's address now, and waits for the result. It
 	// makes Pulse send a request, so reading isn't enough to call it.
 	RunCheck(context.Context, *v1.RunCheckRequest) (*v1.RunCheckResponse, error)
-	// ListChecks returns a monitor's latest checks, newest first.
+	// ListChecks returns a page of a monitor's checks, newest first.
 	ListChecks(context.Context, *v1.ListChecksRequest) (*v1.ListChecksResponse, error)
 }
 
@@ -247,9 +248,10 @@ func (c *monitorServiceClient) ListChecks(ctx context.Context, req *v1.ListCheck
 type MonitorServiceHandler interface {
 	CreateMonitor(context.Context, *v1.CreateMonitorRequest) (*v1.CreateMonitorResponse, error)
 	GetMonitor(context.Context, *v1.GetMonitorRequest) (*v1.GetMonitorResponse, error)
-	// ListMonitors returns the organization's monitors, oldest first.
+	// ListMonitors returns a page of the organization's monitors, oldest first.
 	ListMonitors(context.Context, *v1.ListMonitorsRequest) (*v1.ListMonitorsResponse, error)
-	// UpdateMonitor replaces a monitor's settings. Its checks stay.
+	// UpdateMonitor changes a monitor's settings: the ones named in fields, or
+	// all of them when fields is empty. Its checks stay.
 	UpdateMonitor(context.Context, *v1.UpdateMonitorRequest) (*v1.UpdateMonitorResponse, error)
 	// PauseMonitor takes a monitor off the schedule, and ResumeMonitor puts it back.
 	PauseMonitor(context.Context, *v1.PauseMonitorRequest) (*v1.PauseMonitorResponse, error)
@@ -259,7 +261,7 @@ type MonitorServiceHandler interface {
 	// RunCheck visits the monitor's address now, and waits for the result. It
 	// makes Pulse send a request, so reading isn't enough to call it.
 	RunCheck(context.Context, *v1.RunCheckRequest) (*v1.RunCheckResponse, error)
-	// ListChecks returns a monitor's latest checks, newest first.
+	// ListChecks returns a page of a monitor's checks, newest first.
 	ListChecks(context.Context, *v1.ListChecksRequest) (*v1.ListChecksResponse, error)
 }
 

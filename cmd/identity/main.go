@@ -79,7 +79,8 @@ func run() error {
 	plan := entitled.New(api, log)
 	srv.Go("entitlements", plan.Watch(bus))
 	sso := identity.NewSSOHandler(auth, cfg.Env == "dev", plan)
-	identity.Mount(srv, store, members, roles, auth, sso, rpc.HandlerOptions(log, tokens))
+	keys := identity.NewAPIKeyHandler(store)
+	identity.Mount(srv, store, members, roles, auth, sso, keys, rpc.HandlerOptions(log, tokens))
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

@@ -1,0 +1,16 @@
+# make openapi: Go types and a server interface for the standard library's
+# router, from the public contract next to this file.
+package: api
+output: api/api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  # The UUIDs and numbers our own code already uses.
+  type-mapping:
+    string:
+      formats:
+        uuid: { type: uuid.UUID, import: uuid }
+    number:
+      default: { type: float64 }

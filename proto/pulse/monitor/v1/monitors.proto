@@ -15,11 +15,12 @@ service MonitorService {
   rpc GetMonitor(GetMonitorRequest) returns (GetMonitorResponse) {
     option (pulse.authz.v1.requires) = "monitors:read";
   }
-  // ListMonitors returns the organization's monitors, oldest first.
+  // ListMonitors returns a page of the organization's monitors, oldest first.
   rpc ListMonitors(ListMonitorsRequest) returns (ListMonitorsResponse) {
     option (pulse.authz.v1.requires) = "monitors:read";
   }
-  // UpdateMonitor replaces a monitor's settings. Its checks stay.
+  // UpdateMonitor changes a monitor's settings: the ones named in fields, or
+  // all of them when fields is empty. Its checks stay.
   rpc UpdateMonitor(UpdateMonitorRequest) returns (UpdateMonitorResponse) {
     option (pulse.authz.v1.requires) = "monitors:write";
   }
@@ -39,7 +40,7 @@ service MonitorService {
   rpc RunCheck(RunCheckRequest) returns (RunCheckResponse) {
     option (pulse.authz.v1.requires) = "monitors:write";
   }
-  // ListChecks returns a monitor's latest checks, newest first.
+  // ListChecks returns a page of a monitor's checks, newest first.
   rpc ListChecks(ListChecksRequest) returns (ListChecksResponse) {
     option (pulse.authz.v1.requires) = "monitors:read";
   }
@@ -105,10 +106,17 @@ message GetMonitorResponse {
   Monitor monitor = 1;
 }
 
-message ListMonitorsRequest {}
+message ListMonitorsRequest {
+  // How many, 20 when it's zero, and never more than 100.
+  int32 page_size = 1;
+  // Where the page starts: the next_page_token of the page before, or empty.
+  string page_token = 2;
+}
 
 message ListMonitorsResponse {
   repeated Monitor monitors = 1;
+  // Empty when this is the last page.
+  string next_page_token = 2;
 }
 
 message UpdateMonitorRequest {
@@ -118,6 +126,8 @@ message UpdateMonitorRequest {
   int32 interval_seconds = 4;
   int32 timeout_seconds = 5;
   int32 expected_status = 6;
+  // The settings this request changes, by their field names. Empty means all.
+  repeated string fields = 7;
 }
 
 message UpdateMonitorResponse {
@@ -157,9 +167,13 @@ message RunCheckResponse {
 message ListChecksRequest {
   string monitor_id = 1;
   // How many, 20 when it's zero, and never more than 100.
-  int32 limit = 2;
+  int32 page_size = 2;
+  // Where the page starts: the next_page_token of the page before, or empty.
+  string page_token = 3;
 }
 
 message ListChecksResponse {
   repeated Check checks = 1;
+  // Empty when this is the last page.
+  string next_page_token = 2;
 }

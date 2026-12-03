@@ -4,6 +4,7 @@ package authn
 
 import (
 	"context"
+	"strings"
 	"time"
 	"uuid"
 )
@@ -14,6 +15,15 @@ type Claims struct {
 	Subject     string    // who's calling
 	Permissions []string  // what they may do
 	Expires     time.Time // when the token stops being good
+}
+
+// KeySubject starts the subject of every token the gateway signs for an API
+// key, so a service can tell a program from a person.
+const KeySubject = "key:"
+
+// Key reports whether the token was signed for an API key, and not a person.
+func (c Claims) Key() bool {
+	return strings.HasPrefix(c.Subject, KeySubject)
 }
 
 type (

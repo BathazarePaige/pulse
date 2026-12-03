@@ -1,4 +1,4 @@
-.PHONY: up down proto sqlc migrate test test-race
+.PHONY: up down proto sqlc openapi migrate test test-race
 
 up:
 	docker compose up -d --wait
@@ -12,6 +12,9 @@ proto:
 
 sqlc:
 	sqlc generate
+
+openapi:
+	oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
 
 migrate:
 	go run ./cmd/migrate identity notify monitor billing entitlements metering

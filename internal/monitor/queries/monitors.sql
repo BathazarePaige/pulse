@@ -7,7 +7,11 @@ RETURNING *;
 SELECT * FROM monitors WHERE tenant_id = $1 AND id = $2;
 
 -- name: ListMonitors :many
-SELECT * FROM monitors WHERE tenant_id = $1 ORDER BY id;
+-- A page of monitors, oldest first: the ones after the last of the page before.
+SELECT * FROM monitors
+WHERE tenant_id = $1 AND id > sqlc.arg(after)
+ORDER BY id
+LIMIT $2;
 
 -- name: UpdateMonitor :one
 UPDATE monitors

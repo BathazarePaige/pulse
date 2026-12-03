@@ -1,0 +1,102 @@
+@gateway = http://localhost:8080
+@keys = {{gateway}}/v1/api-keys
+@monitors = {{gateway}}/v1/monitors
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### A key for the status dashboard, that can only read
+# @name reader
+POST {{keys}}
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "name": "status dashboard", "scopes": ["monitors:read"] }
+
+### The dashboard's key tries to add a monitor
+# @name readerWrites
+POST {{monitors}}
+Content-Type: application/json
+Authorization: Bearer {{reader.response.body.secret}}
+
+{ "name": "release 2026.13", "url": "https://release.acme.test/health" }
+
+### A key for the deploy script, that can write too
+# @name writer
+POST {{keys}}
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "name": "deploy script", "scopes": ["monitors:read", "monitors:write"] }
+
+### The deploy script adds its monitor
+# @name writerWrites
+POST {{monitors}}
+Content-Type: application/json
+Authorization: Bearer {{writer.response.body.secret}}
+
+{ "name": "release 2026.13", "url": "https://release.acme.test/health" }
+
+### A body with four mistakes in it
+# @name mistakes
+POST {{monitors}}
+Content-Type: application/json
+Authorization: Bearer {{writer.response.body.secret}}
+
+{ "name": 5, "url": "ftp://files.acme.test", "interval_seconds": 5, "colour": "red" }
+
+### More than the plan allows
+# @name tooOften
+POST {{monitors}}
+Content-Type: application/json
+Authorization: Bearer {{writer.response.body.secret}}
+
+{ "name": "api", "url": "https://api.acme.test", "interval_seconds": 30 }
+
+### A path that isn't there
+# @name nowhere
+GET {{gateway}}/v1/monitor
+Authorization: Bearer {{reader.response.body.secret}}
+
+### A route that's only for people
+# @name inbox
+GET {{gateway}}/v1/inbox
+Authorization: Bearer {{reader.response.body.secret}}
+
+### The old way to change a monitor
+# @name replace
+PUT {{monitors}}/{{writerWrites.response.body.id}}
+Content-Type: application/json
+Authorization: Bearer {{writer.response.body.secret}}
+
+{ "name": "release 2026.13", "url": "https://release.acme.test/healthz" }
+
+### The new way: only what's sent changes
+# @name update
+PATCH {{monitors}}/{{writerWrites.response.body.id}}
+Content-Type: application/json
+Authorization: Bearer {{writer.response.body.secret}}
+
+{ "url": "https://release.acme.test/ready" }
+
+### A new secret for the dashboard, with the old one good for a minute more
+# @name rotate
+POST {{keys}}/{{reader.response.body.key.id}}/rotate
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "overlap_seconds": 60 }
+
+### The deploy script's key is revoked
+# @name revoke
+DELETE {{keys}}/{{writer.response.body.key.id}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Every key Acme has, and when each was last used
+# @name list
+GET {{keys}}
+Cookie: {{ada.response.headers.set-cookie}}

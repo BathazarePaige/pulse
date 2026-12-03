@@ -500,7 +500,11 @@ func (x *GetMonitorResponse) GetMonitor() *Monitor {
 }
 
 type ListMonitorsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many, 20 when it's zero, and never more than 100.
+	PageSize int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Where the page starts: the next_page_token of the page before, or empty.
+	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -535,9 +539,25 @@ func (*ListMonitorsRequest) Descriptor() ([]byte, []int) {
 	return file_pulse_monitor_v1_monitors_proto_rawDescGZIP(), []int{6}
 }
 
+func (x *ListMonitorsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListMonitorsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListMonitorsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Monitors      []*Monitor             `protobuf:"bytes,1,rep,name=monitors,proto3" json:"monitors,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Monitors []*Monitor             `protobuf:"bytes,1,rep,name=monitors,proto3" json:"monitors,omitempty"`
+	// Empty when this is the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -579,6 +599,13 @@ func (x *ListMonitorsResponse) GetMonitors() []*Monitor {
 	return nil
 }
 
+func (x *ListMonitorsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
 type UpdateMonitorRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -587,8 +614,10 @@ type UpdateMonitorRequest struct {
 	IntervalSeconds int32                  `protobuf:"varint,4,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
 	TimeoutSeconds  int32                  `protobuf:"varint,5,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
 	ExpectedStatus  int32                  `protobuf:"varint,6,opt,name=expected_status,json=expectedStatus,proto3" json:"expected_status,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The settings this request changes, by their field names. Empty means all.
+	Fields        []string `protobuf:"bytes,7,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateMonitorRequest) Reset() {
@@ -661,6 +690,13 @@ func (x *UpdateMonitorRequest) GetExpectedStatus() int32 {
 		return x.ExpectedStatus
 	}
 	return 0
+}
+
+func (x *UpdateMonitorRequest) GetFields() []string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
 }
 
 type UpdateMonitorResponse struct {
@@ -1055,7 +1091,9 @@ type ListChecksRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	MonitorId string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
 	// How many, 20 when it's zero, and never more than 100.
-	Limit         int32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Where the page starts: the next_page_token of the page before, or empty.
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1097,16 +1135,25 @@ func (x *ListChecksRequest) GetMonitorId() string {
 	return ""
 }
 
-func (x *ListChecksRequest) GetLimit() int32 {
+func (x *ListChecksRequest) GetPageSize() int32 {
 	if x != nil {
-		return x.Limit
+		return x.PageSize
 	}
 	return 0
 }
 
+func (x *ListChecksRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListChecksResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Checks        []*Check               `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Checks []*Check               `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
+	// Empty when this is the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1146,6 +1193,13 @@ func (x *ListChecksResponse) GetChecks() []*Check {
 		return x.Checks
 	}
 	return nil
+}
+
+func (x *ListChecksResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 var File_pulse_monitor_v1_monitors_proto protoreflect.FileDescriptor
@@ -1197,17 +1251,22 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	"\x11GetMonitorRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"I\n" +
 	"\x12GetMonitorResponse\x123\n" +
-	"\amonitor\x18\x01 \x01(\v2\x19.pulse.monitor.v1.MonitorR\amonitor\"\x15\n" +
-	"\x13ListMonitorsRequest\"M\n" +
+	"\amonitor\x18\x01 \x01(\v2\x19.pulse.monitor.v1.MonitorR\amonitor\"Q\n" +
+	"\x13ListMonitorsRequest\x12\x1b\n" +
+	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"u\n" +
 	"\x14ListMonitorsResponse\x125\n" +
-	"\bmonitors\x18\x01 \x03(\v2\x19.pulse.monitor.v1.MonitorR\bmonitors\"\xc9\x01\n" +
+	"\bmonitors\x18\x01 \x03(\v2\x19.pulse.monitor.v1.MonitorR\bmonitors\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe1\x01\n" +
 	"\x14UpdateMonitorRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12)\n" +
 	"\x10interval_seconds\x18\x04 \x01(\x05R\x0fintervalSeconds\x12'\n" +
 	"\x0ftimeout_seconds\x18\x05 \x01(\x05R\x0etimeoutSeconds\x12'\n" +
-	"\x0fexpected_status\x18\x06 \x01(\x05R\x0eexpectedStatus\"L\n" +
+	"\x0fexpected_status\x18\x06 \x01(\x05R\x0eexpectedStatus\x12\x16\n" +
+	"\x06fields\x18\a \x03(\tR\x06fields\"L\n" +
 	"\x15UpdateMonitorResponse\x123\n" +
 	"\amonitor\x18\x01 \x01(\v2\x19.pulse.monitor.v1.MonitorR\amonitor\"%\n" +
 	"\x13PauseMonitorRequest\x12\x0e\n" +
@@ -1225,13 +1284,16 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\"A\n" +
 	"\x10RunCheckResponse\x12-\n" +
-	"\x05check\x18\x01 \x01(\v2\x17.pulse.monitor.v1.CheckR\x05check\"H\n" +
+	"\x05check\x18\x01 \x01(\v2\x17.pulse.monitor.v1.CheckR\x05check\"n\n" +
 	"\x11ListChecksRequest\x12\x1d\n" +
 	"\n" +
-	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"E\n" +
+	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"m\n" +
 	"\x12ListChecksResponse\x12/\n" +
-	"\x06checks\x18\x01 \x03(\v2\x17.pulse.monitor.v1.CheckR\x06checks2\x8c\b\n" +
+	"\x06checks\x18\x01 \x03(\v2\x17.pulse.monitor.v1.CheckR\x06checks\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\x8c\b\n" +
 	"\x0eMonitorService\x12t\n" +
 	"\rCreateMonitor\x12&.pulse.monitor.v1.CreateMonitorRequest\x1a'.pulse.monitor.v1.CreateMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12j\n" +
 	"\n" +

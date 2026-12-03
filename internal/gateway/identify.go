@@ -10,7 +10,6 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/platform/authn"
-	"github.com/dev-marker/pulse/internal/platform/rpc"
 )
 
 // anonymous is who a caller is before there's a session.
@@ -18,6 +17,11 @@ const anonymous = "anonymous"
 
 // errNoSession is the 401 for a request without a session that's still good.
 var errNoSession = connect.NewError(connect.CodeUnauthenticated, errors.New("log in first"))
+
+// errPeopleOnly is the 403 for an API key on a route that's only for people:
+// their inbox, their two factors, the team, the keys, the bill.
+var errPeopleOnly = connect.NewError(connect.CodePermissionDenied,
+	errors.New("this route is for people signed in to Pulse, not API keys"))
 
 // signed returns ctx with a fresh internal token that says claims.
 func (a *API) signed(ctx context.Context, claims authn.Claims) (context.Context, error) {
@@ -70,6 +74,9 @@ var errSuspended = errors.New("suspended")
 // that lasts, like a stream, asks again whenever its token runs out.
 func (a *API) session(r *http.Request) (context.Context, error) {
 	cookie, err := r.Cookie(a.cookieName())
+	if _, key := bearer(r); err != nil && key {
+		return nil, errPeopleOnly
+	}
 	if err != nil {
 		return nil, errNoSession
 	}
@@ -114,10 +121,7 @@ var whileSuspended = map[string]bool{
 
 // suspended answers 402 Payment Required, and says what would fix it.
 func (a *API) suspended(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusPaymentRequired, problem{
-		Code: "payment_required", Message: "suspended until the open invoice is paid",
-		RequestID: rpc.RequestID(r.Context()),
-	})
+	answer(w, r, paymentRequired, "suspended until the open invoice is paid", nil)
 }
 
 // sessionOf returns the session that identify found for this request.

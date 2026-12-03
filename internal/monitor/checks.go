@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/monitor/db"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/paging"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 	"github.com/dev-marker/pulse/internal/platform/usage"
 )
@@ -152,12 +153,13 @@ func announce(ctx context.Context, tx pgx.Tx, m db.Monitor, next state, res prob
 	return nil
 }
 
-// Checks returns the latest checks of one monitor, newest first.
-func (s *Store) Checks(ctx context.Context, monitorID uuid.UUID, limit int) ([]Check, error) {
+// Checks returns a page of a monitor's checks, newest first: at most n of
+// them, the ones before the check with the ID last.
+func (s *Store) Checks(ctx context.Context, monitorID, last uuid.UUID, n int) ([]Check, error) {
 	var checks []Check
 	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
 		rows, err := q.ListCheckResults(ctx, db.ListCheckResultsParams{
-			TenantID: org, MonitorID: monitorID, Limit: int32(limit),
+			TenantID: org, MonitorID: monitorID, Before: last, Limit: int32(n),
 		})
 		for _, row := range rows {
 			checks = append(checks, checkFromRow(row))
@@ -204,7 +206,7 @@ func (h *Handler) RunCheck(
 	return &monitorv1.RunCheckResponse{Check: checkToProto(check)}, nil
 }
 
-// ListChecks returns a monitor's latest checks, newest first.
+// ListChecks returns a page of a monitor's checks, newest first.
 func (h *Handler) ListChecks(
 	ctx context.Context, req *monitorv1.ListChecksRequest,
 ) (*monitorv1.ListChecksResponse, error) {
@@ -212,22 +214,31 @@ func (h *Handler) ListChecks(
 	if err != nil {
 		return nil, invalid("monitor_id must be a UUID")
 	}
-	limit := int(req.GetLimit())
-	switch {
-	case limit == 0:
-		limit = 20
-	case limit < 0 || limit > 100:
-		return nil, invalid("limit must be between 1 and 100")
+	size, err := paging.Size(req.GetPageSize())
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	last, ok, err := paging.Last(req.GetPageToken())
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	if !ok {
+		last = uuid.Max() // newest first, so the first page starts below the highest ID there is
 	}
 	// A monitor of another tenant doesn't exist, as far as this caller can tell.
 	if _, err := h.store.Monitor(ctx, id); err != nil {
 		return nil, coded(err)
 	}
-	checks, err := h.store.Checks(ctx, id, limit)
+	// One more than the page holds says whether there's a page after it.
+	checks, err := h.store.Checks(ctx, id, last, size+1)
 	if err != nil {
 		return nil, coded(err)
 	}
 	res := &monitorv1.ListChecksResponse{}
+	if len(checks) > size {
+		checks = checks[:size]
+		res.NextPageToken = paging.Token(checks[size-1].ID)
+	}
 	for _, c := range checks {
 		res.Checks = append(res.Checks, checkToProto(c))
 	}

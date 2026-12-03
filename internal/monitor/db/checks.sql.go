@@ -79,7 +79,7 @@ func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) 
 
 const listCheckResults = `-- name: ListCheckResults :many
 SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method, skipped FROM check_results
-WHERE tenant_id = $1 AND monitor_id = $2
+WHERE tenant_id = $1 AND monitor_id = $2 AND id < $4
 ORDER BY id DESC
 LIMIT $3
 `
@@ -88,10 +88,17 @@ type ListCheckResultsParams struct {
 	TenantID  uuid.UUID
 	MonitorID uuid.UUID
 	Limit     int32
+	Before    uuid.UUID
 }
 
+// A page of checks, newest first: the ones before the last of the page before.
 func (q *Queries) ListCheckResults(ctx context.Context, arg ListCheckResultsParams) ([]CheckResult, error) {
-	rows, err := q.db.Query(ctx, listCheckResults, arg.TenantID, arg.MonitorID, arg.Limit)
+	rows, err := q.db.Query(ctx, listCheckResults,
+		arg.TenantID,
+		arg.MonitorID,
+		arg.Limit,
+		arg.Before,
+	)
 	if err != nil {
 		return nil, err
 	}

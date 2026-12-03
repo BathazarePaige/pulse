@@ -44,7 +44,7 @@ func as(t *testing.T, h *Handler) context.Context {
 	org := uuid.NewV7()
 	t.Cleanup(func() {
 		ctx := tenant.With(context.Background(), org)
-		monitors, _ := h.store.List(ctx)
+		monitors, _ := h.store.List(ctx, uuid.Nil(), 100)
 		for _, m := range monitors {
 			_ = h.store.Delete(ctx, m.ID)
 		}
@@ -181,7 +181,7 @@ func TestRunCheck(t *testing.T) {
 		list.GetChecks()[1].GetStatusCode() != 200 {
 		t.Fatalf("got %v, %v, want the 500 and then the 200", list, err)
 	}
-	_, err = h.ListChecks(acme, &monitorv1.ListChecksRequest{MonitorId: id, Limit: 500})
+	_, err = h.ListChecks(acme, &monitorv1.ListChecksRequest{MonitorId: id, PageSize: 500})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("got %v, want invalid_argument", err)
 	}

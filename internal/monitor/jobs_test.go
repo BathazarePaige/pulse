@@ -51,7 +51,7 @@ func TestCheckJob(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	checks, err := h.store.Checks(acme, m.ID, 10)
+	checks, err := h.store.Checks(acme, m.ID, uuid.Max(), 10)
 	if err != nil || len(checks) != 1 || !checks[0].Up {
 		t.Fatalf("got %v, %v, want one result", checks, err)
 	}
@@ -106,7 +106,7 @@ func TestSkippedTurn(t *testing.T) {
 	if err := checker.Do(acme, job); err != nil {
 		t.Fatal(err)
 	}
-	checks, err := h.store.Checks(acme, m.ID, 10)
+	checks, err := h.store.Checks(acme, m.ID, uuid.Max(), 10)
 	if err != nil || len(checks) != 1 || !checks[0].Skipped || visits.Load() != 0 {
 		t.Fatalf("got %+v, %v, and %d visits, want one skipped turn", checks, err, visits.Load())
 	}

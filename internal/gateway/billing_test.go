@@ -48,8 +48,7 @@ func (f *fakeBilling) PreviewChange(
 func TestBillingRoutes(t *testing.T) {
 	session := ada(true)
 	billing := &fakeBilling{}
-	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, nil, billing, nil, nil,
-		nil, nil, false).Handler()
+	api := New(quiet, signer, Clients{Auth: &fakeAuth{session: session}, Billing: billing}, false).Handler()
 
 	rec := call(api, "GET", "/v1/plans", "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"amount":2900,"currency":"USD"`) {
@@ -92,8 +91,7 @@ func (f *fakeBilling) ReceivePaymentEvent(
 // site that tries the same is stopped.
 func TestPaymentWebhook(t *testing.T) {
 	billing := &fakeBilling{}
-	api := New(quiet, signer, &fakeAuth{}, nil, nil, nil, nil, billing, nil, nil,
-		nil, nil, false).Handler()
+	api := New(quiet, signer, Clients{Auth: &fakeAuth{}, Billing: billing}, false).Handler()
 
 	const body = `{"id": "evt_1",  "type": "charge.succeeded"}`
 	rec := call(api, "POST", "/v1/webhooks/payfake", body, "Payfake-Signature", "t=1,v1=ab")

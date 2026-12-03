@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/dev-marker/pulse/api"
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
@@ -180,13 +181,16 @@ func coded(code connect.Code, msg string) error {
 func newAPI(
 	auth identityv1connect.AuthServiceClient, members identityv1connect.MemberServiceClient, secure bool,
 ) http.Handler {
-	return New(quiet, signer, auth, members, nil, nil, nil, nil, nil, nil,
-		nil, nil, secure).Handler()
+	return New(quiet, signer, Clients{Auth: auth, Members: members}, secure).Handler()
 }
 
 // call sends one request to the API, with any headers, and returns the response.
+// A body is JSON, unless a header says otherwise.
 func call(api http.Handler, method, path, body string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
@@ -221,8 +225,8 @@ func TestStatuses(t *testing.T) {
 		{"taken", signUp, coded(connect.CodeAlreadyExists, "slug taken"), 409, "slug taken"},
 		{"too many attempts", logIn, slow, 429, "too many attempts"},
 		{"identity is down", logIn, coded(connect.CodeUnavailable, "dial 10.0.0.7"), 503, "Unavailable"},
-		{"identity is slow", logIn, coded(connect.CodeDeadlineExceeded, "2s"), 504, "Gateway Timeout"},
-		{"a bug", logIn, errors.New("nil pointer"), 500, "Internal Server Error"},
+		{"identity is slow", logIn, coded(connect.CodeDeadlineExceeded, "2s"), 504, "Timed out"},
+		{"a bug", logIn, errors.New("nil pointer"), 500, "Internal error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -254,15 +258,15 @@ func TestBadBody(t *testing.T) {
 	for _, body := range bodies {
 		auth := &fakeAuth{}
 		rec := call(newAPI(auth, nil, false), "POST", "/v1/signup", body)
-		var p problem
+		var p api.Problem
 		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
 			t.Fatal(err)
 		}
 		if rec.Code != http.StatusBadRequest || auth.calls != 0 {
 			t.Fatalf("body %q: got %d, and %d calls to identity", body, rec.Code, auth.calls)
 		}
-		if id := rec.Header().Get("X-Request-Id"); id == "" || p.RequestID != id {
-			t.Fatalf("body %q: request ID %q in the body, %q in the header", body, p.RequestID, id)
+		if id := rec.Header().Get("X-Request-Id"); id == "" || value(p.RequestId) != id {
+			t.Fatalf("body %q: request ID %q in the body, %q in the header", body, value(p.RequestId), id)
 		}
 	}
 }

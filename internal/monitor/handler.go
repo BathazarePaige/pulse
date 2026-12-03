@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -13,6 +14,7 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
+	"github.com/dev-marker/pulse/internal/platform/paging"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -113,22 +115,37 @@ func (h *Handler) GetMonitor(
 	return &monitorv1.GetMonitorResponse{Monitor: toProto(m)}, nil
 }
 
-// ListMonitors returns the organization's monitors, oldest first.
+// ListMonitors returns a page of the organization's monitors, oldest first.
 func (h *Handler) ListMonitors(
 	ctx context.Context, req *monitorv1.ListMonitorsRequest,
 ) (*monitorv1.ListMonitorsResponse, error) {
-	monitors, err := h.store.List(ctx)
+	size, err := paging.Size(req.GetPageSize())
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	// The first page starts after the nil UUID, which every real ID is above.
+	last, _, err := paging.Last(req.GetPageToken())
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	// One more than the page holds says whether there's a page after it.
+	monitors, err := h.store.List(ctx, last, size+1)
 	if err != nil {
 		return nil, coded(err)
 	}
 	res := &monitorv1.ListMonitorsResponse{}
+	if len(monitors) > size {
+		monitors = monitors[:size]
+		res.NextPageToken = paging.Token(monitors[size-1].ID)
+	}
 	for _, m := range monitors {
 		res.Monitors = append(res.Monitors, toProto(m))
 	}
 	return res, nil
 }
 
-// UpdateMonitor checks the new settings, and stores them in place of the old.
+// UpdateMonitor changes the settings a request names, or all of them when it
+// names none, checks the result, and stores it.
 func (h *Handler) UpdateMonitor(
 	ctx context.Context, req *monitorv1.UpdateMonitorRequest,
 ) (*monitorv1.UpdateMonitorResponse, error) {
@@ -136,19 +153,44 @@ func (h *Handler) UpdateMonitor(
 	if err != nil {
 		return nil, invalid("id must be a UUID")
 	}
-	set, err := settingsOf(req)
-	if err != nil {
-		return nil, err
+	for _, f := range req.GetFields() {
+		if !slices.Contains(settable, f) {
+			return nil, invalid(fmt.Sprintf("fields: %q isn't a setting", f))
+		}
 	}
-	if err := h.allowed(ctx, &set, req.GetIntervalSeconds() != 0); err != nil {
-		return nil, err
+	changes := func(f string) bool {
+		return len(req.GetFields()) == 0 || slices.Contains(req.GetFields(), f)
 	}
-	m, err := h.store.Update(ctx, id, set)
+	m, err := h.store.Change(ctx, id, func(set Settings) (Settings, error) {
+		if changes("name") {
+			set.Name = req.GetName()
+		}
+		if changes("url") {
+			set.URL = req.GetUrl()
+		}
+		if changes("interval_seconds") {
+			set.Interval = time.Duration(req.GetIntervalSeconds()) * time.Second
+		}
+		if changes("timeout_seconds") {
+			set.Timeout = time.Duration(req.GetTimeoutSeconds()) * time.Second
+		}
+		if changes("expected_status") {
+			set.ExpectedStatus = int(req.GetExpectedStatus())
+		}
+		set, err := valid(set)
+		if err != nil || !changes("interval_seconds") {
+			return set, err
+		}
+		return set, h.allowed(ctx, &set, req.GetIntervalSeconds() != 0)
+	})
 	if err != nil {
 		return nil, coded(err)
 	}
 	return &monitorv1.UpdateMonitorResponse{Monitor: toProto(m)}, nil
 }
+
+// settable is every setting an update can name in its fields.
+var settable = []string{"name", "url", "interval_seconds", "timeout_seconds", "expected_status"}
 
 // PauseMonitor takes a monitor off the schedule.
 func (h *Handler) PauseMonitor(

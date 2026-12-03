@@ -80,11 +80,12 @@ func (s *Store) Monitor(ctx context.Context, id uuid.UUID) (Monitor, error) {
 	})
 }
 
-// List returns the monitors of the tenant in ctx, oldest first.
-func (s *Store) List(ctx context.Context) ([]Monitor, error) {
+// List returns a page of the monitors of the tenant in ctx, oldest first: at
+// most n of them, the ones after the monitor with the ID last.
+func (s *Store) List(ctx context.Context, last uuid.UUID, n int) ([]Monitor, error) {
 	var monitors []Monitor
 	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
-		rows, err := q.ListMonitors(ctx, org)
+		rows, err := q.ListMonitors(ctx, db.ListMonitorsParams{TenantID: org, After: last, Limit: int32(n)})
 		for _, row := range rows {
 			monitors = append(monitors, fromRow(row))
 		}
@@ -95,8 +96,24 @@ func (s *Store) List(ctx context.Context) ([]Monitor, error) {
 
 // Update replaces a monitor's settings, or returns ErrNotFound.
 func (s *Store) Update(ctx context.Context, id uuid.UUID, set Settings) (Monitor, error) {
+	return s.Change(ctx, id, func(Settings) (Settings, error) { return set, nil })
+}
+
+// Change locks a monitor, hands its settings to change, and stores what change
+// returns. Two changes to one monitor take turns, so neither undoes the other.
+func (s *Store) Change(
+	ctx context.Context, id uuid.UUID, change func(Settings) (Settings, error),
+) (Monitor, error) {
 	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
-		row, err := q.UpdateMonitor(ctx, db.UpdateMonitorParams{
+		row, err := q.LockMonitor(ctx, db.LockMonitorParams{TenantID: org, ID: id})
+		if err != nil {
+			return row, err
+		}
+		set, err := change(fromRow(row).Settings)
+		if err != nil {
+			return row, err
+		}
+		row, err = q.UpdateMonitor(ctx, db.UpdateMonitorParams{
 			TenantID: org, ID: id, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
 			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
 		})

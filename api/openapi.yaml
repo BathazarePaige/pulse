@@ -1,0 +1,527 @@
+openapi: 3.0.3
+info:
+  title: Pulse API
+  version: 1.0.0
+  description: |
+    Pulse watches your web addresses. This API lets your own programs do what
+    your team does in Pulse: add monitors, change them, and read their checks.
+
+    Authenticate with an API key, in a header: `Authorization: Bearer pulse_...`.
+    Make one in Pulse's settings, and give it only the permissions it needs.
+
+    Every error is a problem document (RFC 9457), with the content type
+    `application/problem+json`. Its `type` never changes, so test that, not
+    the words in `detail`.
+
+    Lists come in pages. Ask for the next one with the `next_cursor` of the
+    page before. There's no `next_cursor` on the last page.
+
+    What we promise: everything under /v1 keeps working for as long as v1 is
+    served. We may add operations, optional parameters, and fields to what we
+    send, so ignore fields you don't know. We never remove or rename anything,
+    change a field's type, or accept less than we did. A change that needs to
+    do that is a new version, /v2, served beside /v1 for at least a year. An
+    operation we mean to remove is marked deprecated here first, and every
+    answer it gives says so in its Deprecation and Sunset headers.
+servers:
+  - url: http://localhost:8080
+security:
+  - apiKey: []
+  - session: []
+tags:
+  - name: monitors
+    description: The addresses Pulse watches for you.
+  - name: checks
+    description: Every visit Pulse made to an address, and what it found.
+
+paths:
+  /v1/monitors:
+    get:
+      operationId: listMonitors
+      summary: List monitors, oldest first
+      description: Needs the permission monitors:read.
+      tags: [monitors]
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of monitors.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonitorPage"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createMonitor
+      summary: Watch a new address
+      description: Needs the permission monitors:write.
+      tags: [monitors]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewMonitor"
+      responses:
+        "201":
+          description: The new monitor. Its first check comes within one interval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/monitors/{monitor_id}:
+    parameters:
+      - $ref: "#/components/parameters/monitorId"
+    get:
+      operationId: getMonitor
+      summary: Get one monitor
+      description: Needs the permission monitors:read.
+      tags: [monitors]
+      responses:
+        "200":
+          description: The monitor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateMonitor
+      summary: Change some of a monitor's settings
+      description: |
+        Needs the permission monitors:write. Only the settings you send change.
+      tags: [monitors]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitorChanges"
+      responses:
+        "200":
+          description: The monitor, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: replaceMonitor
+      summary: Replace all of a monitor's settings
+      description: |
+        Needs the permission monitors:write. Deprecated: a setting you leave out
+        goes back to its default, including any setting we add later. Use PATCH.
+      deprecated: true
+      x-deprecated-on: "2026-12-22"
+      x-sunset: "2027-12-31"
+      tags: [monitors]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewMonitor"
+      responses:
+        "200":
+          description: The monitor, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteMonitor
+      summary: Stop watching an address, and forget its checks
+      description: Needs the permission monitors:write.
+      tags: [monitors]
+      responses:
+        "204":
+          description: It's gone.
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/monitors/{monitor_id}/pause:
+    parameters:
+      - $ref: "#/components/parameters/monitorId"
+    post:
+      operationId: pauseMonitor
+      summary: Stop checking for now
+      description: Needs the permission monitors:write.
+      tags: [monitors]
+      responses:
+        "200":
+          description: The paused monitor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/monitors/{monitor_id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/monitorId"
+    post:
+      operationId: resumeMonitor
+      summary: Start checking again
+      description: Needs the permission monitors:write.
+      tags: [monitors]
+      responses:
+        "200":
+          description: The monitor, back on its schedule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Monitor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/monitors/{monitor_id}/checks:
+    parameters:
+      - $ref: "#/components/parameters/monitorId"
+    get:
+      operationId: listChecks
+      summary: List a monitor's checks, newest first
+      description: Needs the permission monitors:read.
+      tags: [checks]
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of checks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckPage"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: runCheck
+      summary: Check the address now, and wait for the result
+      description: Needs the permission monitors:write.
+      tags: [checks]
+      responses:
+        "201":
+          description: What the check found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Check"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An API key, made in Pulse's settings. It starts with pulse_.
+    session:
+      type: apiKey
+      in: cookie
+      name: pulse_session
+      description: Pulse's own pages. Your programs use an API key.
+
+  parameters:
+    monitorId:
+      name: monitor_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    limit:
+      name: limit
+      in: query
+      description: How many to send in one page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    cursor:
+      name: cursor
+      in: query
+      description: |
+        Where the page starts: the next_cursor of the page before. It's opaque.
+        Send it back as it is, and don't build one, read one, or keep one for long.
+      schema:
+        type: string
+        maxLength: 64
+
+  schemas:
+    Monitor:
+      type: object
+      required: [id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status,
+        checked_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Acme shop
+        url:
+          type: string
+          example: https://shop.acme.test/health
+        interval_seconds:
+          type: integer
+          description: How often we check.
+        timeout_seconds:
+          type: integer
+          description: How long one check may take.
+        expected_status:
+          type: integer
+          description: The status code that counts as up. Zero means any 2xx.
+        paused:
+          type: boolean
+        status:
+          type: string
+          enum: [unknown, up, down]
+          description: What the latest check found. Unknown before the first one.
+        checked_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the latest check started. Null before the first one.
+        created_at:
+          type: string
+          format: date-time
+
+    NewMonitor:
+      type: object
+      additionalProperties: false
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Acme shop
+        url:
+          type: string
+          maxLength: 2048
+          pattern: "^https?://"
+          example: https://shop.acme.test/health
+        interval_seconds:
+          type: integer
+          minimum: 30
+          maximum: 86400
+          description: How often to check. Your plan sets the shortest. 60 when it's left out.
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: How long one check may take. 10 when it's left out.
+        expected_status:
+          type: integer
+          minimum: 0
+          maximum: 599
+          description: The status code that counts as up. Zero, or left out, means any 2xx.
+
+    MonitorChanges:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        url:
+          type: string
+          maxLength: 2048
+          pattern: "^https?://"
+        interval_seconds:
+          type: integer
+          minimum: 30
+          maximum: 86400
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 20
+        expected_status:
+          type: integer
+          minimum: 0
+          maximum: 599
+
+    MonitorPage:
+      type: object
+      required: [monitors]
+      properties:
+        monitors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Monitor"
+        next_cursor:
+          type: string
+          description: The next page's cursor. Left out on the last page.
+
+    Check:
+      type: object
+      required: [id, started_at, up, status_code, timings_ms]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+        up:
+          type: boolean
+        status_code:
+          type: integer
+          description: Zero when no answer came at all.
+        error:
+          type: string
+          description: Why it's down, in words a person can act on.
+        skipped:
+          type: boolean
+          description: The check didn't run, and error says why.
+        remote_address:
+          type: string
+          description: The address we really connected to.
+        timings_ms:
+          $ref: "#/components/schemas/Timings"
+
+    Timings:
+      type: object
+      description: Where the time went, in milliseconds.
+      required: [dns, connect, tls, first_byte, total]
+      properties:
+        dns: { type: number }
+        connect: { type: number }
+        tls: { type: number }
+        first_byte: { type: number }
+        total: { type: number }
+
+    CheckPage:
+      type: object
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Check"
+        next_cursor:
+          type: string
+          description: The next page's cursor. Left out on the last page.
+
+    Problem:
+      type: object
+      description: What went wrong, as RFC 9457 describes it.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: What kind of problem this is. It never changes.
+          example: https://pulse.test/problems/forbidden
+        title:
+          type: string
+          description: The same words for every problem of this type.
+          example: Forbidden
+        status:
+          type: integer
+          example: 403
+        detail:
+          type: string
+          description: What went wrong this time.
+          example: this needs the permission monitors:write
+        instance:
+          type: string
+          description: The path that was asked for.
+        request_id:
+          type: string
+          description: Quote it when you ask us about this request.
+        errors:
+          type: array
+          description: Each part of the request that's wrong, and why.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        entitlement:
+          type: string
+          description: The limit of the plan that this would go past.
+          example: monitors
+        upgrade:
+          type: string
+          description: What would allow it.
+
+    FieldError:
+      type: object
+      required: [field, problem]
+      properties:
+        field:
+          type: string
+          example: interval_seconds
+        problem:
+          type: string
+          example: number must be at least 30
+
+  responses:
+    BadRequest:
+      description: Something in the request is wrong, and errors says what.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: No API key, or one that isn't valid any more.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PaymentRequired:
+      description: The plan doesn't allow this, or the account is suspended.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: The key doesn't have the permission this needs, and detail names it.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: There's no such thing, or it belongs to somebody else.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

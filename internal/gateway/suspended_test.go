@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"uuid"
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
@@ -45,8 +46,7 @@ func (owing) AttachPaymentMethod(
 func TestSuspendedOrganization(t *testing.T) {
 	session := ada(true)
 	session.Suspended = true
-	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, nil, owing{}, nil, nil,
-		nil, nil, false).Handler()
+	api := New(quiet, signer, Clients{Auth: &fakeAuth{session: session}, Billing: owing{}}, false).Handler()
 	tests := []struct {
 		route string
 		want  int
@@ -58,7 +58,7 @@ func TestSuspendedOrganization(t *testing.T) {
 		{"PUT /v1/payment-method", 204},
 		{"GET /v1/monitors", 402},
 		{"POST /v1/monitors", 402},
-		{"POST /v1/monitors/a-monitor/checks", 402},
+		{"POST /v1/monitors/" + uuid.NewV7().String() + "/checks", 402},
 		{"GET /v1/members", 402},
 		{"POST /v1/invitations", 402},
 		{"PUT /v1/subscription/price", 402},
@@ -67,7 +67,7 @@ func TestSuspendedOrganization(t *testing.T) {
 	for _, tt := range tests {
 		method, path, _ := strings.Cut(tt.route, " ")
 		rec := call(api, method, path, `{"token":"tok_visa"}`, "Cookie", "pulse_session=adas-token")
-		paymentRequired := strings.Contains(rec.Body.String(), "payment_required")
+		paymentRequired := strings.Contains(rec.Body.String(), "payment-required")
 		if rec.Code != tt.want || tt.want == 402 && !paymentRequired {
 			t.Errorf("%s: got %d %s, want %d", tt.route, rec.Code, rec.Body, tt.want)
 		}

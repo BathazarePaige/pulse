@@ -10,6 +10,27 @@ import (
 	"uuid"
 )
 
+type ApiKey struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Prefix     string
+	SecretHash []byte
+	OldHash    []byte
+	OldUntil   *time.Time
+	Scopes     []string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	RevokedAt  *time.Time
+}
+
+type ApiKeyPrefix struct {
+	Prefix   string
+	TenantID uuid.UUID
+}
+
 type EmailToken struct {
 	TokenHash []byte
 	UserID    uuid.UUID

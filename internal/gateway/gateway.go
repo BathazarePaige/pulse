@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/dev-marker/pulse/api"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
@@ -29,6 +30,7 @@ type API struct {
 	members  identityv1connect.MemberServiceClient
 	roles    identityv1connect.RoleServiceClient
 	sso      identityv1connect.SSOServiceClient
+	keys     identityv1connect.APIKeyServiceClient
 	monitors monitorv1connect.MonitorServiceClient
 	billing  billingv1connect.BillingServiceClient
 	plans    entitlementsv1connect.EntitlementServiceClient
@@ -40,28 +42,28 @@ type API struct {
 	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
-// New returns the API. It reaches identity through auth, members, roles and sso,
-// the product through monitors, what they pay for through billing, what that
-// lets them do through plans, and what they've used through usage.
-func New(
-	log *slog.Logger,
-	tokens *authn.Signer,
-	auth identityv1connect.AuthServiceClient,
-	members identityv1connect.MemberServiceClient,
-	roles identityv1connect.RoleServiceClient,
-	sso identityv1connect.SSOServiceClient,
-	monitors monitorv1connect.MonitorServiceClient,
-	billing billingv1connect.BillingServiceClient,
-	plans entitlementsv1connect.EntitlementServiceClient,
-	usage meteringv1connect.MeteringServiceClient,
-	notifications notifyv1connect.NotificationServiceClient,
-	webhooks webhooksv1connect.WebhookServiceClient,
-	secure bool,
-) *API {
+// Clients is every service the gateway calls. A test fills in the ones it needs.
+type Clients struct {
+	Auth          identityv1connect.AuthServiceClient
+	Members       identityv1connect.MemberServiceClient
+	Roles         identityv1connect.RoleServiceClient
+	SSO           identityv1connect.SSOServiceClient
+	Keys          identityv1connect.APIKeyServiceClient // API keys: made by people, used by programs
+	Monitors      monitorv1connect.MonitorServiceClient
+	Billing       billingv1connect.BillingServiceClient
+	Plans         entitlementsv1connect.EntitlementServiceClient
+	Usage         meteringv1connect.MeteringServiceClient
+	Notifications notifyv1connect.NotificationServiceClient
+	Webhooks      webhooksv1connect.WebhookServiceClient
+}
+
+// New returns the API. It signs internal tokens with tokens, and calls the
+// services in c. A client a test leaves out is nil.
+func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 	return &API{
-		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
-		monitors: monitors, billing: billing, plans: plans, usage: usage, notifications: notifications,
-		webhooks: webhooks, secure: secure,
+		log: log, tokens: tokens, auth: c.Auth, members: c.Members, roles: c.Roles, sso: c.SSO,
+		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
+		notifications: c.Notifications, webhooks: c.Webhooks, secure: secure,
 	}
 }
 
@@ -96,15 +98,6 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sso/{slug}/start", a.anonymous(a.startSSO))
 	mux.HandleFunc("GET /v1/sso/callback", a.anonymous(a.finishSSO))
 	mux.HandleFunc("GET /v1/sso/done", a.identify(a.signedIn))
-	mux.HandleFunc("GET /v1/monitors", a.identify(a.listMonitors))
-	mux.HandleFunc("POST /v1/monitors", a.identify(a.createMonitor))
-	mux.HandleFunc("GET /v1/monitors/{id}", a.identify(a.getMonitor))
-	mux.HandleFunc("PUT /v1/monitors/{id}", a.identify(a.updateMonitor))
-	mux.HandleFunc("DELETE /v1/monitors/{id}", a.identify(a.deleteMonitor))
-	mux.HandleFunc("POST /v1/monitors/{id}/pause", a.identify(a.pauseMonitor))
-	mux.HandleFunc("POST /v1/monitors/{id}/resume", a.identify(a.resumeMonitor))
-	mux.HandleFunc("GET /v1/monitors/{id}/checks", a.identify(a.listChecks))
-	mux.HandleFunc("POST /v1/monitors/{id}/checks", a.identify(a.runCheck))
 	mux.HandleFunc("GET /v1/plans", a.anonymous(a.listPlans))
 	mux.HandleFunc("GET /v1/subscription", a.identify(a.getSubscription))
 	mux.HandleFunc("POST /v1/subscription/start", a.identify(a.startSubscription))
@@ -137,6 +130,23 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/webhook-endpoints/{id}/messages/{message}", a.identify(a.listAttempts))
 	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/messages/{message}/resend", a.identify(a.resend))
 	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/recover", a.identify(a.recoverSince))
+	mux.HandleFunc("GET /v1/api-keys", a.identify(a.listKeys))
+	mux.HandleFunc("POST /v1/api-keys", a.identify(a.createKey))
+	mux.HandleFunc("POST /v1/api-keys/{id}/rotate", a.identify(a.rotateKey))
+	mux.HandleFunc("DELETE /v1/api-keys/{id}", a.identify(a.revokeKey))
+	mux.HandleFunc("GET /v1/openapi.yaml", a.contract)
+
+	// The public contract: one implementation of each operation, reached with
+	// a key or a session, checked against the document before it runs.
+	doc := loadContract()
+	strict := api.NewStrictHandlerWithOptions(a, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: a.badRequest, ResponseErrorHandlerFunc: a.fail,
+	})
+	api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		Middlewares:      []api.MiddlewareFunc{checked(doc), a.caller, deprecations(doc)},
+		ErrorHandlerFunc: a.badRequest,
+	})
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()
@@ -144,7 +154,13 @@ func (a *API) Handler() http.Handler {
 		err := errors.New("this request came from another site")
 		a.fail(w, r, connect.NewError(connect.CodePermissionDenied, err))
 	}))
-	return a.observe(csrf.Handler(mux))
+	return a.observe(csrf.Handler(routed(mux)))
+}
+
+// badRequest is a request the contract's own code couldn't read: a parameter
+// of the wrong type, or a body that isn't JSON.
+func (a *API) badRequest(w http.ResponseWriter, r *http.Request, err error) {
+	answer(w, r, invalidRequest, err.Error(), nil)
 }
 
 // decode reads one JSON object of at most a megabyte, and refuses fields it doesn't know.

@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// API keys: how a program calls Pulse's public API without a person's
+// session. A key belongs to the organization, not to whoever made it.
+service APIKeyService {
+  // CreateAPIKey makes a key, and answers with its secret. It's the only time
+  // anybody sees it.
+  rpc CreateAPIKey(CreateAPIKeyRequest) returns (CreateAPIKeyResponse) {
+    option (pulse.authz.v1.requires) = "apikeys:manage";
+  }
+  // ListAPIKeys returns every key the organization has made, newest first,
+  // without their secrets.
+  rpc ListAPIKeys(ListAPIKeysRequest) returns (ListAPIKeysResponse) {
+    option (pulse.authz.v1.requires) = "apikeys:manage";
+  }
+  // RotateAPIKey gives a key a new secret. The old one keeps working for the
+  // overlap, so the programs that use it can move over.
+  rpc RotateAPIKey(RotateAPIKeyRequest) returns (RotateAPIKeyResponse) {
+    option (pulse.authz.v1.requires) = "apikeys:manage";
+  }
+  // RevokeAPIKey stops a key, from the next request on.
+  rpc RevokeAPIKey(RevokeAPIKeyRequest) returns (RevokeAPIKeyResponse) {
+    option (pulse.authz.v1.requires) = "apikeys:manage";
+  }
+  // LookupAPIKey is the gateway asking whose key a request carries. Like a
+  // session lookup, it comes before anybody knows the tenant.
+  rpc LookupAPIKey(LookupAPIKeyRequest) returns (LookupAPIKeyResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+}
+
+message APIKey {
+  string id = 1;
+  string name = 2;
+  // The part of the key anybody may see: pulse_ and twelve letters.
+  string prefix = 3;
+  // What it may do: permissions from the list roles use.
+  repeated string scopes = 4;
+  // The user who made it.
+  string created_by = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // To the minute. A key nobody has used for months is a key to revoke.
+  google.protobuf.Timestamp last_used_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+  google.protobuf.Timestamp revoked_at = 9;
+  // When the secret before the latest rotation stops working.
+  google.protobuf.Timestamp old_secret_until = 10;
+}
+
+message CreateAPIKeyRequest {
+  // What it's for, so whoever finds it in the list knows.
+  string name = 1;
+  repeated string scopes = 2;
+  // Empty means until it's revoked.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message CreateAPIKeyResponse {
+  APIKey key = 1;
+  // The whole key, prefix and secret. We keep only its hash.
+  string secret = 2;
+}
+
+message ListAPIKeysRequest {}
+
+message ListAPIKeysResponse {
+  repeated APIKey keys = 1;
+}
+
+message RotateAPIKeyRequest {
+  string id = 1;
+  // How long the old secret keeps working, at most a week. A day when it's
+  // left out, and zero stops it at once.
+  optional int32 overlap_seconds = 2;
+}
+
+message RotateAPIKeyResponse {
+  APIKey key = 1;
+  string secret = 2;
+}
+
+message RevokeAPIKeyRequest {
+  string id = 1;
+}
+
+message RevokeAPIKeyResponse {
+  APIKey key = 1;
+}
+
+message LookupAPIKeyRequest {
+  // The whole key, as the request carried it.
+  string key = 1;
+}
+
+message LookupAPIKeyResponse {
+  // Whose it is, and what it may do.
+  string organization_id = 1;
+  string prefix = 2;
+  repeated string scopes = 3;
+  // Billing has suspended the organization.
+  bool suspended = 4;
+}

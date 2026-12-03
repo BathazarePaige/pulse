@@ -115,11 +115,21 @@ func (q *Queries) GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor
 }
 
 const listMonitors = `-- name: ListMonitors :many
-SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since FROM monitors WHERE tenant_id = $1 ORDER BY id
+SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since FROM monitors
+WHERE tenant_id = $1 AND id > $3
+ORDER BY id
+LIMIT $2
 `
 
-func (q *Queries) ListMonitors(ctx context.Context, tenantID uuid.UUID) ([]Monitor, error) {
-	rows, err := q.db.Query(ctx, listMonitors, tenantID)
+type ListMonitorsParams struct {
+	TenantID uuid.UUID
+	Limit    int32
+	After    uuid.UUID
+}
+
+// A page of monitors, oldest first: the ones after the last of the page before.
+func (q *Queries) ListMonitors(ctx context.Context, arg ListMonitorsParams) ([]Monitor, error) {
+	rows, err := q.db.Query(ctx, listMonitors, arg.TenantID, arg.Limit, arg.After)
 	if err != nil {
 		return nil, err
 	}
