@@ -19,7 +19,11 @@ import (
 	"github.com/dev-marker/pulse/internal/gateway"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
+	"github.com/dev-marker/pulse/internal/platform/ratelimit"
+	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -34,7 +38,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("gateway", ":8080", os.Getenv,
 		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
-		config.Metering, config.Notify)
+		config.Metering, config.Notify, config.Redis, config.NATS)
 	if err != nil {
 		return err
 	}
@@ -64,12 +68,28 @@ func run() error {
 	}
 	tokens := authn.NewSigner(key)
 
+	// Every copy of the gateway takes from the same buckets, in Redis. What a
+	// plan allows comes from entitlements, and is forgotten the moment it changes.
+	rdb, err := redis.Open(ctx, cfg.RedisURL, ratelimit.Quick)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+	bus, err := events.Connect(cfg.NATSURL, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer bus.Close()
+	allowed := entitled.New(plans, log)
+
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
+	srv.Go("entitlements", allowed.Watch(bus))
 	api := gateway.New(log, tokens, gateway.Clients{
 		Auth: auth, Members: members, Roles: roles, SSO: sso, Keys: keys, Monitors: monitors,
 		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
-	}, cfg.Env == "prod")
+		Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
+	}, cfg.Env == "prod").Behind(cfg.TrustedProxies)
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

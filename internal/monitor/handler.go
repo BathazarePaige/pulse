@@ -14,6 +14,7 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
+	"github.com/dev-marker/pulse/internal/platform/idempotency"
 	"github.com/dev-marker/pulse/internal/platform/paging"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -70,15 +71,18 @@ func (h *Handler) CreateMonitor(
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.store.Create(ctx, set, most.Value)
-	if errors.Is(err, ErrLimit) {
+	once := idempotency.For(req.GetIdempotencyKey(), req)
+	m, replayed, err := h.store.CreateOnce(ctx, set, most.Value, once)
+	switch {
+	case errors.Is(err, ErrLimit):
 		msg := fmt.Sprintf("the %s plan allows %d monitors", most.Plan, most.Value)
 		return nil, entitled.Refuse(entitled.Monitors, msg)
-	}
-	if err != nil {
+	case errors.Is(err, idempotency.ErrReused):
+		return nil, connect.NewError(connect.CodeAlreadyExists, err)
+	case err != nil:
 		return nil, coded(err)
 	}
-	return &monitorv1.CreateMonitorResponse{Monitor: toProto(m)}, nil
+	return &monitorv1.CreateMonitorResponse{Monitor: toProto(m), Replayed: replayed}, nil
 }
 
 // allowed holds settings to what the organization's plan allows. A monitor

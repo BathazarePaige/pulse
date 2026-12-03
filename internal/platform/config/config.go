@@ -50,6 +50,7 @@ type Config struct {
 	WebhookRetries  []time.Duration  // notify: after a failed webhook, how long until each next try
 	WebhookDisable  time.Duration    // notify: failing this long without a success turns an endpoint off
 	WebhookOverlap  time.Duration    // notify: how long the old secret still signs after a rotation
+	TrustedProxies  []netip.Prefix   // gateway: the proxies whose X-Forwarded-For it believes
 }
 
 // A Need is something a service can't start without in prod.
@@ -168,6 +169,22 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 			continue
 		}
 		c.EgressAllow = append(c.EgressAllow, allowed)
+	}
+	// The load balancers in front of the gateway, as addresses or ranges. None
+	// means the connection's own address is the client's.
+	for proxy := range strings.SplitSeq(getenv("TRUSTED_PROXIES"), ",") {
+		if proxy == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(proxy)
+		if addr, aerr := netip.ParseAddr(proxy); err != nil && aerr == nil {
+			prefix, err = addr.Prefix(addr.BitLen())
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("TRUSTED_PROXIES: %w", err))
+			continue
+		}
+		c.TrustedProxies = append(c.TrustedProxies, prefix)
 	}
 	switch c.Env {
 	case "dev":

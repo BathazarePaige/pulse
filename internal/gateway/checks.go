@@ -37,11 +37,11 @@ func (a *API) ListChecks(
 	if err != nil {
 		return nil, err
 	}
-	page := api.ListChecks200JSONResponse{Checks: []api.Check{}, NextCursor: some(res.GetNextPageToken())}
+	page := api.CheckPage{Checks: []api.Check{}, NextCursor: some(res.GetNextPageToken())}
 	for _, c := range res.GetChecks() {
 		page.Checks = append(page.Checks, publicCheck(c))
 	}
-	return page, nil
+	return api.ListChecks200JSONResponse{Body: page}, nil
 }
 
 // checkPatience is what a check by hand may take: the longest timeout a
@@ -57,5 +57,5 @@ func (a *API) RunCheck(
 	if err != nil {
 		return nil, err
 	}
-	return api.RunCheck201JSONResponse(publicCheck(res.GetCheck())), nil
+	return api.RunCheck201JSONResponse{Body: publicCheck(res.GetCheck())}, nil
 }

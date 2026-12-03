@@ -16,6 +16,14 @@ info:
     Lists come in pages. Ask for the next one with the `next_cursor` of the
     page before. There's no `next_cursor` on the last page.
 
+    Every key takes from two token buckets: its own, and its organization's.
+    How big they are and how fast they fill comes from your plan. Every answer
+    says how they stand in its `RateLimit-Policy` and `RateLimit` headers. An
+    empty bucket is a 429, with a `Retry-After` that says how long to wait.
+
+    Send an `Idempotency-Key` with every request that creates something, and
+    send the same key again when you retry it. We do the work once.
+
     What we promise: everything under /v1 keeps working for as long as v1 is
     served. We may add operations, optional parameters, and fields to what we
     send, so ignore fields you don't know. We never remove or rename anything,
@@ -47,6 +55,9 @@ paths:
       responses:
         "200":
           description: A page of monitors.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -55,11 +66,16 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     post:
       operationId: createMonitor
       summary: Watch a new address
-      description: Needs the permission monitors:write.
+      description: |
+        Needs the permission monitors:write. Send an Idempotency-Key, and a
+        retry can never make a second monitor.
       tags: [monitors]
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
         required: true
         content:
@@ -69,6 +85,10 @@ paths:
       responses:
         "201":
           description: The new monitor. Its first check comes within one interval.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
+            Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
             application/json:
               schema:
@@ -77,6 +97,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /v1/monitors/{monitor_id}:
     parameters:
@@ -89,6 +111,9 @@ paths:
       responses:
         "200":
           description: The monitor.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -98,6 +123,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     patch:
       operationId: updateMonitor
       summary: Change some of a monitor's settings
@@ -113,6 +139,9 @@ paths:
       responses:
         "200":
           description: The monitor, as it is now.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -122,6 +151,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     put:
       operationId: replaceMonitor
       summary: Replace all of a monitor's settings
@@ -141,6 +171,9 @@ paths:
       responses:
         "200":
           description: The monitor, as it is now.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -150,6 +183,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     delete:
       operationId: deleteMonitor
       summary: Stop watching an address, and forget its checks
@@ -158,11 +192,15 @@ paths:
       responses:
         "204":
           description: It's gone.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /v1/monitors/{monitor_id}/pause:
     parameters:
@@ -175,6 +213,9 @@ paths:
       responses:
         "200":
           description: The paused monitor.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -184,6 +225,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /v1/monitors/{monitor_id}/resume:
     parameters:
@@ -196,6 +238,9 @@ paths:
       responses:
         "200":
           description: The monitor, back on its schedule.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -205,6 +250,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /v1/monitors/{monitor_id}/checks:
     parameters:
@@ -220,6 +266,9 @@ paths:
       responses:
         "200":
           description: A page of checks.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -229,14 +278,21 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     post:
       operationId: runCheck
       summary: Check the address now, and wait for the result
-      description: Needs the permission monitors:write.
+      description: |
+        Needs the permission monitors:write. It costs ten requests of your rate
+        limits, because we visit the address right now. Each call is a visit of
+        its own, so it takes no Idempotency-Key.
       tags: [checks]
       responses:
         "201":
           description: What the check found.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
           content:
             application/json:
               schema:
@@ -246,6 +302,7 @@ paths:
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
 components:
   securitySchemes:
@@ -259,7 +316,44 @@ components:
       name: pulse_session
       description: Pulse's own pages. Your programs use an API key.
 
+  headers:
+    RateLimitPolicy:
+      description: |
+        The buckets this request took from, each with how much it holds (q)
+        and the seconds it takes to fill (w), the way the IETF's RateLimit
+        draft writes them: `"key";q=40;w=4, "organization";q=100;w=4`.
+      schema:
+        type: string
+    RateLimit:
+      description: |
+        What's left in each bucket after this request (a), and the seconds
+        until it's full again (w): `"key";a=31;w=1, "organization";a=88;w=1`.
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before you try again.
+      schema:
+        type: integer
+        example: 1
+    IdempotentReplayed:
+      description: |
+        True when this is the answer to an earlier request with the same
+        Idempotency-Key. Nothing was done twice.
+      schema:
+        type: boolean
+
   parameters:
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        A key you make for this request, like a UUID, and send again with every
+        retry of it. The first request does the work; a retry gets the same
+        answer back. A key is yours for a day, and only your organization's.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     monitorId:
       name: monitor_id
       in: path
@@ -521,6 +615,23 @@ components:
             $ref: "#/components/schemas/Problem"
     NotFound:
       description: There's no such thing, or it belongs to somebody else.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: The Idempotency-Key was used before, for a different request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: |
+        A bucket is empty. Wait as long as Retry-After says, and try again.
+      headers:
+        RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+        RateLimit: { $ref: "#/components/headers/RateLimit" }
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
       content:
         application/problem+json:
           schema:

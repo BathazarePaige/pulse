@@ -63,3 +63,31 @@ func TestDeprecatedOperation(t *testing.T) {
 		t.Fatalf("PATCH says it's deprecated: %v", rec.Header())
 	}
 }
+
+// Every operation in the contract promises, on every answer that works, how
+// the buckets stand, and a 429 for when one is empty. A new operation that
+// forgets either one fails here, before any client trusts it.
+func TestEveryOperationIsLimited(t *testing.T) {
+	doc := loadContract()
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			for status, res := range op.Responses.Map() {
+				for _, h := range []string{"RateLimit-Policy", "RateLimit"} {
+					if strings.HasPrefix(status, "2") && res.Value.Headers[h] == nil {
+						t.Errorf("%s %s: its %s doesn't say %s", method, path, status, h)
+					}
+				}
+			}
+			res := op.Responses.Value("429")
+			if res == nil || res.Ref != "#/components/responses/TooManyRequests" {
+				t.Errorf("%s %s: no 429", method, path)
+			}
+		}
+	}
+	// A create takes an Idempotency-Key, and says when its answer is a replay.
+	create := doc.Paths.Value("/v1/monitors").Post
+	if create.Parameters.GetByInAndName("header", "Idempotency-Key") == nil ||
+		create.Responses.Value("201").Value.Headers["Idempotent-Replayed"] == nil {
+		t.Error("POST /v1/monitors: no Idempotency-Key, or no Idempotent-Replayed")
+	}
+}

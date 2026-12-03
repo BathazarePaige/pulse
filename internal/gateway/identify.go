@@ -60,7 +60,10 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 		case err != nil:
 			a.fail(w, r, err)
 		default:
-			next(w, r.WithContext(ctx))
+			r = r.WithContext(ctx)
+			if a.admit(w, r, policy{"person", "gateway:rate:user:" + sessionOf(r).GetUserId(), personLimit}) {
+				next(w, r)
+			}
 		}
 	}
 }

@@ -30,6 +30,11 @@ const (
 
 	ChecksPerPeriod = "checks_per_period" // checks a billing period includes
 	ChecksOverage   = "checks_overage"    // past them, checks run and are billed
+
+	APIRate  = "api_rate"      // API requests a second, for all of an organization's keys
+	APIBurst = "api_burst"     // how many of them at once
+	KeyRate  = "api_key_rate"  // API requests a second, for one key
+	KeyBurst = "api_key_burst" // how many of them at once
 )
 
 const (

@@ -37,13 +37,11 @@ func (a *API) ListMonitors(
 	if err != nil {
 		return nil, err
 	}
-	page := api.ListMonitors200JSONResponse{
-		Monitors: []api.Monitor{}, NextCursor: some(res.GetNextPageToken()),
-	}
+	page := api.MonitorPage{Monitors: []api.Monitor{}, NextCursor: some(res.GetNextPageToken())}
 	for _, m := range res.GetMonitors() {
 		page.Monitors = append(page.Monitors, publicMonitor(m))
 	}
-	return page, nil
+	return api.ListMonitors200JSONResponse{Body: page}, nil
 }
 
 func (a *API) CreateMonitor(
@@ -53,11 +51,14 @@ func (a *API) CreateMonitor(
 	res, err := a.monitors.CreateMonitor(ctx, &monitorv1.CreateMonitorRequest{
 		Name: in.Name, Url: in.Url, IntervalSeconds: int32(value(in.IntervalSeconds)),
 		TimeoutSeconds: int32(value(in.TimeoutSeconds)), ExpectedStatus: int32(value(in.ExpectedStatus)),
+		IdempotencyKey: value(req.Params.IdempotencyKey),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return api.CreateMonitor201JSONResponse(publicMonitor(res.GetMonitor())), nil
+	out := api.CreateMonitor201JSONResponse{Body: publicMonitor(res.GetMonitor())}
+	out.Headers.IdempotentReplayed = some(res.GetReplayed())
+	return out, nil
 }
 
 func (a *API) GetMonitor(
@@ -67,7 +68,7 @@ func (a *API) GetMonitor(
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMonitor200JSONResponse(publicMonitor(res.GetMonitor())), nil
+	return api.GetMonitor200JSONResponse{Body: publicMonitor(res.GetMonitor())}, nil
 }
 
 // UpdateMonitor changes the settings the body has, and no others. Each one it
@@ -100,7 +101,7 @@ func (a *API) UpdateMonitor(
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateMonitor200JSONResponse(publicMonitor(res.GetMonitor())), nil
+	return api.UpdateMonitor200JSONResponse{Body: publicMonitor(res.GetMonitor())}, nil
 }
 
 // ReplaceMonitor is the PUT our own pages used before there was a contract.
@@ -117,7 +118,7 @@ func (a *API) ReplaceMonitor(
 	if err != nil {
 		return nil, err
 	}
-	return api.ReplaceMonitor200JSONResponse(publicMonitor(res.GetMonitor())), nil
+	return api.ReplaceMonitor200JSONResponse{Body: publicMonitor(res.GetMonitor())}, nil
 }
 
 func (a *API) DeleteMonitor(
@@ -137,7 +138,7 @@ func (a *API) PauseMonitor(
 	if err != nil {
 		return nil, err
 	}
-	return api.PauseMonitor200JSONResponse(publicMonitor(res.GetMonitor())), nil
+	return api.PauseMonitor200JSONResponse{Body: publicMonitor(res.GetMonitor())}, nil
 }
 
 func (a *API) ResumeMonitor(
@@ -147,7 +148,7 @@ func (a *API) ResumeMonitor(
 	if err != nil {
 		return nil, err
 	}
-	return api.ResumeMonitor200JSONResponse(publicMonitor(res.GetMonitor())), nil
+	return api.ResumeMonitor200JSONResponse{Body: publicMonitor(res.GetMonitor())}, nil
 }
 
 // some is a pointer to v, or nil when v is its zero value: a field the JSON leaves out.

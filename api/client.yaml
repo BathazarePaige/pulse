@@ -1,0 +1,13 @@
+# make openapi, the other half: a Go client for the same contract, for our own
+# pulse tool and for any customer who writes Go. Its types are the ones above.
+package: api
+output: api/client.gen.go
+generate:
+  client: true
+output-options:
+  type-mapping:
+    string:
+      formats:
+        uuid: { type: uuid.UUID, import: uuid }
+    number:
+      default: { type: float64 }

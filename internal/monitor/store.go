@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dev-marker/pulse/internal/monitor/db"
+	"github.com/dev-marker/pulse/internal/platform/idempotency"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -54,23 +55,38 @@ func (s *Store) one(
 // them already: that's ErrLimit. Creates for one tenant take turns, so two at
 // once can't both see room for one more.
 func (s *Store) Create(ctx context.Context, set Settings, most int64) (Monitor, error) {
-	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
-		if err := q.LockMonitors(ctx, org); err != nil {
-			return db.Monitor{}, err
-		}
-		n, err := q.CountMonitors(ctx, org)
-		if err != nil || n >= most {
-			return db.Monitor{}, cmp.Or(err, ErrLimit)
-		}
-		row, err := q.CreateMonitor(ctx, db.CreateMonitorParams{
-			TenantID: org, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
-			TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
+	m, _, err := s.CreateOnce(ctx, set, most, idempotency.Request{})
+	return m, err
+}
+
+// CreateOnce is Create for a request that may come again. A key we've seen
+// creates nothing, and gets the monitor the first request made: replayed.
+func (s *Store) CreateOnce(
+	ctx context.Context, set Settings, most int64, req idempotency.Request,
+) (m Monitor, replayed bool, err error) {
+	err = tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		m, replayed, err = idempotency.Once(ctx, tx, req, func() (Monitor, error) {
+			if err := q.LockMonitors(ctx, org); err != nil {
+				return Monitor{}, err
+			}
+			n, err := q.CountMonitors(ctx, org)
+			if err != nil || n >= most {
+				return Monitor{}, cmp.Or(err, ErrLimit)
+			}
+			row, err := q.CreateMonitor(ctx, db.CreateMonitorParams{
+				TenantID: org, Name: set.Name, Url: set.URL, IntervalSeconds: seconds(set.Interval),
+				TimeoutSeconds: seconds(set.Timeout), ExpectedStatus: int32(set.ExpectedStatus),
+			})
+			if err != nil {
+				return Monitor{}, err
+			}
+			return fromRow(row), schedule(ctx, q, row)
 		})
-		if err != nil {
-			return row, err
-		}
-		return row, schedule(ctx, q, row)
+		return err
 	})
+	return m, replayed, err
 }
 
 // Monitor returns one monitor of the tenant in ctx, or ErrNotFound.

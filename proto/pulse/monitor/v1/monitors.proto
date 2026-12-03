@@ -92,10 +92,15 @@ message CreateMonitorRequest {
   int32 interval_seconds = 3;
   int32 timeout_seconds = 4;
   int32 expected_status = 5;
+  // The caller's Idempotency-Key, if it sent one: a request with a key we've
+  // seen gets the answer the first one got, and nothing is created twice.
+  string idempotency_key = 6;
 }
 
 message CreateMonitorResponse {
   Monitor monitor = 1;
+  // This is the answer to an earlier request with the same key.
+  bool replayed = 2;
 }
 
 message GetMonitorRequest {

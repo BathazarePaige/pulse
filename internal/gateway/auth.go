@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"io"
-	"net"
 	"net/http"
 	"time"
 
@@ -96,12 +95,9 @@ func (a *API) logIn(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
 		return
 	}
-	// The address the connection came from. Behind a load balancer, that becomes
-	// the address the balancer reports.
-	address, _, _ := net.SplitHostPort(r.RemoteAddr)
 	res, err := a.auth.LogIn(r.Context(), &identityv1.LogInRequest{
 		Email: in.Email, Password: in.Password,
-		OrganizationSlug: in.Organization, ClientAddress: address,
+		OrganizationSlug: in.Organization, ClientAddress: a.client(r).String(),
 	})
 	if err != nil {
 		a.fail(w, r, err)
@@ -128,9 +124,8 @@ func (a *API) finishLogIn(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
 		return
 	}
-	address, _, _ := net.SplitHostPort(r.RemoteAddr)
 	res, err := a.auth.FinishLogIn(r.Context(), &identityv1.FinishLogInRequest{
-		PendingToken: in.PendingToken, Code: in.Code, ClientAddress: address,
+		PendingToken: in.PendingToken, Code: in.Code, ClientAddress: a.client(r).String(),
 	})
 	if err != nil {
 		a.fail(w, r, err)

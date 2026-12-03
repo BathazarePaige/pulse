@@ -298,8 +298,11 @@ type CreateMonitorRequest struct {
 	IntervalSeconds int32 `protobuf:"varint,3,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
 	TimeoutSeconds  int32 `protobuf:"varint,4,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
 	ExpectedStatus  int32 `protobuf:"varint,5,opt,name=expected_status,json=expectedStatus,proto3" json:"expected_status,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The caller's Idempotency-Key, if it sent one: a request with a key we've
+	// seen gets the answer the first one got, and nothing is created twice.
+	IdempotencyKey string `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateMonitorRequest) Reset() {
@@ -367,9 +370,18 @@ func (x *CreateMonitorRequest) GetExpectedStatus() int32 {
 	return 0
 }
 
+func (x *CreateMonitorRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 type CreateMonitorResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Monitor       *Monitor               `protobuf:"bytes,1,opt,name=monitor,proto3" json:"monitor,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Monitor *Monitor               `protobuf:"bytes,1,opt,name=monitor,proto3" json:"monitor,omitempty"`
+	// This is the answer to an earlier request with the same key.
+	Replayed      bool `protobuf:"varint,2,opt,name=replayed,proto3" json:"replayed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -409,6 +421,13 @@ func (x *CreateMonitorResponse) GetMonitor() *Monitor {
 		return x.Monitor
 	}
 	return nil
+}
+
+func (x *CreateMonitorResponse) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
+	}
+	return false
 }
 
 type GetMonitorRequest struct {
@@ -1239,15 +1258,17 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	"\n" +
 	"first_byte\x18\v \x01(\v2\x19.google.protobuf.DurationR\tfirstByte\x12/\n" +
 	"\x05total\x18\f \x01(\v2\x19.google.protobuf.DurationR\x05total\x12\x18\n" +
-	"\askipped\x18\r \x01(\bR\askipped\"\xb9\x01\n" +
+	"\askipped\x18\r \x01(\bR\askipped\"\xe2\x01\n" +
 	"\x14CreateMonitorRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12)\n" +
 	"\x10interval_seconds\x18\x03 \x01(\x05R\x0fintervalSeconds\x12'\n" +
 	"\x0ftimeout_seconds\x18\x04 \x01(\x05R\x0etimeoutSeconds\x12'\n" +
-	"\x0fexpected_status\x18\x05 \x01(\x05R\x0eexpectedStatus\"L\n" +
+	"\x0fexpected_status\x18\x05 \x01(\x05R\x0eexpectedStatus\x12'\n" +
+	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"h\n" +
 	"\x15CreateMonitorResponse\x123\n" +
-	"\amonitor\x18\x01 \x01(\v2\x19.pulse.monitor.v1.MonitorR\amonitor\"#\n" +
+	"\amonitor\x18\x01 \x01(\v2\x19.pulse.monitor.v1.MonitorR\amonitor\x12\x1a\n" +
+	"\breplayed\x18\x02 \x01(\bR\breplayed\"#\n" +
 	"\x11GetMonitorRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"I\n" +
 	"\x12GetMonitorResponse\x123\n" +

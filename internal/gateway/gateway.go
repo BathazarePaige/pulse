@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"sync"
+	"sync/atomic"
 
 	"connectrpc.com/connect"
 
@@ -20,6 +23,8 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/entitled"
+	"github.com/dev-marker/pulse/internal/platform/ratelimit"
 )
 
 // API holds the public routes, and the clients they call.
@@ -40,6 +45,12 @@ type API struct {
 	// where the organization's own systems are told what happens, and what they were sent
 	webhooks webhooksv1connect.WebhookServiceClient
 	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
+	// every caller's buckets, and what each organization's plan allows
+	limits  ratelimit.Limiter
+	allowed *entitled.Client
+	proxies []netip.Prefix // the load balancers in front of us
+	warned  atomic.Int64   // when we last said the limits are off
+	told    sync.Map       // an API key, and until when we told it to wait
 }
 
 // Clients is every service the gateway calls. A test fills in the ones it needs.
@@ -55,6 +66,8 @@ type Clients struct {
 	Usage         meteringv1connect.MeteringServiceClient
 	Notifications notifyv1connect.NotificationServiceClient
 	Webhooks      webhooksv1connect.WebhookServiceClient
+	Limits        ratelimit.Limiter // every caller's bucket: none, and nobody is limited
+	Allowed       *entitled.Client  // what each organization's plan allows
 }
 
 // New returns the API. It signs internal tokens with tokens, and calls the
@@ -64,19 +77,20 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 		log: log, tokens: tokens, auth: c.Auth, members: c.Members, roles: c.Roles, sso: c.SSO,
 		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
 		notifications: c.Notifications, webhooks: c.Webhooks, secure: secure,
+		limits: c.Limits, allowed: c.Allowed,
 	}
 }
 
 // Handler returns every public route, behind the request ID and the log line.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/signup", a.anonymous(a.signUp))
-	mux.HandleFunc("POST /v1/login", a.anonymous(a.logIn))
-	mux.HandleFunc("POST /v1/login/code", a.anonymous(a.finishLogIn))
+	mux.HandleFunc("POST /v1/signup", a.strangers(a.anonymous(a.signUp)))
+	mux.HandleFunc("POST /v1/login", a.strangers(a.anonymous(a.logIn)))
+	mux.HandleFunc("POST /v1/login/code", a.strangers(a.anonymous(a.finishLogIn)))
 	mux.HandleFunc("POST /v1/logout", a.anonymous(a.logOut))
-	mux.HandleFunc("GET /v1/verify-email", a.anonymous(a.verifyEmail))
-	mux.HandleFunc("POST /v1/password-reset", a.anonymous(a.requestReset))
-	mux.HandleFunc("POST /v1/password-reset/confirm", a.anonymous(a.resetPassword))
+	mux.HandleFunc("GET /v1/verify-email", a.strangers(a.anonymous(a.verifyEmail)))
+	mux.HandleFunc("POST /v1/password-reset", a.strangers(a.anonymous(a.requestReset)))
+	mux.HandleFunc("POST /v1/password-reset/confirm", a.strangers(a.anonymous(a.resetPassword)))
 	mux.HandleFunc("GET /v1/me", a.identify(a.me))
 	mux.HandleFunc("GET /v1/members", a.identify(a.listMembers))
 	mux.HandleFunc("PUT /v1/members/{id}/role", a.identify(a.changeRole))
@@ -84,7 +98,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/invitations", a.identify(a.listInvitations))
 	mux.HandleFunc("POST /v1/invitations", a.verified(a.invite))
 	mux.HandleFunc("DELETE /v1/invitations/{id}", a.identify(a.revokeInvitation))
-	mux.HandleFunc("POST /v1/invitations/accept", a.optional(a.acceptInvitation))
+	mux.HandleFunc("POST /v1/invitations/accept", a.strangers(a.optional(a.acceptInvitation)))
 	mux.HandleFunc("GET /v1/roles", a.identify(a.listRoles))
 	mux.HandleFunc("POST /v1/roles", a.identify(a.createRole))
 	mux.HandleFunc("PUT /v1/roles/{id}", a.identify(a.updateRole))
@@ -135,6 +149,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/api-keys/{id}/rotate", a.identify(a.rotateKey))
 	mux.HandleFunc("DELETE /v1/api-keys/{id}", a.identify(a.revokeKey))
 	mux.HandleFunc("GET /v1/openapi.yaml", a.contract)
+	mux.Handle("GET /v1/reference/", docs())
 
 	// The public contract: one implementation of each operation, reached with
 	// a key or a session, checked against the document before it runs.

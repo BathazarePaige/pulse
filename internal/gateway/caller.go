@@ -32,12 +32,19 @@ func (a *API) caller(next http.Handler) http.Handler {
 			a.identify(next.ServeHTTP)(w, r)
 			return
 		}
-		ctx, err := a.keyed(r, key)
+		// A key we told to wait, and that didn't: no again, before we ask anybody anything.
+		if wait, ok := a.waiting(key); ok {
+			a.tooSoon(w, r, wait)
+			return
+		}
+		ctx, found, err := a.keyed(r, key)
 		switch {
 		case errors.Is(err, errSuspended):
 			a.suspended(w, r)
 		case err != nil:
 			a.fail(w, r, err)
+		case !a.admit(w, r, a.forKey(ctx, r, found)...):
+			a.remember(r, key, w.Header().Get("Retry-After"))
 		default:
 			next.ServeHTTP(w, r.WithContext(ctx))
 		}
@@ -47,26 +54,29 @@ func (a *API) caller(next http.Handler) http.Handler {
 // keyed asks identity whose key this is, and returns a context with a token
 // for it: the key's organization, the key as the subject, its scopes as the
 // permissions.
-func (a *API) keyed(r *http.Request, key string) (context.Context, error) {
+func (a *API) keyed(
+	r *http.Request, key string,
+) (context.Context, *identityv1.LookupAPIKeyResponse, error) {
 	ctx, err := a.signed(r.Context(), authn.Claims{Subject: anonymous})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	res, err := a.keys.LookupAPIKey(ctx, &identityv1.LookupAPIKeyRequest{Key: key})
 	if connect.CodeOf(err) == connect.CodeNotFound {
-		return nil, errBadKey
+		return nil, nil, errBadKey
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if res.GetSuspended() && !whileSuspended[r.Pattern] {
-		return nil, errSuspended
+		return nil, nil, errSuspended
 	}
 	org, err := uuid.Parse(res.GetOrganizationId())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return a.signed(r.Context(), authn.Claims{
+	ctx, err = a.signed(r.Context(), authn.Claims{
 		Tenant: org, Subject: authn.KeySubject + res.GetPrefix(), Permissions: res.GetScopes(),
 	})
+	return ctx, res, err
 }
