@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -112,12 +113,13 @@ func (h *AuthHandler) ConfirmTOTP(
 type pending struct {
 	UserID uuid.UUID `json:"user_id"`
 	OrgID  uuid.UUID `json:"org_id"`
+	How    evidence  `json:"how"` // what was shown so far
 }
 
 // pend puts a login away until its code arrives, and returns the token that finds it.
-func (h *AuthHandler) pend(ctx context.Context, userID, orgID uuid.UUID) (string, error) {
+func (h *AuthHandler) pend(ctx context.Context, userID, orgID uuid.UUID, how evidence) (string, error) {
 	token, _ := newToken()
-	p := pending{UserID: userID, OrgID: orgID}
+	p := pending{UserID: userID, OrgID: orgID, How: how}
 	return token, h.stash.Put(ctx, stashKey("login:pending", token), p, pendingTTL)
 }
 
@@ -150,7 +152,9 @@ func (h *AuthHandler) FinishLogIn(
 		return nil, err
 	}
 	h.limits.Forgive(ctx, user.Email)
-	session, err := h.start(ctx, user, p.OrgID)
+	how := p.How
+	how.Via, how.SecondFactor = cmp.Or(how.Via, viaPassword), true
+	session, err := h.start(ctx, user, p.OrgID, how)
 	if err != nil {
 		return nil, err
 	}

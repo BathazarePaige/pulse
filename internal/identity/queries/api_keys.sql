@@ -28,8 +28,8 @@ RETURNING *;
 SELECT tenant_id FROM api_key_prefixes WHERE prefix = $1;
 
 -- name: GetAPIKey :one
-SELECT k.*, coalesce(s.suspended, false)::boolean AS suspended
-FROM api_keys k LEFT JOIN standings s ON s.organization_id = k.tenant_id
+SELECT k.*, o.state
+FROM api_keys k JOIN organizations o ON o.id = k.tenant_id
 WHERE k.tenant_id = $1 AND k.prefix = $2;
 
 -- name: TouchAPIKey :exec

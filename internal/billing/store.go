@@ -84,30 +84,97 @@ func (s *Store) Subscription(ctx context.Context) (Subscription, error) {
 	return sub, err
 }
 
-// StartTrial gives a new organization its trial. It's the handler for
-// pulse.identity.organization.created, so it runs as the event's tenant.
-func (s *Store) StartTrial(ctx context.Context, tx pgx.Tx, e events.Event) error {
+// StartTrial gives the tenant its trial, from the moment start. It's a step
+// of onboarding, so it can run twice: an organization that has a subscription
+// already keeps it, and gets it back.
+func (s *Store) StartTrial(ctx context.Context, start time.Time) (Subscription, error) {
+	var sub Subscription
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) (err error) {
+		org, _ := tenant.From(ctx)
+		sub, err = s.startTrial(ctx, tx, org, start)
+		return err
+	})
+	return sub, err
+}
+
+// startTrial is StartTrial, inside the tenant's transaction.
+func (s *Store) startTrial(
+	ctx context.Context, tx pgx.Tx, org uuid.UUID, start time.Time,
+) (Subscription, error) {
 	q := s.q.WithTx(tx)
 	price, err := q.PriceOnOffer(ctx, db.PriceOnOfferParams{
 		PlanID: trialPlan, Interval: string(Month), Currency: string(money.USD),
 	})
 	if err != nil {
-		return err
+		return Subscription{}, err
 	}
-	// The trial starts when they signed up, however late we hear about it.
-	start := e.Time.UTC()
+	start = start.UTC()
 	n, err := q.StartTrial(ctx, db.StartTrialParams{
-		TenantID: e.Tenant, PriceID: price.ID,
-		CurrentPeriodStart: start, CurrentPeriodEnd: start.Add(s.trial),
+		TenantID: org, PriceID: price.ID, CurrentPeriodStart: start, CurrentPeriodEnd: start.Add(s.trial),
 	})
-	if err != nil || n == 0 {
-		return err // a subscription already: nothing to start
-	}
-	row, err := q.GetSubscription(ctx, e.Tenant)
 	if err != nil {
-		return err
+		return Subscription{}, err
 	}
-	return events.Add(ctx, tx, events.SubscriptionCreated, announce(row, price.PlanID))
+	row, err := q.GetSubscription(ctx, org)
+	if err != nil {
+		return Subscription{}, err
+	}
+	sub, err := load(ctx, q, row)
+	if err != nil || n == 0 {
+		return sub, err // it had one already: nothing new to announce
+	}
+	return sub, events.Add(ctx, tx, events.SubscriptionCreated, announce(row, price.PlanID))
+}
+
+// End ends the tenant's subscription now, at the moment at, whatever it was
+// doing, and returns it as it was. Nothing is refunded, and nothing more is
+// charged. One that has ended already stays as it is.
+func (s *Store) End(ctx context.Context, at time.Time) (was Subscription, err error) {
+	_, err = s.change(ctx, func(_ *db.Queries, sub *Subscription) error {
+		was = *sub
+		if sub.Status == Canceled {
+			return errUnchanged
+		}
+		sub.State, err = Next(sub.State, Closed)
+		return err
+	})
+	return was, err
+}
+
+// Resume gives the tenant a subscription that picks up where was stopped, at
+// the moment at: the same price, and whatever was left of its trial or its
+// period. One that had nothing left starts as a trial that's over already, so
+// its workflow converts it at once, the way it converts every trial: with a
+// way to pay it's charged, and without one it ends again. An organization
+// that has a live subscription already gets nothing new.
+func (s *Store) Resume(ctx context.Context, was Subscription, at time.Time) error {
+	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		status, end := Active, at
+		if was.End.After(at) {
+			end = was.End
+		}
+		if was.Status != Active && was.Status != PastDue {
+			status = Trialing
+		}
+		var trialEnd *time.Time
+		if status == Trialing {
+			trialEnd = &end
+		}
+		n, err := q.ResumeSubscription(ctx, db.ResumeSubscriptionParams{
+			TenantID: org, PriceID: was.Price.ID, Status: string(status),
+			CurrentPeriodStart: at, CurrentPeriodEnd: end, TrialEnd: trialEnd,
+		})
+		if err != nil || n == 0 {
+			return err
+		}
+		row, err := q.GetSubscription(ctx, org)
+		if err != nil {
+			return err
+		}
+		return events.Add(ctx, tx, events.SubscriptionCreated, announce(row, was.Price.PlanID))
+	})
 }
 
 // Apply moves the tenant's subscription with e, at the moment at. The new
@@ -235,8 +302,8 @@ func (s *Store) EndTrial(ctx context.Context, at time.Time) (Subscription, error
 			return errUnchanged
 		}
 		org, _ := tenant.From(ctx)
-		_, err := q.GetCustomer(ctx, org)
-		if errors.Is(err, pgx.ErrNoRows) {
+		c, err := q.GetCustomer(ctx, org)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && c.MethodID == nil {
 			return s.move(ctx, q, sub, TrialExpired, at)
 		}
 		if err != nil {
@@ -255,13 +322,14 @@ func (s *Store) PayNow(ctx context.Context, at time.Time) (Subscription, error) 
 			return fmt.Errorf("%w: only a trial can start paying early", ErrNotAllowed)
 		}
 		org, _ := tenant.From(ctx)
-		if _, err := q.GetCustomer(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+		c, err := q.GetCustomer(ctx, org)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && c.MethodID == nil {
 			return ErrNoWayToPay
 		} else if err != nil {
 			return err
 		}
 		// Nobody needs to hear that a trial ends soon, once they've ended it.
-		_, err := q.MarkTrialReminded(ctx, db.MarkTrialRemindedParams{TenantID: org, At: &at})
+		_, err = q.MarkTrialReminded(ctx, db.MarkTrialRemindedParams{TenantID: org, At: &at})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}

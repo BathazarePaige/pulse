@@ -12,9 +12,10 @@ import (
 
 // A Provider holds the money. Billing needs three things from it, and nothing else.
 type Provider interface {
-	// Customer returns the provider's customer for one of our organizations.
-	// The first call makes it, and every later call returns the same one.
-	Customer(ctx context.Context, org uuid.UUID) (string, error)
+	// Customer returns the provider's customer for one of our organizations,
+	// and who to write to about money. The first call makes it, and every
+	// later call returns the same one. The provider may refuse to make it.
+	Customer(ctx context.Context, org uuid.UUID, email string) (string, error)
 	// Attach turns a token from the provider's own page into a way to pay for
 	// customer, and returns its ID. The card itself never reaches us.
 	Attach(ctx context.Context, customer, token string) (string, error)

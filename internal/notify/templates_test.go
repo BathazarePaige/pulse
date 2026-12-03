@@ -38,6 +38,8 @@ func TestEveryTemplateRenders(t *testing.T) {
 		{"account_suspended", Org{Org: "Acme Inc"}, "Acme Inc is suspended"},
 		{"account_restored", Org{Org: "Acme Inc"}, "Thank you, Acme Inc is all paid up"},
 		{"welcome", Org{Org: "Acme Inc"}, "Welcome to Pulse, Acme Inc"},
+		{"setup_failed", Org{Org: "Acme Inc"}, "We couldn't set up Acme Inc"},
+		{"account_closed", Kept{Org: "Acme Inc", Until: at}, "Acme Inc is closed"},
 		{"verify_email", link, "Confirm your email for Pulse"},
 		{"reset_password", link, "Reset your Pulse password"},
 		{"invitation", Invite{Org: "Acme Inc", By: "ada@acme.test", Link: link.Link, Expires: at},

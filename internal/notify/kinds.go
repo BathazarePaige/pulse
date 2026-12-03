@@ -45,6 +45,8 @@ var (
 	AccountSuspended = Kind{"account_suspended", Billing}
 	AccountRestored  = Kind{"account_restored", Billing}
 	Welcome          = Kind{"welcome", Account}
+	SetupFailed      = Kind{"setup_failed", Account}
+	AccountClosed    = Kind{"account_closed", Account}
 	EndpointDisabled = Kind{"endpoint_disabled", Webhooks}
 )
 
@@ -97,6 +99,11 @@ type (
 	Endpoint struct {
 		Org, URL, Why string
 	}
+	// Kept is an organization that's closed, and until when it's kept.
+	Kept struct {
+		Org   string
+		Until time.Time
+	}
 )
 
 // data returns a value of the kind's own struct, for its stored data to be
@@ -111,6 +118,8 @@ func (k Kind) data() any {
 		return new(Quota)
 	case EndpointDisabled.Name:
 		return new(Endpoint)
+	case AccountClosed.Name:
+		return new(Kept)
 	}
 	return new(Org)
 }
@@ -121,7 +130,7 @@ var kinds = map[string]Kind{}
 func init() {
 	for _, k := range []Kind{
 		MonitorDown, MonitorUp, QuotaReached, PaymentFailed, AccountSuspended, AccountRestored, Welcome,
-		EndpointDisabled,
+		EndpointDisabled, SetupFailed, AccountClosed,
 	} {
 		kinds[k.Name] = k
 	}

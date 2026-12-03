@@ -29,11 +29,9 @@ func NewWorkflows(c client.Client) *Workflows {
 
 // Tell is the handler for every event about a subscription. The event says
 // what the subscription is like now, and its workflow hears that as a signal.
-// The first event starts the workflow, with the signal in its history.
+// The first event starts the workflow, with the signal in its history. A
+// subscription that's canceled is news too: its workflow stops waiting for it.
 func (w *Workflows) Tell(ctx context.Context, _ pgx.Tx, e events.Event) error {
-	if e.Type == events.SubscriptionCanceled {
-		return nil // the workflow ended it, or finds out when it next wakes
-	}
 	var msg billingv1.SubscriptionChanged
 	if err := e.Decode(&msg); err != nil {
 		return err
@@ -126,6 +124,8 @@ func RunWorker(
 		w := worker.New(c, TaskQueue, worker.Options{})
 		w.RegisterWorkflow(Lifecycle)
 		w.RegisterActivity(&Activities{store: store, provider: provider, schedule: schedule})
+		// And billing's steps of every tenant's onboarding and offboarding.
+		NewSteps(store, provider).Register(w)
 		if err := w.Start(); err != nil {
 			return err
 		}

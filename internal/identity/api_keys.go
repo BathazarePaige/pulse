@@ -185,6 +185,11 @@ func (h *APIKeyHandler) LookupAPIKey(
 		return nil, connect.NewError(connect.CodeNotFound, ErrNoKey)
 	}
 	key, err := h.store.APIKey(ctx, prefix, hashSecret(secret), time.Now())
+	// A key works for an organization that's active, or suspended and paying
+	// its way back. Being set up, closed or gone, it's no key at all.
+	if err == nil && key.State != Active && key.State != Suspended {
+		err = ErrNoKey
+	}
 	if errors.Is(err, ErrNoKey) {
 		return nil, connect.NewError(connect.CodeNotFound, ErrNoKey)
 	}
@@ -193,7 +198,7 @@ func (h *APIKeyHandler) LookupAPIKey(
 	}
 	return &identityv1.LookupAPIKeyResponse{
 		OrganizationId: key.Tenant.String(), Prefix: key.Prefix, Scopes: key.Scopes,
-		Suspended: key.Suspended,
+		Suspended: key.State == Suspended,
 	}, nil
 }
 

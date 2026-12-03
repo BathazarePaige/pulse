@@ -1,0 +1,18 @@
+{{define "subject"}}We couldn't set up {{.Org}}{{end}}
+
+{{define "text" -}}
+Something went wrong while we were setting up {{.Org}}, and we couldn't finish.
+So we've undone everything we'd started: there's no trial running, and nothing
+was charged.
+
+You're welcome to sign up again. If it happens twice, reply to this email, and
+a person will look into it.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">We couldn't set up {{.Org}}</h2>
+<p>Something went wrong while we were setting up {{.Org}}, and we couldn't finish.
+So we've undone everything we'd started: there's no trial running, and nothing was charged.</p>
+<p>You're welcome to sign up again. If it happens twice, reply to this email, and a person
+will look into it.</p>
+{{- end}}

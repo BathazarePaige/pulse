@@ -101,10 +101,11 @@ func (h *AuthHandler) SignUp(
 		return nil, coded(err)
 	}
 	h.sendVerification(ctx, user)
-	session, err := h.start(ctx, user, org.ID)
+	session, err := h.start(ctx, user, org.ID, evidence{Via: viaPassword})
 	if err != nil {
 		return nil, err
 	}
+	session.State = string(SettingUp) // until its onboarding is done
 	return &identityv1.SignUpResponse{Session: session}, nil
 }
 
@@ -162,36 +163,64 @@ func (h *AuthHandler) LogIn(
 	if !known || !ok {
 		return nil, errBadLogin
 	}
-	orgID, err := h.store.MemberOf(ctx, user.ID, req.GetOrganizationSlug())
+	h.rehash(ctx, user, req.GetPassword())
+	slug := req.GetOrganizationSlug()
+	if slug == "" {
+		// No organization named: the person's own list decides.
+		mine, err := h.store.MyOrganizations(ctx, user.ID)
+		switch {
+		case err != nil:
+			return nil, err
+		case len(mine) == 0:
+			return nil, errBadLogin // in no organization: as good as no account
+		case len(mine) > 1:
+			return h.choose(ctx, user, mine)
+		}
+		slug = mine[0].Slug
+	}
+	orgID, err := h.store.MemberOf(ctx, user.ID, slug)
 	if errors.Is(err, ErrNotFound) {
 		return nil, errBadLogin
 	}
 	if err != nil {
 		return nil, err
 	}
-	// The password is right. Does this organization still take passwords?
-	if err := h.store.PasswordAllowed(ctx, &user.ID, orgID); err != nil {
-		return nil, coded(err)
+	session, pending, err := h.finish(ctx, user, orgID, evidence{Via: viaPassword})
+	if err != nil {
+		return nil, err
 	}
-	h.rehash(ctx, user, req.GetPassword())
+	return &identityv1.LogInResponse{Session: session, PendingToken: pending}, nil
+}
+
+// Evidence is how somebody showed who they are, for the session it starts.
+type evidence struct {
+	Via          string `json:"via"`           // a password, or single sign-on
+	SecondFactor bool   `json:"second_factor"` // and whether a second factor was checked
+}
+
+// finish is the end of every way into an organization: a login, a choice
+// after one, and a switch. The organization's own rules come first. Then a
+// person with a second factor that wasn't checked yet gets a pending token,
+// and everybody else a session.
+func (h *AuthHandler) finish(
+	ctx context.Context, user User, orgID uuid.UUID, how evidence,
+) (*identityv1.Session, string, error) {
+	// Does this organization take passwords, from this person?
+	if err := h.store.PasswordAllowed(ctx, &user.ID, orgID); err != nil {
+		return nil, "", coded(err)
+	}
 	_, twoFactor, err := h.store.TOTP(ctx, user.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if twoFactor {
+	if twoFactor && !how.SecondFactor {
 		// Half a login. The guesses stay counted until the code is right too.
-		token, err := h.pend(ctx, user.ID, orgID)
-		if err != nil {
-			return nil, err
-		}
-		return &identityv1.LogInResponse{PendingToken: token}, nil
+		token, err := h.pend(ctx, user.ID, orgID, how)
+		return nil, token, err
 	}
-	h.limits.Forgive(ctx, email)
-	session, err := h.start(ctx, user, orgID)
-	if err != nil {
-		return nil, err
-	}
-	return &identityv1.LogInResponse{Session: session}, nil
+	h.limits.Forgive(ctx, user.Email)
+	session, err := h.start(ctx, user, orgID, how)
+	return session, "", err
 }
 
 // rehash stores the password again when its hash was made with older parameters.
@@ -210,10 +239,12 @@ func (h *AuthHandler) rehash(ctx context.Context, user User, plain string) {
 }
 
 // start makes a session for user in an organization, and returns it with its token.
-func (h *AuthHandler) start(ctx context.Context, user User, orgID uuid.UUID) (*identityv1.Session, error) {
+func (h *AuthHandler) start(
+	ctx context.Context, user User, orgID uuid.UUID, how evidence,
+) (*identityv1.Session, error) {
 	token, hash := newToken()
 	expires := time.Now().Add(sessionTTL)
-	if err := h.store.CreateSession(ctx, hash, user.ID, orgID, expires); err != nil {
+	if err := h.store.CreateSession(ctx, hash, user.ID, orgID, expires, how); err != nil {
 		return nil, err
 	}
 	return &identityv1.Session{
@@ -252,7 +283,8 @@ func (h *AuthHandler) LookupSession(
 		ExpiresAt:      timestamppb.New(s.ExpiresAt),
 		Role:           s.Role,
 		Permissions:    s.Permissions,
-		Suspended:      s.Suspended,
+		Suspended:      s.State == Suspended,
+		State:          string(s.State),
 	}}, nil
 }
 
@@ -285,7 +317,7 @@ func (h *AuthHandler) AcceptInvitation(
 	if err != nil {
 		return nil, coded(err)
 	}
-	session, err := h.start(ctx, user, orgID)
+	session, err := h.start(ctx, user, orgID, evidence{Via: viaPassword})
 	if err != nil {
 		return nil, err
 	}

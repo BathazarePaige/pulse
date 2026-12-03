@@ -36,8 +36,16 @@ type Session struct {
 	VerifiedAt     *time.Time
 	Role           string
 	Permissions    []string
-	Suspended      bool // billing suspended the organization for an unpaid invoice
+	State          State  // where its organization is in its life
+	Via            string // how it was started: through a password, or single sign-on
+	SecondFactor   bool   // whether a second factor was checked when it was
 }
+
+// How a session was started. A switch to another organization carries it on.
+const (
+	viaPassword = "password"
+	viaSSO      = "sso"
+)
 
 // What sign-up and login can say went wrong.
 var (
@@ -76,9 +84,16 @@ func (s *PostgresStore) SignUp(
 			return err
 		}
 		// The event commits with the rows it's about, or not at all.
-		return events.Add(ctx, tx, events.OrganizationCreated, &identityv1.OrganizationCreated{
+		err = events.Add(ctx, tx, events.OrganizationCreated, &identityv1.OrganizationCreated{
 			OrganizationId: org.ID.String(), Name: name, Slug: slug,
 			OwnerUserId: user.ID.String(), OwnerEmail: email,
+		})
+		if err != nil {
+			return err
+		}
+		// And so does the decision to set it up: the starter takes it from here.
+		return q.AddWorkflowStart(ctx, db.AddWorkflowStartParams{
+			OrganizationID: org.ID, Workflow: onboarding, Reason: "signed up",
 		})
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
@@ -126,12 +141,13 @@ func (s *PostgresStore) SetPasswordHash(ctx context.Context, userID uuid.UUID, h
 	return s.q.SetPasswordHash(ctx, db.SetPasswordHashParams{ID: userID, PasswordHash: hash})
 }
 
-// CreateSession stores a session under the hash of its token.
+// CreateSession stores a session under the hash of its token, with how it was started.
 func (s *PostgresStore) CreateSession(
-	ctx context.Context, tokenHash []byte, userID, orgID uuid.UUID, expires time.Time,
+	ctx context.Context, tokenHash []byte, userID, orgID uuid.UUID, expires time.Time, how evidence,
 ) error {
 	return s.q.CreateSession(ctx, db.CreateSessionParams{
 		TokenHash: tokenHash, UserID: userID, OrganizationID: orgID, ExpiresAt: expires,
+		Via: how.Via, SecondFactor: how.SecondFactor,
 	})
 }
 
@@ -148,7 +164,8 @@ func (s *PostgresStore) Session(ctx context.Context, tokenHash []byte) (Session,
 	}
 	session := Session{
 		UserID: row.UserID, OrganizationID: row.OrganizationID, ExpiresAt: row.ExpiresAt,
-		Email: row.Email, VerifiedAt: row.VerifiedAt, Suspended: row.Suspended,
+		Email: row.Email, VerifiedAt: row.VerifiedAt, State: State(row.State),
+		Via: row.Via, SecondFactor: row.SecondFactor,
 	}
 	// The third place we pick the tenant ourselves. The session's own row names it.
 	member := db.GetMembershipParams{TenantID: row.OrganizationID, UserID: &row.UserID}

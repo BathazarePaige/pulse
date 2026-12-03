@@ -1,0 +1,211 @@
+# A customer's first minute, and their last. Each request sends the cookie of the
+# one that logged in by hand: the REST client has no cookie jar.
+@gateway = http://localhost:8080
+
+### Lin signs up for Initech
+# @name lin
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{ "email": "lin@initech.test", "password": "correct-horse-battery",
+  "organization": "Initech", "slug": "initech" }
+
+### What Initech's plan allows
+# @name linPlan
+GET {{gateway}}/v1/entitlements
+Cookie: {{lin.response.headers.set-cookie}}
+
+### Lin's first monitor
+# @name linMonitor
+POST {{gateway}}/v1/monitors
+Content-Type: application/json
+Cookie: {{lin.response.headers.set-cookie}}
+
+{ "name": "Initech site", "url": "https://initech.test/" }
+
+### Gavin signs up for Hooli
+# @name gavin
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{ "email": "gavin@hooli.test", "password": "correct-horse-battery",
+  "organization": "Hooli", "slug": "hooli" }
+
+### Is Hooli ready?
+# @name hooli
+GET {{gateway}}/v1/me
+Cookie: {{gavin.response.headers.set-cookie}}
+
+### Art signs up for Vandelay, from a throwaway address
+# @name art
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{ "email": "art@throwaway.test", "password": "correct-horse-battery",
+  "organization": "Vandelay", "slug": "vandelay" }
+
+### Is Vandelay ready?
+# @name vandelay
+GET {{gateway}}/v1/me
+Cookie: {{art.response.headers.set-cookie}}
+
+### Hedy logs in to Globex
+# @name hedy
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Hedy closes Globex, and types its name wrong
+# @name closeTypo
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{hedy.response.headers.set-cookie}}
+
+{ "confirm": "globx" }
+
+### Hedy closes Globex
+# @name close
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{hedy.response.headers.set-cookie}}
+
+{ "confirm": "globex" }
+
+### Gavin closes Hooli, and nobody comes back for it
+# @name closeHooli
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{gavin.response.headers.set-cookie}}
+
+{ "confirm": "hooli" }
+
+### Hedy's monitors, a moment later
+# @name hedyMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{hedy.response.headers.set-cookie}}
+
+### Hedy logs in again
+# @name hedyAgain
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Where Globex is
+# @name globex
+GET {{gateway}}/v1/organization
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+### Hedy gives Globex a card her bank will decline
+# @name declined
+PUT {{gateway}}/v1/payment-method
+Content-Type: application/json
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+{ "token": "tok_declined" }
+
+### and starts paying now
+# @name payNow
+POST {{gateway}}/v1/subscription/start
+Content-Type: application/json
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+{}
+
+### Her monitors, while it's suspended
+# @name owing
+GET {{gateway}}/v1/monitors
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+### Grace logs in to Acme
+# @name graceAcme
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Every organization she's in
+# @name mine
+GET {{gateway}}/v1/organizations
+Cookie: {{graceAcme.response.headers.set-cookie}}
+
+### Grace switches to Globex
+# @name toGlobex
+POST {{gateway}}/v1/switch
+Content-Type: application/json
+Cookie: {{graceAcme.response.headers.set-cookie}}
+
+{ "organization": "globex" }
+
+### Who she is now
+# @name graceNow
+GET {{gateway}}/v1/me
+Cookie: {{toGlobex.response.headers.set-cookie}}
+
+### And back to Acme
+# @name toAcme
+POST {{gateway}}/v1/switch
+Content-Type: application/json
+Cookie: {{toGlobex.response.headers.set-cookie}}
+
+{ "organization": "acme" }
+
+### Grace logs in, and names no organization
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery" }
+
+### She picks Globex
+# @name chose
+POST {{gateway}}/v1/login/choose
+Content-Type: application/json
+
+{ "choice_token": "{{grace.response.body.choice_token}}", "organization": "globex" }
+
+### A wrong password
+# @name wrong
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "wrong-horse-battery" }
+
+### An address nobody has
+# @name nobody
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "nobody@acme.test", "password": "wrong-horse-battery" }
+
+### A card that works
+# @name visa
+PUT {{gateway}}/v1/payment-method
+Content-Type: application/json
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+{ "token": "tok_visa" }
+
+### Her monitors, paid up
+# @name paid
+GET {{gateway}}/v1/monitors
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+### Her monitors, now
+# @name closedMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+### Hedy brings Globex back
+# @name reopen
+POST {{gateway}}/v1/organization/reopen
+Content-Type: application/json
+Cookie: {{hedyAgain.response.headers.set-cookie}}
+
+{}
+
+### Where Globex is now
+# @name globexBack
+GET {{gateway}}/v1/organization
+Cookie: {{hedyAgain.response.headers.set-cookie}}

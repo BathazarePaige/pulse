@@ -15,6 +15,15 @@ message OrganizationCreated {
   string owner_email = 5;
 }
 
+// OrganizationChanged is published on pulse.identity.organization.changed
+// when an organization moves from one state to another: set up, suspended,
+// closed, brought back. The tenant in the envelope is the organization.
+message OrganizationChanged {
+  string state = 1;
+  string previous = 2;
+  string reason = 3;
+}
+
 // Membership is published when somebody joins an organization, on
 // pulse.identity.member.joined, when their role changes, on
 // pulse.identity.member.changed, and when they leave, on

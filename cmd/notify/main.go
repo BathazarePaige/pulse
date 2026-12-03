@@ -13,6 +13,7 @@ import (
 	"github.com/dev-marker/pulse/internal/notify/hooks"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
@@ -30,7 +31,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("notify", ":8086", os.Getenv,
-		config.Database, config.NATS, config.Mail, config.JWKS)
+		config.Database, config.NATS, config.Mail, config.JWKS, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -51,13 +52,17 @@ func run() error {
 	}
 	defer bus.Close()
 
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 
-	srv.Go("organizations", events.NewConsumer(
-		bus, db, "notify-organizations", events.OrganizationCreated, notify.Organization, log).Run)
 	srv.Go("members", events.NewConsumer(
 		bus, db, "notify-members", events.Members, notify.Member, log).Run)
 	srv.Go("uptime", events.NewConsumer(
@@ -86,6 +91,8 @@ func run() error {
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	opts := rpc.HandlerOptions(log, tokens)
 	notify.Mount(srv, notify.NewHandler(db, hub), opts)
+	// Notify's steps of every tenant's onboarding and offboarding.
+	srv.Go("worker", durable.Worker(flows, "notify", notify.NewSteps(db).Register))
 	hooks.Mount(srv, hooks.NewHandler(db, cfg.Env == "dev", cfg.WebhookOverlap), opts)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

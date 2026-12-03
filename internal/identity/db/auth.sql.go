@@ -35,8 +35,8 @@ func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenPara
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (token_hash, user_id, organization_id, expires_at)
-VALUES ($1, $2, $3, $4)
+INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, via, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateSessionParams struct {
@@ -44,6 +44,8 @@ type CreateSessionParams struct {
 	UserID         uuid.UUID
 	OrganizationID uuid.UUID
 	ExpiresAt      time.Time
+	Via            string
+	SecondFactor   bool
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -52,6 +54,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.UserID,
 		arg.OrganizationID,
 		arg.ExpiresAt,
+		arg.Via,
+		arg.SecondFactor,
 	)
 	return err
 }
@@ -147,7 +151,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (G
 }
 
 const getOrganizationBySlug = `-- name: GetOrganizationBySlug :one
-SELECT id, name, slug, created_at FROM organizations WHERE slug = $1
+SELECT id, name, slug, created_at, state, state_changed_at, kept_until FROM organizations WHERE slug = $1
 `
 
 func (q *Queries) GetOrganizationBySlug(ctx context.Context, slug string) (Organization, error) {
@@ -158,16 +162,19 @@ func (q *Queries) GetOrganizationBySlug(ctx context.Context, slug string) (Organ
 		&i.Name,
 		&i.Slug,
 		&i.CreatedAt,
+		&i.State,
+		&i.StateChangedAt,
+		&i.KeptUntil,
 	)
 	return i, err
 }
 
 const getSession = `-- name: GetSession :one
-SELECT s.user_id, s.organization_id, s.expires_at, u.email, u.verified_at,
-    coalesce(st.suspended, false) AS suspended
+SELECT s.user_id, s.organization_id, s.expires_at, s.via, s.second_factor, u.email, u.verified_at,
+    o.state
 FROM sessions s
 JOIN users u ON u.id = s.user_id
-LEFT JOIN standings st ON st.organization_id = s.organization_id
+JOIN organizations o ON o.id = s.organization_id
 WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
@@ -175,9 +182,11 @@ type GetSessionRow struct {
 	UserID         uuid.UUID
 	OrganizationID uuid.UUID
 	ExpiresAt      time.Time
+	Via            string
+	SecondFactor   bool
 	Email          string
 	VerifiedAt     *time.Time
-	Suspended      bool
+	State          string
 }
 
 func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
@@ -187,9 +196,11 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 		&i.UserID,
 		&i.OrganizationID,
 		&i.ExpiresAt,
+		&i.Via,
+		&i.SecondFactor,
 		&i.Email,
 		&i.VerifiedAt,
-		&i.Suspended,
+		&i.State,
 	)
 	return i, err
 }

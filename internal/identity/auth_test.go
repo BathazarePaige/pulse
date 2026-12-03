@@ -94,6 +94,15 @@ func signUp(t *testing.T, h *AuthHandler, name string) (*identityv1.SignUpReques
 		_, _ = h.store.db.Exec(ctx, "UPDATE outbox SET published_at = now() WHERE tenant_id = $1",
 			res.GetSession().GetOrganizationId())
 	})
+	// No workflow runs in these tests: the organization is set up the moment it exists.
+	org, _ := uuid.Parse(res.GetSession().GetOrganizationId())
+	if err := h.store.Move(t.Context(), org, Active, "set up", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	const started = "DELETE FROM workflow_starts WHERE organization_id = $1"
+	if _, err := h.store.db.Exec(t.Context(), started, org); err != nil {
+		t.Fatal(err)
+	}
 	return req, res.GetSession()
 }
 
@@ -243,7 +252,9 @@ func TestSessions(t *testing.T) {
 	user, _ := uuid.Parse(session.GetUserId())
 	org, _ := uuid.Parse(session.GetOrganizationId())
 	old, hash := newToken()
-	if err := h.store.CreateSession(t.Context(), hash, user, org, time.Now().Add(-time.Hour)); err != nil {
+	expired := time.Now().Add(-time.Hour)
+	err = h.store.CreateSession(t.Context(), hash, user, org, expired, evidence{Via: viaPassword})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := lookup(old); connect.CodeOf(err) != connect.CodeNotFound {

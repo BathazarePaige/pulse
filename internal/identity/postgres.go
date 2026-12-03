@@ -38,7 +38,12 @@ func (s *PostgresStore) Get(ctx context.Context, id uuid.UUID) (Organization, er
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Organization{}, ErrNotFound
 	}
-	return Organization(row), err
+	return organization(row), err
+}
+
+// organization is the part of a row that the organization handler shows.
+func organization(row db.Organization) Organization {
+	return Organization{ID: row.ID, Name: row.Name, Slug: row.Slug, CreatedAt: row.CreatedAt}
 }
 
 // The two ways Postgres refuses a row that we expect.

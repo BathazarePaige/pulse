@@ -12,6 +12,7 @@ import (
 	"github.com/dev-marker/pulse/internal/entitlements"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
@@ -27,7 +28,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("entitlements", ":8084", os.Getenv, config.Database, config.JWKS, config.NATS)
+	cfg, err := config.Load("entitlements", ":8084", os.Getenv,
+		config.Database, config.JWKS, config.NATS, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -48,6 +50,12 @@ func run() error {
 	}
 	defer bus.Close()
 
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	store := entitlements.NewStore(db)
@@ -57,5 +65,7 @@ func run() error {
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	opts := rpc.HandlerOptions(log, tokens)
 	entitlements.Mount(srv, entitlements.NewHandler(store), entitlements.NewFlagHandler(store), opts)
+	// Entitlements' steps of every tenant's onboarding and offboarding.
+	srv.Go("worker", durable.Worker(flows, "entitlements", entitlements.NewSteps(store).Register))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

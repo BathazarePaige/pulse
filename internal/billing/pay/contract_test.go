@@ -20,7 +20,7 @@ import (
 func contract(t *testing.T, p pay.Provider) {
 	t.Helper()
 	org, invoice := uuid.NewV7(), uuid.NewV7()
-	customer, err := p.Customer(t.Context(), org)
+	customer, err := p.Customer(t.Context(), org, "ada@acme.test")
 	if err != nil || !strings.HasPrefix(customer, "cus_") {
 		t.Fatalf("a customer: got %q, %v", customer, err)
 	}

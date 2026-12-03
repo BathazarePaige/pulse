@@ -60,11 +60,30 @@ type Member struct {
 	RoleID    *uuid.UUID
 }
 
+type Membership struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	TenantID uuid.UUID
+	Role     string
+}
+
 type Organization struct {
+	ID             uuid.UUID
+	Name           string
+	Slug           string
+	CreatedAt      time.Time
+	State          string
+	StateChangedAt time.Time
+	KeptUntil      *time.Time
+}
+
+type OrganizationMove struct {
 	ID        uuid.UUID
-	Name      string
-	Slug      string
-	CreatedAt time.Time
+	TenantID  uuid.UUID
+	FromState string
+	ToState   string
+	Reason    string
+	At        time.Time
 }
 
 type Outbox struct {
@@ -101,6 +120,8 @@ type Session struct {
 	OrganizationID uuid.UUID
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
+	Via            string
+	SecondFactor   bool
 }
 
 type SsoConnection struct {
@@ -124,12 +145,6 @@ type SsoIdentity struct {
 	CreatedAt time.Time
 }
 
-type Standing struct {
-	OrganizationID uuid.UUID
-	Suspended      bool
-	ChangedAt      time.Time
-}
-
 type TotpSecret struct {
 	UserID      uuid.UUID
 	Secret      string
@@ -144,4 +159,14 @@ type User struct {
 	PasswordHash string
 	VerifiedAt   *time.Time
 	CreatedAt    time.Time
+}
+
+type WorkflowStart struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Workflow       string
+	Reason         string
+	DueAt          time.Time
+	Attempts       int32
+	Error          string
 }

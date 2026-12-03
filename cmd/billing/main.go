@@ -65,8 +65,6 @@ func run() error {
 	provider := pay.NewPayfake(cfg.PaymentsURL, cfg.PaymentsKey)
 	workflows := billing.NewWorkflows(flows)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
-	srv.Go("trials", events.NewConsumer(
-		bus, db, "billing-trials", events.OrganizationCreated, store.StartTrial, log).Run)
 	srv.Go("workflows", events.NewConsumer(
 		bus, db, "billing-workflows", events.Subscriptions, workflows.Tell, log).Run)
 	srv.Go("payments", events.NewConsumer(

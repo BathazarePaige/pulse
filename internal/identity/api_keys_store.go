@@ -26,7 +26,7 @@ type Key struct {
 	ExpiresAt  *time.Time
 	RevokedAt  *time.Time
 	OldUntil   *time.Time // when the secret before the latest rotation stops working
-	Suspended  bool       // billing has suspended its organization
+	State      State      // where its organization is in its life
 }
 
 func keyOf(row db.ApiKey) Key {
@@ -127,7 +127,7 @@ func (s *PostgresStore) APIKey(ctx context.Context, prefix string, hash []byte, 
 		key = keyOf(db.ApiKey{
 			ID: row.ID, TenantID: row.TenantID, Prefix: row.Prefix, Scopes: row.Scopes,
 		})
-		key.Suspended = row.Suspended
+		key.State = State(row.State)
 		// When it was last used, to the minute: a busy key isn't a write per request.
 		if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= time.Minute {
 			return q.TouchAPIKey(ctx, db.TouchAPIKeyParams{TenantID: org, ID: row.ID})

@@ -25,7 +25,7 @@ type Customer struct {
 	ID         uuid.UUID
 	TenantID   uuid.UUID
 	CustomerID string
-	MethodID   string
+	MethodID   *string
 	UpdatedAt  time.Time
 }
 

@@ -224,7 +224,7 @@ func (s *PostgresStore) Invite(
 		})
 		return err
 	})
-	return inv, Organization(org), err
+	return inv, organization(org), err
 }
 
 // ListInvitations returns the tenant's invitations that are still waiting.

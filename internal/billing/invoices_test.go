@@ -29,7 +29,7 @@ type fakeProvider struct {
 	charges atomic.Int32
 }
 
-func (f *fakeProvider) Customer(context.Context, uuid.UUID) (string, error) {
+func (f *fakeProvider) Customer(context.Context, uuid.UUID, string) (string, error) {
 	return "cus_test", nil
 }
 

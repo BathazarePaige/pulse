@@ -38,6 +38,13 @@ var allowed = []struct {
 	{State{PastDue, true}, CancelUndone, State{PastDue, false}},
 	{State{PastDue, false}, GaveUp, State{Canceled, false}},
 	{State{PastDue, true}, GaveUp, State{Canceled, false}},
+
+	{State{Trialing, false}, Closed, State{Canceled, false}},
+	{State{Trialing, true}, Closed, State{Canceled, false}},
+	{State{Active, false}, Closed, State{Canceled, false}},
+	{State{Active, true}, Closed, State{Canceled, false}},
+	{State{PastDue, false}, Closed, State{Canceled, false}},
+	{State{PastDue, true}, Closed, State{Canceled, false}},
 }
 
 // Every state a subscription can be in, and every event there is.
@@ -48,7 +55,7 @@ var (
 	}
 	everyEvent = []Event{
 		TrialConverted, TrialExpired, PaymentSucceeded, PaymentFailed,
-		CancelRequested, CancelUndone, PeriodEnded, GaveUp,
+		CancelRequested, CancelUndone, PeriodEnded, GaveUp, Closed,
 	}
 )
 

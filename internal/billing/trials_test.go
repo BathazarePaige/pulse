@@ -53,9 +53,14 @@ func signUp(t *testing.T, s *Store) (context.Context, events.Event) {
 	return tenant.With(t.Context(), org), e
 }
 
-// trials is billing's consumer of sign-ups, without a NATS connection.
+// trials stands in for onboarding's first billing step: a sign-up, delivered
+// as an event, starts the trial the way the step does.
 func trials(s *Store) *events.Consumer {
-	return events.NewConsumer(nil, s.db, "billing-trials", events.OrganizationCreated, s.StartTrial,
+	start := func(ctx context.Context, tx pgx.Tx, e events.Event) error {
+		_, err := s.startTrial(ctx, tx, e.Tenant, e.Time)
+		return err
+	}
+	return events.NewConsumer(nil, s.db, "billing-trials", events.OrganizationCreated, start,
 		slog.New(slog.DiscardHandler))
 }
 

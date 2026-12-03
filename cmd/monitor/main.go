@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
@@ -32,7 +33,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("monitor", ":8082", os.Getenv,
-		config.Database, config.JWKS, config.NATS, config.Entitlements)
+		config.Database, config.JWKS, config.NATS, config.Entitlements, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -58,6 +59,12 @@ func run() error {
 	}
 	guard := egress.New(cfg.EgressAllow...)
 
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
@@ -72,5 +79,7 @@ func run() error {
 	srv.Go("entitlements", limits.Watch(bus))
 	monitors := monitor.NewHandler(store, probe.New(guard), limits)
 	monitor.Mount(srv, monitors, rpc.HandlerOptions(log, tokens))
+	// Monitor's steps of every tenant's onboarding and offboarding.
+	srv.Go("worker", durable.Worker(flows, "monitor", monitor.NewSteps(store).Register))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

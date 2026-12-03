@@ -9,33 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
-	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
-
-// Organization is the handler for pulse.identity.organization.created. We
-// keep its name and its owner, and we welcome them, in one transaction.
-func Organization(ctx context.Context, tx pgx.Tx, e events.Event) error {
-	var created identityv1.OrganizationCreated
-	if err := e.Decode(&created); err != nil {
-		return err
-	}
-	const save = `INSERT INTO organizations (tenant_id, name) VALUES ($1, $2)
-		ON CONFLICT (tenant_id) DO UPDATE SET name = $2, updated_at = now()`
-	if _, err := tx.Exec(ctx, save, e.Tenant, created.GetName()); err != nil {
-		return err
-	}
-	owner, err := uuid.Parse(created.GetOwnerUserId())
-	if err != nil {
-		return err
-	}
-	err = saveMember(ctx, tx, owner, created.GetOwnerEmail(), authz.Owner, nil, e.Time)
-	if err != nil {
-		return err
-	}
-	return Notify(ctx, tx, Welcome, Org{Org: created.GetName()}, e.Time)
-}
 
 // Member is the handler for identity's membership events: who's in each
 // organization, at which address, and in which role. The newest word wins, so

@@ -18,6 +18,7 @@ import (
 	"github.com/dev-marker/pulse/internal/notify/migrations"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
+	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -52,11 +53,14 @@ func acme(t *testing.T, db *pgxpool.Pool) (org, ada, grace uuid.UUID) {
 		_, _ = db.Exec(context.Background(), "DELETE FROM sends WHERE tenant_id = $1", org)
 	})
 	now := time.Now().UTC()
-	handle(t, db, "notify-organizations", Organization, news(t, org, events.OrganizationCreated, now,
-		&identityv1.OrganizationCreated{
-			OrganizationId: org.String(), Name: "Acme Inc", OwnerUserId: ada.String(),
-			OwnerEmail: "ada@acme.test",
-		}))
+	// Onboarding's first step for notify: the organization, and its owner.
+	steps, acme := NewSteps(db), tenancy.Org{ID: org, Name: "Acme Inc", Owner: ada, Email: "ada@acme.test"}
+	if err := steps.Learn(t.Context(), acme); err != nil {
+		t.Fatal(err)
+	}
+	if err := steps.Welcome(t.Context(), acme); err != nil {
+		t.Fatal(err)
+	}
 	handle(t, db, "notify-members", Member, news(t, org, events.MemberJoined, now,
 		&identityv1.Membership{UserId: grace.String(), Email: "grace@acme.test", Role: "member"}))
 	return org, ada, grace
@@ -182,5 +186,28 @@ func TestAlertsWaitAtMostMost(t *testing.T) {
 	})
 	if err != nil || !slices.Equal(groups, []int{12, 8}) {
 		t.Fatalf("got groups of %v, %v, want 12, two minutes' worth, and then 8", groups, err)
+	}
+}
+
+// An email can't be unsent, so a step that runs twice writes it once: the
+// welcome, and the news that a setup was undone.
+func TestStepsWriteOnce(t *testing.T) {
+	db := pgtest.Open(t, "notify", migrations.FS)
+	org, ada, _ := acme(t, db) // its welcome is written once already
+	steps := NewSteps(db)
+	o := tenancy.Org{ID: org, Name: "Acme Inc", Owner: ada, Email: "ada@acme.test"}
+	for range 2 {
+		if err := steps.Welcome(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+		if err := steps.SetupFailed(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kind := range []Kind{Welcome, SetupFailed} {
+		want := []string{"ada email", "ada inbox"}
+		if got := deliveries(t, db, org, kind); !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v, once", kind.Name, got, want)
+		}
 	}
 }

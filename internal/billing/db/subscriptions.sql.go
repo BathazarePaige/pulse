@@ -122,6 +122,38 @@ func (q *Queries) MarkTrialReminded(ctx context.Context, arg MarkTrialRemindedPa
 	return i, err
 }
 
+const resumeSubscription = `-- name: ResumeSubscription :execrows
+INSERT INTO subscriptions (tenant_id, price_id, status, current_period_start, current_period_end, trial_end)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id) WHERE status <> 'canceled' DO NOTHING
+`
+
+type ResumeSubscriptionParams struct {
+	TenantID           uuid.UUID
+	PriceID            string
+	Status             string
+	CurrentPeriodStart time.Time
+	CurrentPeriodEnd   time.Time
+	TrialEnd           *time.Time
+}
+
+// A subscription that picks up where a closed one stopped. An organization
+// that has a live one already gets nothing new.
+func (q *Queries) ResumeSubscription(ctx context.Context, arg ResumeSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resumeSubscription,
+		arg.TenantID,
+		arg.PriceID,
+		arg.Status,
+		arg.CurrentPeriodStart,
+		arg.CurrentPeriodEnd,
+		arg.TrialEnd,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const saveSubscription = `-- name: SaveSubscription :one
 UPDATE subscriptions
 SET price_id = $3, status = $4, current_period_start = $5, current_period_end = $6, trial_end = $7,

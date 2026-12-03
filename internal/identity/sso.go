@@ -143,7 +143,7 @@ func (h *AuthHandler) FinishSSO(
 	if err != nil {
 		return nil, coded(err)
 	}
-	session, err := h.start(ctx, user, waiting.OrgID)
+	session, err := h.start(ctx, user, waiting.OrgID, evidence{Via: viaSSO})
 	if err != nil {
 		return nil, err
 	}

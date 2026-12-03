@@ -44,7 +44,9 @@ type API struct {
 	notifications notifyv1connect.NotificationServiceClient
 	// where the organization's own systems are told what happens, and what they were sent
 	webhooks webhooksv1connect.WebhookServiceClient
-	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
+	// where each organization is in its life, and the person's other organizations
+	life   identityv1connect.LifecycleServiceClient
+	secure bool // cookies are for HTTPS only: everywhere but on a laptop
 	// every caller's buckets, and what each organization's plan allows
 	limits  ratelimit.Limiter
 	allowed *entitled.Client
@@ -66,6 +68,7 @@ type Clients struct {
 	Usage         meteringv1connect.MeteringServiceClient
 	Notifications notifyv1connect.NotificationServiceClient
 	Webhooks      webhooksv1connect.WebhookServiceClient
+	Lifecycle     identityv1connect.LifecycleServiceClient
 	Limits        ratelimit.Limiter // every caller's bucket: none, and nobody is limited
 	Allowed       *entitled.Client  // what each organization's plan allows
 }
@@ -76,7 +79,7 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 	return &API{
 		log: log, tokens: tokens, auth: c.Auth, members: c.Members, roles: c.Roles, sso: c.SSO,
 		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
-		notifications: c.Notifications, webhooks: c.Webhooks, secure: secure,
+		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, secure: secure,
 		limits: c.Limits, allowed: c.Allowed,
 	}
 }
@@ -87,11 +90,17 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/signup", a.strangers(a.anonymous(a.signUp)))
 	mux.HandleFunc("POST /v1/login", a.strangers(a.anonymous(a.logIn)))
 	mux.HandleFunc("POST /v1/login/code", a.strangers(a.anonymous(a.finishLogIn)))
+	mux.HandleFunc("POST /v1/login/choose", a.strangers(a.anonymous(a.chooseOrganization)))
 	mux.HandleFunc("POST /v1/logout", a.anonymous(a.logOut))
 	mux.HandleFunc("GET /v1/verify-email", a.strangers(a.anonymous(a.verifyEmail)))
 	mux.HandleFunc("POST /v1/password-reset", a.strangers(a.anonymous(a.requestReset)))
 	mux.HandleFunc("POST /v1/password-reset/confirm", a.strangers(a.anonymous(a.resetPassword)))
 	mux.HandleFunc("GET /v1/me", a.identify(a.me))
+	mux.HandleFunc("GET /v1/organization", a.identify(a.organization))
+	mux.HandleFunc("POST /v1/organization/close", a.identify(a.closeOrganization))
+	mux.HandleFunc("POST /v1/organization/reopen", a.identify(a.reopenOrganization))
+	mux.HandleFunc("GET /v1/organizations", a.identify(a.myOrganizations))
+	mux.HandleFunc("POST /v1/switch", a.identify(a.switchOrganization))
 	mux.HandleFunc("GET /v1/members", a.identify(a.listMembers))
 	mux.HandleFunc("PUT /v1/members/{id}/role", a.identify(a.changeRole))
 	mux.HandleFunc("DELETE /v1/members/{id}", a.identify(a.removeMember))

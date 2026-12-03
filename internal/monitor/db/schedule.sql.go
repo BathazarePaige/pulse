@@ -102,12 +102,14 @@ const scheduleAll = `-- name: ScheduleAll :exec
 INSERT INTO schedule (monitor_id, tenant_id, every, due_at)
 SELECT m.id, m.tenant_id, every, now() + random() * every
 FROM monitors m, make_interval(secs => m.interval_seconds) AS every
-WHERE m.tenant_id = $1 AND NOT m.paused
+WHERE m.tenant_id = $1 AND NOT m.paused AND NOT EXISTS (
+    SELECT 1 FROM standings s WHERE s.tenant_id = m.tenant_id AND (s.suspended OR s.closed))
 ON CONFLICT (monitor_id) DO NOTHING
 `
 
 // Every monitor of the tenant that isn't paused goes back on the schedule,
-// first due at a random moment of its interval.
+// first due at a random moment of its interval. Not while the tenant is
+// suspended, or closed.
 func (q *Queries) ScheduleAll(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, scheduleAll, tenantID)
 	return err
@@ -129,6 +131,22 @@ type SetAllowanceParams struct {
 // word: events can arrive out of order.
 func (q *Queries) SetAllowance(ctx context.Context, arg SetAllowanceParams) error {
 	_, err := q.db.Exec(ctx, setAllowance, arg.TenantID, arg.ChecksInFlight, arg.ChangedAt)
+	return err
+}
+
+const setClosed = `-- name: SetClosed :exec
+INSERT INTO standings (tenant_id, suspended, changed_at, closed) VALUES ($1, false, '-infinity', $2)
+ON CONFLICT (tenant_id) DO UPDATE SET closed = $2
+`
+
+type SetClosedParams struct {
+	TenantID uuid.UUID
+	Closed   bool
+}
+
+// Whether the tenant is closed. Any word from billing is newer than none.
+func (q *Queries) SetClosed(ctx context.Context, arg SetClosedParams) error {
+	_, err := q.db.Exec(ctx, setClosed, arg.TenantID, arg.Closed)
 	return err
 }
 

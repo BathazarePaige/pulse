@@ -28,6 +28,23 @@ func (q *Queries) GetCustomer(ctx context.Context, tenantID uuid.UUID) (Customer
 	return i, err
 }
 
+const openCustomer = `-- name: OpenCustomer :exec
+INSERT INTO customers (tenant_id, customer_id) VALUES ($1, $2)
+ON CONFLICT (tenant_id) DO NOTHING
+`
+
+type OpenCustomerParams struct {
+	TenantID   uuid.UUID
+	CustomerID string
+}
+
+// The customer the provider opened for a new organization, before any card.
+// One that's there already stays.
+func (q *Queries) OpenCustomer(ctx context.Context, arg OpenCustomerParams) error {
+	_, err := q.db.Exec(ctx, openCustomer, arg.TenantID, arg.CustomerID)
+	return err
+}
+
 const recordProviderEvent = `-- name: RecordProviderEvent :execrows
 INSERT INTO provider_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -49,7 +66,7 @@ ON CONFLICT (tenant_id) DO UPDATE SET customer_id = $2, method_id = $3, updated_
 type SaveCustomerParams struct {
 	TenantID   uuid.UUID
 	CustomerID string
-	MethodID   string
+	MethodID   *string
 }
 
 func (q *Queries) SaveCustomer(ctx context.Context, arg SaveCustomerParams) error {

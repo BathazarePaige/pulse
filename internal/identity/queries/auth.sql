@@ -30,15 +30,15 @@ LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
 WHERE m.tenant_id = $1 AND m.user_id = $2;
 
 -- name: CreateSession :exec
-INSERT INTO sessions (token_hash, user_id, organization_id, expires_at)
-VALUES ($1, $2, $3, $4);
+INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, via, second_factor)
+VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: GetSession :one
-SELECT s.user_id, s.organization_id, s.expires_at, u.email, u.verified_at,
-    coalesce(st.suspended, false) AS suspended
+SELECT s.user_id, s.organization_id, s.expires_at, s.via, s.second_factor, u.email, u.verified_at,
+    o.state
 FROM sessions s
 JOIN users u ON u.id = s.user_id
-LEFT JOIN standings st ON st.organization_id = s.organization_id
+JOIN organizations o ON o.id = s.organization_id
 WHERE s.token_hash = $1 AND s.expires_at > now();
 
 -- name: DeleteSession :exec

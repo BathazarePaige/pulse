@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
@@ -21,6 +22,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
+	"github.com/dev-marker/pulse/internal/platform/tenancy"
 )
 
 func main() {
@@ -33,7 +35,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
 		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements,
-		config.Notify)
+		config.Notify, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -60,6 +62,12 @@ func run() error {
 	}
 	defer bus.Close()
 
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	// No check for NATS: identity serves without it, and the outbox waits.
@@ -80,8 +88,15 @@ func run() error {
 	srv.Go("entitlements", plan.Watch(bus))
 	sso := identity.NewSSOHandler(auth, cfg.Env == "dev", plan)
 	keys := identity.NewAPIKeyHandler(store)
-	identity.Mount(srv, store, members, roles, auth, sso, keys, rpc.HandlerOptions(log, tokens))
+	life := identity.NewLifecycleHandler(store, flows)
+	identity.Mount(srv, store, members, roles, auth, sso, keys, life, rpc.HandlerOptions(log, tokens))
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
+	srv.Go("subscriptions", events.NewConsumer(
+		bus, db, "identity-subscriptions", events.SubscriptionCanceled, store.Ended, log).Run)
+	// A tenant's life: the workflows start from rows, and run on identity's worker.
+	lifetimes := identity.Lifetimes{Deadline: cfg.SetupDeadline, Grace: cfg.GracePeriod}
+	srv.Go("starter", identity.NewStarter(store, flows, lifetimes, log).Run)
+	srv.Go("worker", durable.Worker(flows, tenancy.Queue, identity.NewSteps(store).Register))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

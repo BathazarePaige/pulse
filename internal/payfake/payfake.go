@@ -33,6 +33,7 @@ var Tokens = map[string]string{
 type Server struct {
 	key, secret, hook string
 	decide            time.Duration // how long a charge takes to succeed or fail
+	refuse            []string      // the domains its fraud rules won't open a customer for
 	log               *slog.Logger
 	client            *http.Client
 
@@ -153,7 +154,23 @@ func (s *Server) idempotent(next http.Handler) http.Handler {
 	})
 }
 
+// Refuse sets the domains whose addresses get no customer, the way a real
+// provider's fraud rules turn some away. It's final: asking again gets the same no.
+func (s *Server) Refuse(domains ...string) {
+	s.refuse = domains
+}
+
 func (s *Server) newCustomer(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Email string }
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		reply(w, http.StatusBadRequest, problem("a customer is JSON"))
+		return
+	}
+	_, domain, _ := strings.Cut(in.Email, "@")
+	if slices.Contains(s.refuse, strings.ToLower(domain)) {
+		reply(w, http.StatusPaymentRequired, problem("a throwaway address"))
+		return
+	}
 	id := newID("cus")
 	s.mu.Lock()
 	s.customers[id] = true

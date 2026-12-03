@@ -17,19 +17,32 @@ type Account struct {
 	Customer, Method string
 }
 
-// Account returns how the tenant pays, or ErrNoWayToPay.
+// Account returns how the tenant pays. Without a way to pay it's
+// ErrNoWayToPay, with the customer, when the provider has opened one.
 func (s *Store) Account(ctx context.Context) (Account, error) {
 	var a Account
 	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		org, _ := tenant.From(ctx)
 		row, err := s.q.WithTx(tx).GetCustomer(ctx, org)
-		a = Account{Customer: row.CustomerID, Method: row.MethodID}
+		if err == nil && row.MethodID != nil {
+			a.Method = *row.MethodID
+		}
+		a.Customer = row.CustomerID
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Account{}, ErrNoWayToPay
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && a.Method == "" {
+		return a, ErrNoWayToPay
 	}
 	return a, err
+}
+
+// Opened keeps the customer the provider opened for the tenant, before it has
+// a way to pay. A customer that's kept already stays.
+func (s *Store) Opened(ctx context.Context, customer string) error {
+	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		return s.q.WithTx(tx).OpenCustomer(ctx, db.OpenCustomerParams{TenantID: org, CustomerID: customer})
+	})
 }
 
 // SaveAccount keeps how the tenant pays from now on. When its subscription is
@@ -39,7 +52,7 @@ func (s *Store) SaveAccount(ctx context.Context, a Account) error {
 		org, _ := tenant.From(ctx)
 		q := s.q.WithTx(tx)
 		err := q.SaveCustomer(ctx, db.SaveCustomerParams{
-			TenantID: org, CustomerID: a.Customer, MethodID: a.Method,
+			TenantID: org, CustomerID: a.Customer, MethodID: &a.Method,
 		})
 		if err != nil {
 			return err

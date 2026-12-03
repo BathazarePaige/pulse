@@ -51,6 +51,8 @@ type Config struct {
 	WebhookDisable  time.Duration    // notify: failing this long without a success turns an endpoint off
 	WebhookOverlap  time.Duration    // notify: how long the old secret still signs after a rotation
 	TrustedProxies  []netip.Prefix   // gateway: the proxies whose X-Forwarded-For it believes
+	SetupDeadline   time.Duration    // identity: how long each step of a new organization's setup may take
+	GracePeriod     time.Duration    // identity: how long a closed organization is kept, to be brought back
 }
 
 // A Need is something a service can't start without in prod.
@@ -185,6 +187,14 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 			continue
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix)
+	}
+	// A step of a setup that hasn't worked in an hour won't. A closed
+	// organization is kept for thirty days.
+	if c.SetupDeadline, err = time.ParseDuration(or(getenv("SETUP_DEADLINE"), "1h")); err != nil {
+		errs = append(errs, fmt.Errorf("SETUP_DEADLINE: %w", err))
+	}
+	if c.GracePeriod, err = time.ParseDuration(or(getenv("GRACE_PERIOD"), "720h")); err != nil {
+		errs = append(errs, fmt.Errorf("GRACE_PERIOD: %w", err))
 	}
 	switch c.Env {
 	case "dev":

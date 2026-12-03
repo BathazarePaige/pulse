@@ -11,7 +11,7 @@ import (
 // opts, so the test next to this file can prove that none of them was forgotten.
 func Mount(
 	srv *server.Server, orgs Store, members *MemberHandler, roles *RoleHandler, auth *AuthHandler,
-	sso *SSOHandler, keys *APIKeyHandler, opts connect.HandlerOption,
+	sso *SSOHandler, keys *APIKeyHandler, life *LifecycleHandler, opts connect.HandlerOption,
 ) {
 	srv.Handle(identityv1connect.NewOrganizationServiceHandler(NewHandler(orgs), opts))
 	srv.Handle(identityv1connect.NewMemberServiceHandler(members, opts))
@@ -19,4 +19,5 @@ func Mount(
 	srv.Handle(identityv1connect.NewAuthServiceHandler(auth, opts))
 	srv.Handle(identityv1connect.NewSSOServiceHandler(sso, opts))
 	srv.Handle(identityv1connect.NewAPIKeyServiceHandler(keys, opts))
+	srv.Handle(identityv1connect.NewLifecycleServiceHandler(life, opts))
 }

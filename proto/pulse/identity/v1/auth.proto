@@ -59,6 +59,16 @@ service AuthService {
   rpc FinishSSO(FinishSSORequest) returns (FinishSSOResponse) {
     option (pulse.authz.v1.open) = true;
   }
+  // ChooseOrganization finishes a login that didn't name an organization, for
+  // somebody who's in several: the choice token proves the password was right.
+  rpc ChooseOrganization(ChooseOrganizationRequest) returns (ChooseOrganizationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // SwitchOrganization trades a session for one in another of the person's
+  // organizations, without the password, but never past that organization's rules.
+  rpc SwitchOrganization(SwitchOrganizationRequest) returns (SwitchOrganizationResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
 }
 
 // A session is one login. The token is in here once, when the session is made.
@@ -74,6 +84,9 @@ message Session {
   repeated string permissions = 8;
   // Billing has suspended the organization for an unpaid invoice.
   bool suspended = 9;
+  // Where its organization is in its life: setting_up, active, suspended,
+  // closing, closed, expired or failed.
+  string state = 10;
 }
 
 message SignUpRequest {
@@ -90,7 +103,8 @@ message SignUpResponse {
 message LogInRequest {
   string email = 1;
   string password = 2;
-  // One person can belong to several organizations, so a login says which one.
+  // Which organization, when the person is in several. Empty is fine: the
+  // answer then lists them.
   string organization_slug = 3;
   // Where the request came from, as the gateway saw it. Failed logins are counted against it.
   string client_address = 4;
@@ -100,6 +114,40 @@ message LogInResponse {
   Session session = 1;
   // Set instead of the session when the password was right and a code is needed.
   // It's good for five minutes, and only for FinishLogIn.
+  string pending_token = 2;
+  // Set instead when the person is in several organizations and the login
+  // named none: the choices, and a token for ChooseOrganization.
+  repeated OrganizationChoice choices = 3;
+  string choice_token = 4;
+}
+
+// OrganizationChoice is one organization a person can log in to.
+message OrganizationChoice {
+  string name = 1;
+  string slug = 2;
+}
+
+message ChooseOrganizationRequest {
+  // From LogInResponse. It's good for five minutes, and once.
+  string choice_token = 1;
+  string organization_slug = 2;
+}
+
+message ChooseOrganizationResponse {
+  Session session = 1;
+  string pending_token = 2;
+}
+
+message SwitchOrganizationRequest {
+  // The session the person has now. It ends when the new one starts.
+  string token = 1;
+  string organization_slug = 2;
+}
+
+message SwitchOrganizationResponse {
+  Session session = 1;
+  // Set instead of the session when the organization needs a second factor
+  // that this session never passed: FinishLogIn takes it from here.
   string pending_token = 2;
 }
 

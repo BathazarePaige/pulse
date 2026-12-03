@@ -26,8 +26,11 @@ func NewStripe(key, url string) *Stripe {
 }
 
 // Customer makes the customer once: the organization's ID is the key.
-func (s *Stripe) Customer(ctx context.Context, org uuid.UUID) (string, error) {
+func (s *Stripe) Customer(ctx context.Context, org uuid.UUID, email string) (string, error) {
 	params := &stripe.CustomerCreateParams{Metadata: map[string]string{"tenant": org.String()}}
+	if email != "" {
+		params.Email = stripe.String(email)
+	}
 	params.SetIdempotencyKey("customer-" + org.String())
 	c, err := s.client.V1Customers.Create(ctx, params)
 	if err != nil {

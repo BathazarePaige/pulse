@@ -27,8 +27,10 @@ func (h *Handler) AttachPaymentMethod(
 		return nil, coded(tenant.ErrNoTenant)
 	}
 	account, err := h.store.Account(ctx)
-	if errors.Is(err, ErrNoWayToPay) {
-		account.Customer, err = h.provider.Customer(ctx, org)
+	if errors.Is(err, ErrNoWayToPay) && account.Customer == "" {
+		account.Customer, err = h.provider.Customer(ctx, org, "") // opened before onboarding did it
+	} else if errors.Is(err, ErrNoWayToPay) {
+		err = nil
 	}
 	if err != nil {
 		return nil, coded(err)

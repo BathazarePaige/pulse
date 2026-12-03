@@ -24,9 +24,9 @@ func NewPayfake(url, key string) *Payfake {
 }
 
 // Customer makes the customer once: the organization's ID is the key.
-func (p *Payfake) Customer(ctx context.Context, org uuid.UUID) (string, error) {
+func (p *Payfake) Customer(ctx context.Context, org uuid.UUID, email string) (string, error) {
 	var out struct{ ID string }
-	in := map[string]string{"reference": org.String()}
+	in := map[string]string{"reference": org.String(), "email": email}
 	err := p.post(ctx, "/v1/customers", "customer-"+org.String(), in, &out)
 	return out.ID, err
 }

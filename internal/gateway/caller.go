@@ -13,6 +13,9 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
+// errSuspended is a key whose organization is suspended, on a route it can't use now.
+var errSuspended = errors.New("suspended")
+
 // errBadKey is the one answer for a key that isn't valid, whatever the reason.
 var errBadKey = connect.NewError(connect.CodeUnauthenticated, errors.New("that API key isn't valid"))
 
@@ -40,7 +43,8 @@ func (a *API) caller(next http.Handler) http.Handler {
 		ctx, found, err := a.keyed(r, key)
 		switch {
 		case errors.Is(err, errSuspended):
-			a.suspended(w, r)
+			s := states["suspended"]
+			answer(w, r, s.kind, s.detail, nil)
 		case err != nil:
 			a.fail(w, r, err)
 		case !a.admit(w, r, a.forKey(ctx, r, found)...):
@@ -68,7 +72,9 @@ func (a *API) keyed(
 	if err != nil {
 		return nil, nil, err
 	}
-	if res.GetSuspended() && !whileSuspended[r.Pattern] {
+	// A key only works while the organization is active or suspended: identity
+	// says it isn't valid in any other state. A suspended one may pay.
+	if res.GetSuspended() && !states["suspended"].routes[r.Pattern] {
 		return nil, nil, errSuspended
 	}
 	org, err := uuid.Parse(res.GetOrganizationId())

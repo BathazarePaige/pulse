@@ -36,7 +36,10 @@ type Session struct {
 	Role        string   `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
 	Permissions []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	// Billing has suspended the organization for an unpaid invoice.
-	Suspended     bool `protobuf:"varint,9,opt,name=suspended,proto3" json:"suspended,omitempty"`
+	Suspended bool `protobuf:"varint,9,opt,name=suspended,proto3" json:"suspended,omitempty"`
+	// Where its organization is in its life: setting_up, active, suspended,
+	// closing, closed, expired or failed.
+	State         string `protobuf:"bytes,10,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +135,13 @@ func (x *Session) GetSuspended() bool {
 		return x.Suspended
 	}
 	return false
+}
+
+func (x *Session) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
 }
 
 type SignUpRequest struct {
@@ -250,7 +260,8 @@ type LogInRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Email    string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
 	Password string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
-	// One person can belong to several organizations, so a login says which one.
+	// Which organization, when the person is in several. Empty is fine: the
+	// answer then lists them.
 	OrganizationSlug string `protobuf:"bytes,3,opt,name=organization_slug,json=organizationSlug,proto3" json:"organization_slug,omitempty"`
 	// Where the request came from, as the gateway saw it. Failed logins are counted against it.
 	ClientAddress string `protobuf:"bytes,4,opt,name=client_address,json=clientAddress,proto3" json:"client_address,omitempty"`
@@ -321,7 +332,11 @@ type LogInResponse struct {
 	Session *Session               `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
 	// Set instead of the session when the password was right and a code is needed.
 	// It's good for five minutes, and only for FinishLogIn.
-	PendingToken  string `protobuf:"bytes,2,opt,name=pending_token,json=pendingToken,proto3" json:"pending_token,omitempty"`
+	PendingToken string `protobuf:"bytes,2,opt,name=pending_token,json=pendingToken,proto3" json:"pending_token,omitempty"`
+	// Set instead when the person is in several organizations and the login
+	// named none: the choices, and a token for ChooseOrganization.
+	Choices       []*OrganizationChoice `protobuf:"bytes,3,rep,name=choices,proto3" json:"choices,omitempty"`
+	ChoiceToken   string                `protobuf:"bytes,4,opt,name=choice_token,json=choiceToken,proto3" json:"choice_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,6 +385,285 @@ func (x *LogInResponse) GetPendingToken() string {
 	return ""
 }
 
+func (x *LogInResponse) GetChoices() []*OrganizationChoice {
+	if x != nil {
+		return x.Choices
+	}
+	return nil
+}
+
+func (x *LogInResponse) GetChoiceToken() string {
+	if x != nil {
+		return x.ChoiceToken
+	}
+	return ""
+}
+
+// OrganizationChoice is one organization a person can log in to.
+type OrganizationChoice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Slug          string                 `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrganizationChoice) Reset() {
+	*x = OrganizationChoice{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrganizationChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrganizationChoice) ProtoMessage() {}
+
+func (x *OrganizationChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrganizationChoice.ProtoReflect.Descriptor instead.
+func (*OrganizationChoice) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *OrganizationChoice) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OrganizationChoice) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+type ChooseOrganizationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// From LogInResponse. It's good for five minutes, and once.
+	ChoiceToken      string `protobuf:"bytes,1,opt,name=choice_token,json=choiceToken,proto3" json:"choice_token,omitempty"`
+	OrganizationSlug string `protobuf:"bytes,2,opt,name=organization_slug,json=organizationSlug,proto3" json:"organization_slug,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ChooseOrganizationRequest) Reset() {
+	*x = ChooseOrganizationRequest{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseOrganizationRequest) ProtoMessage() {}
+
+func (x *ChooseOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*ChooseOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ChooseOrganizationRequest) GetChoiceToken() string {
+	if x != nil {
+		return x.ChoiceToken
+	}
+	return ""
+}
+
+func (x *ChooseOrganizationRequest) GetOrganizationSlug() string {
+	if x != nil {
+		return x.OrganizationSlug
+	}
+	return ""
+}
+
+type ChooseOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *Session               `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	PendingToken  string                 `protobuf:"bytes,2,opt,name=pending_token,json=pendingToken,proto3" json:"pending_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseOrganizationResponse) Reset() {
+	*x = ChooseOrganizationResponse{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseOrganizationResponse) ProtoMessage() {}
+
+func (x *ChooseOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*ChooseOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ChooseOrganizationResponse) GetSession() *Session {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+func (x *ChooseOrganizationResponse) GetPendingToken() string {
+	if x != nil {
+		return x.PendingToken
+	}
+	return ""
+}
+
+type SwitchOrganizationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The session the person has now. It ends when the new one starts.
+	Token            string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	OrganizationSlug string `protobuf:"bytes,2,opt,name=organization_slug,json=organizationSlug,proto3" json:"organization_slug,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationRequest) Reset() {
+	*x = SwitchOrganizationRequest{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationRequest) ProtoMessage() {}
+
+func (x *SwitchOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SwitchOrganizationRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *SwitchOrganizationRequest) GetOrganizationSlug() string {
+	if x != nil {
+		return x.OrganizationSlug
+	}
+	return ""
+}
+
+type SwitchOrganizationResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Session *Session               `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	// Set instead of the session when the organization needs a second factor
+	// that this session never passed: FinishLogIn takes it from here.
+	PendingToken  string `protobuf:"bytes,2,opt,name=pending_token,json=pendingToken,proto3" json:"pending_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationResponse) Reset() {
+	*x = SwitchOrganizationResponse{}
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationResponse) ProtoMessage() {}
+
+func (x *SwitchOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SwitchOrganizationResponse) GetSession() *Session {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+func (x *SwitchOrganizationResponse) GetPendingToken() string {
+	if x != nil {
+		return x.PendingToken
+	}
+	return ""
+}
+
 type FinishLogInRequest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	PendingToken string                 `protobuf:"bytes,1,opt,name=pending_token,json=pendingToken,proto3" json:"pending_token,omitempty"`
@@ -382,7 +676,7 @@ type FinishLogInRequest struct {
 
 func (x *FinishLogInRequest) Reset() {
 	*x = FinishLogInRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[5]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -394,7 +688,7 @@ func (x *FinishLogInRequest) String() string {
 func (*FinishLogInRequest) ProtoMessage() {}
 
 func (x *FinishLogInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[5]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -407,7 +701,7 @@ func (x *FinishLogInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishLogInRequest.ProtoReflect.Descriptor instead.
 func (*FinishLogInRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{5}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *FinishLogInRequest) GetPendingToken() string {
@@ -440,7 +734,7 @@ type FinishLogInResponse struct {
 
 func (x *FinishLogInResponse) Reset() {
 	*x = FinishLogInResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[6]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -452,7 +746,7 @@ func (x *FinishLogInResponse) String() string {
 func (*FinishLogInResponse) ProtoMessage() {}
 
 func (x *FinishLogInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[6]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -465,7 +759,7 @@ func (x *FinishLogInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishLogInResponse.ProtoReflect.Descriptor instead.
 func (*FinishLogInResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{6}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FinishLogInResponse) GetSession() *Session {
@@ -484,7 +778,7 @@ type LogOutRequest struct {
 
 func (x *LogOutRequest) Reset() {
 	*x = LogOutRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[7]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -496,7 +790,7 @@ func (x *LogOutRequest) String() string {
 func (*LogOutRequest) ProtoMessage() {}
 
 func (x *LogOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[7]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +803,7 @@ func (x *LogOutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogOutRequest.ProtoReflect.Descriptor instead.
 func (*LogOutRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{7}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *LogOutRequest) GetToken() string {
@@ -527,7 +821,7 @@ type LogOutResponse struct {
 
 func (x *LogOutResponse) Reset() {
 	*x = LogOutResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[8]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -539,7 +833,7 @@ func (x *LogOutResponse) String() string {
 func (*LogOutResponse) ProtoMessage() {}
 
 func (x *LogOutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[8]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -552,7 +846,7 @@ func (x *LogOutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogOutResponse.ProtoReflect.Descriptor instead.
 func (*LogOutResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 type LookupSessionRequest struct {
@@ -564,7 +858,7 @@ type LookupSessionRequest struct {
 
 func (x *LookupSessionRequest) Reset() {
 	*x = LookupSessionRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[9]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -576,7 +870,7 @@ func (x *LookupSessionRequest) String() string {
 func (*LookupSessionRequest) ProtoMessage() {}
 
 func (x *LookupSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[9]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -589,7 +883,7 @@ func (x *LookupSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupSessionRequest.ProtoReflect.Descriptor instead.
 func (*LookupSessionRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{9}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *LookupSessionRequest) GetToken() string {
@@ -608,7 +902,7 @@ type LookupSessionResponse struct {
 
 func (x *LookupSessionResponse) Reset() {
 	*x = LookupSessionResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[10]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -620,7 +914,7 @@ func (x *LookupSessionResponse) String() string {
 func (*LookupSessionResponse) ProtoMessage() {}
 
 func (x *LookupSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[10]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -633,7 +927,7 @@ func (x *LookupSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupSessionResponse.ProtoReflect.Descriptor instead.
 func (*LookupSessionResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{10}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *LookupSessionResponse) GetSession() *Session {
@@ -652,7 +946,7 @@ type VerifyEmailRequest struct {
 
 func (x *VerifyEmailRequest) Reset() {
 	*x = VerifyEmailRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[11]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -664,7 +958,7 @@ func (x *VerifyEmailRequest) String() string {
 func (*VerifyEmailRequest) ProtoMessage() {}
 
 func (x *VerifyEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[11]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -677,7 +971,7 @@ func (x *VerifyEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyEmailRequest.ProtoReflect.Descriptor instead.
 func (*VerifyEmailRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{11}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *VerifyEmailRequest) GetToken() string {
@@ -695,7 +989,7 @@ type VerifyEmailResponse struct {
 
 func (x *VerifyEmailResponse) Reset() {
 	*x = VerifyEmailResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[12]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -707,7 +1001,7 @@ func (x *VerifyEmailResponse) String() string {
 func (*VerifyEmailResponse) ProtoMessage() {}
 
 func (x *VerifyEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[12]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -720,7 +1014,7 @@ func (x *VerifyEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyEmailResponse.ProtoReflect.Descriptor instead.
 func (*VerifyEmailResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{17}
 }
 
 type RequestPasswordResetRequest struct {
@@ -732,7 +1026,7 @@ type RequestPasswordResetRequest struct {
 
 func (x *RequestPasswordResetRequest) Reset() {
 	*x = RequestPasswordResetRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[13]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +1038,7 @@ func (x *RequestPasswordResetRequest) String() string {
 func (*RequestPasswordResetRequest) ProtoMessage() {}
 
 func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[13]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +1051,7 @@ func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetRequest.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RequestPasswordResetRequest) GetEmail() string {
@@ -775,7 +1069,7 @@ type RequestPasswordResetResponse struct {
 
 func (x *RequestPasswordResetResponse) Reset() {
 	*x = RequestPasswordResetResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[14]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -787,7 +1081,7 @@ func (x *RequestPasswordResetResponse) String() string {
 func (*RequestPasswordResetResponse) ProtoMessage() {}
 
 func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[14]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,7 +1094,7 @@ func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetResponse.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{19}
 }
 
 type ResetPasswordRequest struct {
@@ -813,7 +1107,7 @@ type ResetPasswordRequest struct {
 
 func (x *ResetPasswordRequest) Reset() {
 	*x = ResetPasswordRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -825,7 +1119,7 @@ func (x *ResetPasswordRequest) String() string {
 func (*ResetPasswordRequest) ProtoMessage() {}
 
 func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[15]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -838,7 +1132,7 @@ func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{15}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ResetPasswordRequest) GetToken() string {
@@ -863,7 +1157,7 @@ type ResetPasswordResponse struct {
 
 func (x *ResetPasswordResponse) Reset() {
 	*x = ResetPasswordResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +1169,7 @@ func (x *ResetPasswordResponse) String() string {
 func (*ResetPasswordResponse) ProtoMessage() {}
 
 func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[16]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +1182,7 @@ func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordResponse.ProtoReflect.Descriptor instead.
 func (*ResetPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{16}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{21}
 }
 
 type AcceptInvitationRequest struct {
@@ -904,7 +1198,7 @@ type AcceptInvitationRequest struct {
 
 func (x *AcceptInvitationRequest) Reset() {
 	*x = AcceptInvitationRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[17]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +1210,7 @@ func (x *AcceptInvitationRequest) String() string {
 func (*AcceptInvitationRequest) ProtoMessage() {}
 
 func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[17]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1223,7 @@ func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationRequest.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{17}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AcceptInvitationRequest) GetOrganizationSlug() string {
@@ -964,7 +1258,7 @@ type AcceptInvitationResponse struct {
 
 func (x *AcceptInvitationResponse) Reset() {
 	*x = AcceptInvitationResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[18]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1270,7 @@ func (x *AcceptInvitationResponse) String() string {
 func (*AcceptInvitationResponse) ProtoMessage() {}
 
 func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[18]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1283,7 @@ func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationResponse.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{18}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AcceptInvitationResponse) GetSession() *Session {
@@ -1007,7 +1301,7 @@ type EnrollTOTPRequest struct {
 
 func (x *EnrollTOTPRequest) Reset() {
 	*x = EnrollTOTPRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[19]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1019,7 +1313,7 @@ func (x *EnrollTOTPRequest) String() string {
 func (*EnrollTOTPRequest) ProtoMessage() {}
 
 func (x *EnrollTOTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[19]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1032,7 +1326,7 @@ func (x *EnrollTOTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollTOTPRequest.ProtoReflect.Descriptor instead.
 func (*EnrollTOTPRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{19}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{24}
 }
 
 type EnrollTOTPResponse struct {
@@ -1047,7 +1341,7 @@ type EnrollTOTPResponse struct {
 
 func (x *EnrollTOTPResponse) Reset() {
 	*x = EnrollTOTPResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[20]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1059,7 +1353,7 @@ func (x *EnrollTOTPResponse) String() string {
 func (*EnrollTOTPResponse) ProtoMessage() {}
 
 func (x *EnrollTOTPResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[20]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1072,7 +1366,7 @@ func (x *EnrollTOTPResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollTOTPResponse.ProtoReflect.Descriptor instead.
 func (*EnrollTOTPResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{20}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *EnrollTOTPResponse) GetSecret() string {
@@ -1098,7 +1392,7 @@ type ConfirmTOTPRequest struct {
 
 func (x *ConfirmTOTPRequest) Reset() {
 	*x = ConfirmTOTPRequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[21]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1110,7 +1404,7 @@ func (x *ConfirmTOTPRequest) String() string {
 func (*ConfirmTOTPRequest) ProtoMessage() {}
 
 func (x *ConfirmTOTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[21]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1123,7 +1417,7 @@ func (x *ConfirmTOTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmTOTPRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmTOTPRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{21}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ConfirmTOTPRequest) GetCode() string {
@@ -1143,7 +1437,7 @@ type ConfirmTOTPResponse struct {
 
 func (x *ConfirmTOTPResponse) Reset() {
 	*x = ConfirmTOTPResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[22]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1449,7 @@ func (x *ConfirmTOTPResponse) String() string {
 func (*ConfirmTOTPResponse) ProtoMessage() {}
 
 func (x *ConfirmTOTPResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[22]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1462,7 @@ func (x *ConfirmTOTPResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmTOTPResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmTOTPResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{22}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ConfirmTOTPResponse) GetRecoveryCodes() []string {
@@ -1187,7 +1481,7 @@ type StartSSORequest struct {
 
 func (x *StartSSORequest) Reset() {
 	*x = StartSSORequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[23]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1199,7 +1493,7 @@ func (x *StartSSORequest) String() string {
 func (*StartSSORequest) ProtoMessage() {}
 
 func (x *StartSSORequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[23]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1212,7 +1506,7 @@ func (x *StartSSORequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSSORequest.ProtoReflect.Descriptor instead.
 func (*StartSSORequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{23}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StartSSORequest) GetOrganizationSlug() string {
@@ -1234,7 +1528,7 @@ type StartSSOResponse struct {
 
 func (x *StartSSOResponse) Reset() {
 	*x = StartSSOResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[24]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1540,7 @@ func (x *StartSSOResponse) String() string {
 func (*StartSSOResponse) ProtoMessage() {}
 
 func (x *StartSSOResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[24]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1553,7 @@ func (x *StartSSOResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSSOResponse.ProtoReflect.Descriptor instead.
 func (*StartSSOResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{24}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StartSSOResponse) GetRedirectUrl() string {
@@ -1287,7 +1581,7 @@ type FinishSSORequest struct {
 
 func (x *FinishSSORequest) Reset() {
 	*x = FinishSSORequest{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[25]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1299,7 +1593,7 @@ func (x *FinishSSORequest) String() string {
 func (*FinishSSORequest) ProtoMessage() {}
 
 func (x *FinishSSORequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[25]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1312,7 +1606,7 @@ func (x *FinishSSORequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishSSORequest.ProtoReflect.Descriptor instead.
 func (*FinishSSORequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{25}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *FinishSSORequest) GetState() string {
@@ -1338,7 +1632,7 @@ type FinishSSOResponse struct {
 
 func (x *FinishSSOResponse) Reset() {
 	*x = FinishSSOResponse{}
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[26]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1350,7 +1644,7 @@ func (x *FinishSSOResponse) String() string {
 func (*FinishSSOResponse) ProtoMessage() {}
 
 func (x *FinishSSOResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_auth_proto_msgTypes[26]
+	mi := &file_pulse_identity_v1_auth_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1363,7 +1657,7 @@ func (x *FinishSSOResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishSSOResponse.ProtoReflect.Descriptor instead.
 func (*FinishSSOResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{26}
+	return file_pulse_identity_v1_auth_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *FinishSSOResponse) GetSession() *Session {
@@ -1377,7 +1671,7 @@ var File_pulse_identity_v1_auth_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\xa2\x02\n" +
+	"\x1cpulse/identity/v1/auth.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\xb8\x02\n" +
 	"\aSession\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -1388,7 +1682,9 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x12\n" +
 	"\x04role\x18\a \x01(\tR\x04role\x12 \n" +
 	"\vpermissions\x18\b \x03(\tR\vpermissions\x12\x1c\n" +
-	"\tsuspended\x18\t \x01(\bR\tsuspended\"\x9b\x01\n" +
+	"\tsuspended\x18\t \x01(\bR\tsuspended\x12\x14\n" +
+	"\x05state\x18\n" +
+	" \x01(\tR\x05state\"\x9b\x01\n" +
 	"\rSignUpRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12+\n" +
@@ -1400,8 +1696,25 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12+\n" +
 	"\x11organization_slug\x18\x03 \x01(\tR\x10organizationSlug\x12%\n" +
-	"\x0eclient_address\x18\x04 \x01(\tR\rclientAddress\"j\n" +
+	"\x0eclient_address\x18\x04 \x01(\tR\rclientAddress\"\xce\x01\n" +
 	"\rLogInResponse\x124\n" +
+	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession\x12#\n" +
+	"\rpending_token\x18\x02 \x01(\tR\fpendingToken\x12?\n" +
+	"\achoices\x18\x03 \x03(\v2%.pulse.identity.v1.OrganizationChoiceR\achoices\x12!\n" +
+	"\fchoice_token\x18\x04 \x01(\tR\vchoiceToken\"<\n" +
+	"\x12OrganizationChoice\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04slug\x18\x02 \x01(\tR\x04slug\"k\n" +
+	"\x19ChooseOrganizationRequest\x12!\n" +
+	"\fchoice_token\x18\x01 \x01(\tR\vchoiceToken\x12+\n" +
+	"\x11organization_slug\x18\x02 \x01(\tR\x10organizationSlug\"w\n" +
+	"\x1aChooseOrganizationResponse\x124\n" +
+	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession\x12#\n" +
+	"\rpending_token\x18\x02 \x01(\tR\fpendingToken\"^\n" +
+	"\x19SwitchOrganizationRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12+\n" +
+	"\x11organization_slug\x18\x02 \x01(\tR\x10organizationSlug\"w\n" +
+	"\x1aSwitchOrganizationResponse\x124\n" +
 	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession\x12#\n" +
 	"\rpending_token\x18\x02 \x01(\tR\fpendingToken\"t\n" +
 	"\x12FinishLogInRequest\x12#\n" +
@@ -1450,8 +1763,7 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\"I\n" +
 	"\x11FinishSSOResponse\x124\n" +
-	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession2\x95\n" +
-	"\n" +
+	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession2\x87\f\n" +
 	"\vAuthService\x12S\n" +
 	"\x06SignUp\x12 .pulse.identity.v1.SignUpRequest\x1a!.pulse.identity.v1.SignUpResponse\"\x04\x90\xb5\x18\x01\x12P\n" +
 	"\x05LogIn\x12\x1f.pulse.identity.v1.LogInRequest\x1a .pulse.identity.v1.LogInResponse\"\x04\x90\xb5\x18\x01\x12b\n" +
@@ -1466,7 +1778,9 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"EnrollTOTP\x12$.pulse.identity.v1.EnrollTOTPRequest\x1a%.pulse.identity.v1.EnrollTOTPResponse\"\x04\x90\xb5\x18\x01\x12b\n" +
 	"\vConfirmTOTP\x12%.pulse.identity.v1.ConfirmTOTPRequest\x1a&.pulse.identity.v1.ConfirmTOTPResponse\"\x04\x90\xb5\x18\x01\x12Y\n" +
 	"\bStartSSO\x12\".pulse.identity.v1.StartSSORequest\x1a#.pulse.identity.v1.StartSSOResponse\"\x04\x90\xb5\x18\x01\x12\\\n" +
-	"\tFinishSSO\x12#.pulse.identity.v1.FinishSSORequest\x1a$.pulse.identity.v1.FinishSSOResponse\"\x04\x90\xb5\x18\x01B\xc6\x01\n" +
+	"\tFinishSSO\x12#.pulse.identity.v1.FinishSSORequest\x1a$.pulse.identity.v1.FinishSSOResponse\"\x04\x90\xb5\x18\x01\x12w\n" +
+	"\x12ChooseOrganization\x12,.pulse.identity.v1.ChooseOrganizationRequest\x1a-.pulse.identity.v1.ChooseOrganizationResponse\"\x04\x90\xb5\x18\x01\x12w\n" +
+	"\x12SwitchOrganization\x12,.pulse.identity.v1.SwitchOrganizationRequest\x1a-.pulse.identity.v1.SwitchOrganizationResponse\"\x04\x90\xb5\x18\x01B\xc6\x01\n" +
 	"\x15com.pulse.identity.v1B\tAuthProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (
@@ -1481,76 +1795,88 @@ func file_pulse_identity_v1_auth_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_auth_proto_rawDescData
 }
 
-var file_pulse_identity_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_pulse_identity_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_pulse_identity_v1_auth_proto_goTypes = []any{
 	(*Session)(nil),                      // 0: pulse.identity.v1.Session
 	(*SignUpRequest)(nil),                // 1: pulse.identity.v1.SignUpRequest
 	(*SignUpResponse)(nil),               // 2: pulse.identity.v1.SignUpResponse
 	(*LogInRequest)(nil),                 // 3: pulse.identity.v1.LogInRequest
 	(*LogInResponse)(nil),                // 4: pulse.identity.v1.LogInResponse
-	(*FinishLogInRequest)(nil),           // 5: pulse.identity.v1.FinishLogInRequest
-	(*FinishLogInResponse)(nil),          // 6: pulse.identity.v1.FinishLogInResponse
-	(*LogOutRequest)(nil),                // 7: pulse.identity.v1.LogOutRequest
-	(*LogOutResponse)(nil),               // 8: pulse.identity.v1.LogOutResponse
-	(*LookupSessionRequest)(nil),         // 9: pulse.identity.v1.LookupSessionRequest
-	(*LookupSessionResponse)(nil),        // 10: pulse.identity.v1.LookupSessionResponse
-	(*VerifyEmailRequest)(nil),           // 11: pulse.identity.v1.VerifyEmailRequest
-	(*VerifyEmailResponse)(nil),          // 12: pulse.identity.v1.VerifyEmailResponse
-	(*RequestPasswordResetRequest)(nil),  // 13: pulse.identity.v1.RequestPasswordResetRequest
-	(*RequestPasswordResetResponse)(nil), // 14: pulse.identity.v1.RequestPasswordResetResponse
-	(*ResetPasswordRequest)(nil),         // 15: pulse.identity.v1.ResetPasswordRequest
-	(*ResetPasswordResponse)(nil),        // 16: pulse.identity.v1.ResetPasswordResponse
-	(*AcceptInvitationRequest)(nil),      // 17: pulse.identity.v1.AcceptInvitationRequest
-	(*AcceptInvitationResponse)(nil),     // 18: pulse.identity.v1.AcceptInvitationResponse
-	(*EnrollTOTPRequest)(nil),            // 19: pulse.identity.v1.EnrollTOTPRequest
-	(*EnrollTOTPResponse)(nil),           // 20: pulse.identity.v1.EnrollTOTPResponse
-	(*ConfirmTOTPRequest)(nil),           // 21: pulse.identity.v1.ConfirmTOTPRequest
-	(*ConfirmTOTPResponse)(nil),          // 22: pulse.identity.v1.ConfirmTOTPResponse
-	(*StartSSORequest)(nil),              // 23: pulse.identity.v1.StartSSORequest
-	(*StartSSOResponse)(nil),             // 24: pulse.identity.v1.StartSSOResponse
-	(*FinishSSORequest)(nil),             // 25: pulse.identity.v1.FinishSSORequest
-	(*FinishSSOResponse)(nil),            // 26: pulse.identity.v1.FinishSSOResponse
-	(*timestamppb.Timestamp)(nil),        // 27: google.protobuf.Timestamp
+	(*OrganizationChoice)(nil),           // 5: pulse.identity.v1.OrganizationChoice
+	(*ChooseOrganizationRequest)(nil),    // 6: pulse.identity.v1.ChooseOrganizationRequest
+	(*ChooseOrganizationResponse)(nil),   // 7: pulse.identity.v1.ChooseOrganizationResponse
+	(*SwitchOrganizationRequest)(nil),    // 8: pulse.identity.v1.SwitchOrganizationRequest
+	(*SwitchOrganizationResponse)(nil),   // 9: pulse.identity.v1.SwitchOrganizationResponse
+	(*FinishLogInRequest)(nil),           // 10: pulse.identity.v1.FinishLogInRequest
+	(*FinishLogInResponse)(nil),          // 11: pulse.identity.v1.FinishLogInResponse
+	(*LogOutRequest)(nil),                // 12: pulse.identity.v1.LogOutRequest
+	(*LogOutResponse)(nil),               // 13: pulse.identity.v1.LogOutResponse
+	(*LookupSessionRequest)(nil),         // 14: pulse.identity.v1.LookupSessionRequest
+	(*LookupSessionResponse)(nil),        // 15: pulse.identity.v1.LookupSessionResponse
+	(*VerifyEmailRequest)(nil),           // 16: pulse.identity.v1.VerifyEmailRequest
+	(*VerifyEmailResponse)(nil),          // 17: pulse.identity.v1.VerifyEmailResponse
+	(*RequestPasswordResetRequest)(nil),  // 18: pulse.identity.v1.RequestPasswordResetRequest
+	(*RequestPasswordResetResponse)(nil), // 19: pulse.identity.v1.RequestPasswordResetResponse
+	(*ResetPasswordRequest)(nil),         // 20: pulse.identity.v1.ResetPasswordRequest
+	(*ResetPasswordResponse)(nil),        // 21: pulse.identity.v1.ResetPasswordResponse
+	(*AcceptInvitationRequest)(nil),      // 22: pulse.identity.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),     // 23: pulse.identity.v1.AcceptInvitationResponse
+	(*EnrollTOTPRequest)(nil),            // 24: pulse.identity.v1.EnrollTOTPRequest
+	(*EnrollTOTPResponse)(nil),           // 25: pulse.identity.v1.EnrollTOTPResponse
+	(*ConfirmTOTPRequest)(nil),           // 26: pulse.identity.v1.ConfirmTOTPRequest
+	(*ConfirmTOTPResponse)(nil),          // 27: pulse.identity.v1.ConfirmTOTPResponse
+	(*StartSSORequest)(nil),              // 28: pulse.identity.v1.StartSSORequest
+	(*StartSSOResponse)(nil),             // 29: pulse.identity.v1.StartSSOResponse
+	(*FinishSSORequest)(nil),             // 30: pulse.identity.v1.FinishSSORequest
+	(*FinishSSOResponse)(nil),            // 31: pulse.identity.v1.FinishSSOResponse
+	(*timestamppb.Timestamp)(nil),        // 32: google.protobuf.Timestamp
 }
 var file_pulse_identity_v1_auth_proto_depIdxs = []int32{
-	27, // 0: pulse.identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	32, // 0: pulse.identity.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 1: pulse.identity.v1.SignUpResponse.session:type_name -> pulse.identity.v1.Session
 	0,  // 2: pulse.identity.v1.LogInResponse.session:type_name -> pulse.identity.v1.Session
-	0,  // 3: pulse.identity.v1.FinishLogInResponse.session:type_name -> pulse.identity.v1.Session
-	0,  // 4: pulse.identity.v1.LookupSessionResponse.session:type_name -> pulse.identity.v1.Session
-	0,  // 5: pulse.identity.v1.AcceptInvitationResponse.session:type_name -> pulse.identity.v1.Session
-	0,  // 6: pulse.identity.v1.FinishSSOResponse.session:type_name -> pulse.identity.v1.Session
-	1,  // 7: pulse.identity.v1.AuthService.SignUp:input_type -> pulse.identity.v1.SignUpRequest
-	3,  // 8: pulse.identity.v1.AuthService.LogIn:input_type -> pulse.identity.v1.LogInRequest
-	5,  // 9: pulse.identity.v1.AuthService.FinishLogIn:input_type -> pulse.identity.v1.FinishLogInRequest
-	7,  // 10: pulse.identity.v1.AuthService.LogOut:input_type -> pulse.identity.v1.LogOutRequest
-	9,  // 11: pulse.identity.v1.AuthService.LookupSession:input_type -> pulse.identity.v1.LookupSessionRequest
-	11, // 12: pulse.identity.v1.AuthService.VerifyEmail:input_type -> pulse.identity.v1.VerifyEmailRequest
-	13, // 13: pulse.identity.v1.AuthService.RequestPasswordReset:input_type -> pulse.identity.v1.RequestPasswordResetRequest
-	15, // 14: pulse.identity.v1.AuthService.ResetPassword:input_type -> pulse.identity.v1.ResetPasswordRequest
-	17, // 15: pulse.identity.v1.AuthService.AcceptInvitation:input_type -> pulse.identity.v1.AcceptInvitationRequest
-	19, // 16: pulse.identity.v1.AuthService.EnrollTOTP:input_type -> pulse.identity.v1.EnrollTOTPRequest
-	21, // 17: pulse.identity.v1.AuthService.ConfirmTOTP:input_type -> pulse.identity.v1.ConfirmTOTPRequest
-	23, // 18: pulse.identity.v1.AuthService.StartSSO:input_type -> pulse.identity.v1.StartSSORequest
-	25, // 19: pulse.identity.v1.AuthService.FinishSSO:input_type -> pulse.identity.v1.FinishSSORequest
-	2,  // 20: pulse.identity.v1.AuthService.SignUp:output_type -> pulse.identity.v1.SignUpResponse
-	4,  // 21: pulse.identity.v1.AuthService.LogIn:output_type -> pulse.identity.v1.LogInResponse
-	6,  // 22: pulse.identity.v1.AuthService.FinishLogIn:output_type -> pulse.identity.v1.FinishLogInResponse
-	8,  // 23: pulse.identity.v1.AuthService.LogOut:output_type -> pulse.identity.v1.LogOutResponse
-	10, // 24: pulse.identity.v1.AuthService.LookupSession:output_type -> pulse.identity.v1.LookupSessionResponse
-	12, // 25: pulse.identity.v1.AuthService.VerifyEmail:output_type -> pulse.identity.v1.VerifyEmailResponse
-	14, // 26: pulse.identity.v1.AuthService.RequestPasswordReset:output_type -> pulse.identity.v1.RequestPasswordResetResponse
-	16, // 27: pulse.identity.v1.AuthService.ResetPassword:output_type -> pulse.identity.v1.ResetPasswordResponse
-	18, // 28: pulse.identity.v1.AuthService.AcceptInvitation:output_type -> pulse.identity.v1.AcceptInvitationResponse
-	20, // 29: pulse.identity.v1.AuthService.EnrollTOTP:output_type -> pulse.identity.v1.EnrollTOTPResponse
-	22, // 30: pulse.identity.v1.AuthService.ConfirmTOTP:output_type -> pulse.identity.v1.ConfirmTOTPResponse
-	24, // 31: pulse.identity.v1.AuthService.StartSSO:output_type -> pulse.identity.v1.StartSSOResponse
-	26, // 32: pulse.identity.v1.AuthService.FinishSSO:output_type -> pulse.identity.v1.FinishSSOResponse
-	20, // [20:33] is the sub-list for method output_type
-	7,  // [7:20] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	5,  // 3: pulse.identity.v1.LogInResponse.choices:type_name -> pulse.identity.v1.OrganizationChoice
+	0,  // 4: pulse.identity.v1.ChooseOrganizationResponse.session:type_name -> pulse.identity.v1.Session
+	0,  // 5: pulse.identity.v1.SwitchOrganizationResponse.session:type_name -> pulse.identity.v1.Session
+	0,  // 6: pulse.identity.v1.FinishLogInResponse.session:type_name -> pulse.identity.v1.Session
+	0,  // 7: pulse.identity.v1.LookupSessionResponse.session:type_name -> pulse.identity.v1.Session
+	0,  // 8: pulse.identity.v1.AcceptInvitationResponse.session:type_name -> pulse.identity.v1.Session
+	0,  // 9: pulse.identity.v1.FinishSSOResponse.session:type_name -> pulse.identity.v1.Session
+	1,  // 10: pulse.identity.v1.AuthService.SignUp:input_type -> pulse.identity.v1.SignUpRequest
+	3,  // 11: pulse.identity.v1.AuthService.LogIn:input_type -> pulse.identity.v1.LogInRequest
+	10, // 12: pulse.identity.v1.AuthService.FinishLogIn:input_type -> pulse.identity.v1.FinishLogInRequest
+	12, // 13: pulse.identity.v1.AuthService.LogOut:input_type -> pulse.identity.v1.LogOutRequest
+	14, // 14: pulse.identity.v1.AuthService.LookupSession:input_type -> pulse.identity.v1.LookupSessionRequest
+	16, // 15: pulse.identity.v1.AuthService.VerifyEmail:input_type -> pulse.identity.v1.VerifyEmailRequest
+	18, // 16: pulse.identity.v1.AuthService.RequestPasswordReset:input_type -> pulse.identity.v1.RequestPasswordResetRequest
+	20, // 17: pulse.identity.v1.AuthService.ResetPassword:input_type -> pulse.identity.v1.ResetPasswordRequest
+	22, // 18: pulse.identity.v1.AuthService.AcceptInvitation:input_type -> pulse.identity.v1.AcceptInvitationRequest
+	24, // 19: pulse.identity.v1.AuthService.EnrollTOTP:input_type -> pulse.identity.v1.EnrollTOTPRequest
+	26, // 20: pulse.identity.v1.AuthService.ConfirmTOTP:input_type -> pulse.identity.v1.ConfirmTOTPRequest
+	28, // 21: pulse.identity.v1.AuthService.StartSSO:input_type -> pulse.identity.v1.StartSSORequest
+	30, // 22: pulse.identity.v1.AuthService.FinishSSO:input_type -> pulse.identity.v1.FinishSSORequest
+	6,  // 23: pulse.identity.v1.AuthService.ChooseOrganization:input_type -> pulse.identity.v1.ChooseOrganizationRequest
+	8,  // 24: pulse.identity.v1.AuthService.SwitchOrganization:input_type -> pulse.identity.v1.SwitchOrganizationRequest
+	2,  // 25: pulse.identity.v1.AuthService.SignUp:output_type -> pulse.identity.v1.SignUpResponse
+	4,  // 26: pulse.identity.v1.AuthService.LogIn:output_type -> pulse.identity.v1.LogInResponse
+	11, // 27: pulse.identity.v1.AuthService.FinishLogIn:output_type -> pulse.identity.v1.FinishLogInResponse
+	13, // 28: pulse.identity.v1.AuthService.LogOut:output_type -> pulse.identity.v1.LogOutResponse
+	15, // 29: pulse.identity.v1.AuthService.LookupSession:output_type -> pulse.identity.v1.LookupSessionResponse
+	17, // 30: pulse.identity.v1.AuthService.VerifyEmail:output_type -> pulse.identity.v1.VerifyEmailResponse
+	19, // 31: pulse.identity.v1.AuthService.RequestPasswordReset:output_type -> pulse.identity.v1.RequestPasswordResetResponse
+	21, // 32: pulse.identity.v1.AuthService.ResetPassword:output_type -> pulse.identity.v1.ResetPasswordResponse
+	23, // 33: pulse.identity.v1.AuthService.AcceptInvitation:output_type -> pulse.identity.v1.AcceptInvitationResponse
+	25, // 34: pulse.identity.v1.AuthService.EnrollTOTP:output_type -> pulse.identity.v1.EnrollTOTPResponse
+	27, // 35: pulse.identity.v1.AuthService.ConfirmTOTP:output_type -> pulse.identity.v1.ConfirmTOTPResponse
+	29, // 36: pulse.identity.v1.AuthService.StartSSO:output_type -> pulse.identity.v1.StartSSOResponse
+	31, // 37: pulse.identity.v1.AuthService.FinishSSO:output_type -> pulse.identity.v1.FinishSSOResponse
+	7,  // 38: pulse.identity.v1.AuthService.ChooseOrganization:output_type -> pulse.identity.v1.ChooseOrganizationResponse
+	9,  // 39: pulse.identity.v1.AuthService.SwitchOrganization:output_type -> pulse.identity.v1.SwitchOrganizationResponse
+	25, // [25:40] is the sub-list for method output_type
+	10, // [10:25] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_pulse_identity_v1_auth_proto_init() }
@@ -1564,7 +1890,7 @@ func file_pulse_identity_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_auth_proto_rawDesc), len(file_pulse_identity_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

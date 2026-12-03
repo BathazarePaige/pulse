@@ -42,6 +42,15 @@ type Chore struct {
 	DueAt time.Time
 }
 
+type IdempotencyKey struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Key         string
+	Fingerprint []byte
+	Response    []byte
+	CreatedAt   time.Time
+}
+
 type Monitor struct {
 	ID              uuid.UUID
 	TenantID        uuid.UUID
@@ -87,4 +96,5 @@ type Standing struct {
 	TenantID  uuid.UUID
 	Suspended bool
 	ChangedAt time.Time
+	Closed    bool
 }

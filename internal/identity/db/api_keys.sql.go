@@ -84,8 +84,8 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (Api
 }
 
 const getAPIKey = `-- name: GetAPIKey :one
-SELECT k.id, k.tenant_id, k.name, k.prefix, k.secret_hash, k.old_hash, k.old_until, k.scopes, k.created_by, k.created_at, k.last_used_at, k.expires_at, k.revoked_at, coalesce(s.suspended, false)::boolean AS suspended
-FROM api_keys k LEFT JOIN standings s ON s.organization_id = k.tenant_id
+SELECT k.id, k.tenant_id, k.name, k.prefix, k.secret_hash, k.old_hash, k.old_until, k.scopes, k.created_by, k.created_at, k.last_used_at, k.expires_at, k.revoked_at, o.state
+FROM api_keys k JOIN organizations o ON o.id = k.tenant_id
 WHERE k.tenant_id = $1 AND k.prefix = $2
 `
 
@@ -108,7 +108,7 @@ type GetAPIKeyRow struct {
 	LastUsedAt *time.Time
 	ExpiresAt  *time.Time
 	RevokedAt  *time.Time
-	Suspended  bool
+	State      string
 }
 
 func (q *Queries) GetAPIKey(ctx context.Context, arg GetAPIKeyParams) (GetAPIKeyRow, error) {
@@ -128,7 +128,7 @@ func (q *Queries) GetAPIKey(ctx context.Context, arg GetAPIKeyParams) (GetAPIKey
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
-		&i.Suspended,
+		&i.State,
 	)
 	return i, err
 }

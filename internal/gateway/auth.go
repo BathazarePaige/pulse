@@ -40,6 +40,7 @@ type account struct {
 	Email          string   `json:"email"`
 	Verified       bool     `json:"verified"`
 	OrganizationID string   `json:"organization_id"`
+	State          string   `json:"state,omitempty"`
 	Role           string   `json:"role,omitempty"`
 	Permissions    []string `json:"permissions,omitempty"`
 }
@@ -47,7 +48,8 @@ type account struct {
 func publicAccount(s *identityv1.Session) account {
 	return account{
 		UserID: s.GetUserId(), Email: s.GetEmail(), Verified: s.GetVerified(),
-		OrganizationID: s.GetOrganizationId(), Role: s.GetRole(), Permissions: s.GetPermissions(),
+		OrganizationID: s.GetOrganizationId(), State: s.GetState(), Role: s.GetRole(),
+		Permissions: s.GetPermissions(),
 	}
 }
 
@@ -103,15 +105,49 @@ func (a *API) logIn(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	// The password was right, and this account has a second factor. No cookie
-	// yet: a 202, and the token that the code goes back with.
-	if res.GetSession() == nil {
-		respond(w, http.StatusAccepted, map[string]string{
-			"second_factor": "totp", "pending_token": res.GetPendingToken(),
+	// The password was right, and the person is in several organizations. No
+	// cookie yet: a 202, their organizations, and the token a choice goes back with.
+	if res.GetChoiceToken() != "" {
+		choices := []map[string]string{}
+		for _, c := range res.GetChoices() {
+			choices = append(choices, map[string]string{"name": c.GetName(), "slug": c.GetSlug()})
+		}
+		respond(w, http.StatusAccepted, map[string]any{
+			"choose_organization": choices, "choice_token": res.GetChoiceToken(),
 		})
 		return
 	}
-	a.started(w, http.StatusOK, res.GetSession())
+	a.startedOrPending(w, res.GetSession(), res.GetPendingToken())
+}
+
+// startedOrPending answers with a session, or, when a second factor is still
+// needed, with a 202 and the token that the code goes back with. No cookie yet.
+func (a *API) startedOrPending(w http.ResponseWriter, s *identityv1.Session, pending string) {
+	if s == nil {
+		respond(w, http.StatusAccepted, map[string]string{"second_factor": "totp", "pending_token": pending})
+		return
+	}
+	a.started(w, http.StatusOK, s)
+}
+
+// chooseOrganization finishes a login that named no organization.
+func (a *API) chooseOrganization(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ChoiceToken  string `json:"choice_token"`
+		Organization string `json:"organization"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		a.fail(w, r, connect.NewError(connect.CodeInvalidArgument, err))
+		return
+	}
+	res, err := a.auth.ChooseOrganization(r.Context(), &identityv1.ChooseOrganizationRequest{
+		ChoiceToken: in.ChoiceToken, OrganizationSlug: in.Organization,
+	})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.startedOrPending(w, res.GetSession(), res.GetPendingToken())
 }
 
 // finishLogIn is the second step of a login: the pending token, and a code.

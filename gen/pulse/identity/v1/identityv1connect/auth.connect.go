@@ -63,6 +63,12 @@ const (
 	AuthServiceStartSSOProcedure = "/pulse.identity.v1.AuthService/StartSSO"
 	// AuthServiceFinishSSOProcedure is the fully-qualified name of the AuthService's FinishSSO RPC.
 	AuthServiceFinishSSOProcedure = "/pulse.identity.v1.AuthService/FinishSSO"
+	// AuthServiceChooseOrganizationProcedure is the fully-qualified name of the AuthService's
+	// ChooseOrganization RPC.
+	AuthServiceChooseOrganizationProcedure = "/pulse.identity.v1.AuthService/ChooseOrganization"
+	// AuthServiceSwitchOrganizationProcedure is the fully-qualified name of the AuthService's
+	// SwitchOrganization RPC.
+	AuthServiceSwitchOrganizationProcedure = "/pulse.identity.v1.AuthService/SwitchOrganization"
 )
 
 // AuthServiceClient is a client for the pulse.identity.v1.AuthService service.
@@ -91,6 +97,12 @@ type AuthServiceClient interface {
 	// a browser to. FinishSSO is where the browser comes back.
 	StartSSO(context.Context, *v1.StartSSORequest) (*v1.StartSSOResponse, error)
 	FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error)
+	// ChooseOrganization finishes a login that didn't name an organization, for
+	// somebody who's in several: the choice token proves the password was right.
+	ChooseOrganization(context.Context, *v1.ChooseOrganizationRequest) (*v1.ChooseOrganizationResponse, error)
+	// SwitchOrganization trades a session for one in another of the person's
+	// organizations, without the password, but never past that organization's rules.
+	SwitchOrganization(context.Context, *v1.SwitchOrganizationRequest) (*v1.SwitchOrganizationResponse, error)
 }
 
 // NewAuthServiceClient constructs a client for the pulse.identity.v1.AuthService service. By
@@ -182,6 +194,18 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("FinishSSO")),
 			connect.WithClientOptions(opts...),
 		),
+		chooseOrganization: connect.NewClient[v1.ChooseOrganizationRequest, v1.ChooseOrganizationResponse](
+			httpClient,
+			baseURL+AuthServiceChooseOrganizationProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ChooseOrganization")),
+			connect.WithClientOptions(opts...),
+		),
+		switchOrganization: connect.NewClient[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse](
+			httpClient,
+			baseURL+AuthServiceSwitchOrganizationProcedure,
+			connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -200,6 +224,8 @@ type authServiceClient struct {
 	confirmTOTP          *connect.Client[v1.ConfirmTOTPRequest, v1.ConfirmTOTPResponse]
 	startSSO             *connect.Client[v1.StartSSORequest, v1.StartSSOResponse]
 	finishSSO            *connect.Client[v1.FinishSSORequest, v1.FinishSSOResponse]
+	chooseOrganization   *connect.Client[v1.ChooseOrganizationRequest, v1.ChooseOrganizationResponse]
+	switchOrganization   *connect.Client[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse]
 }
 
 // SignUp calls pulse.identity.v1.AuthService.SignUp.
@@ -319,6 +345,24 @@ func (c *authServiceClient) FinishSSO(ctx context.Context, req *v1.FinishSSORequ
 	return nil, err
 }
 
+// ChooseOrganization calls pulse.identity.v1.AuthService.ChooseOrganization.
+func (c *authServiceClient) ChooseOrganization(ctx context.Context, req *v1.ChooseOrganizationRequest) (*v1.ChooseOrganizationResponse, error) {
+	response, err := c.chooseOrganization.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SwitchOrganization calls pulse.identity.v1.AuthService.SwitchOrganization.
+func (c *authServiceClient) SwitchOrganization(ctx context.Context, req *v1.SwitchOrganizationRequest) (*v1.SwitchOrganizationResponse, error) {
+	response, err := c.switchOrganization.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // AuthServiceHandler is an implementation of the pulse.identity.v1.AuthService service.
 type AuthServiceHandler interface {
 	// SignUp creates a user, an organization and the membership between them, or none of the three.
@@ -345,6 +389,12 @@ type AuthServiceHandler interface {
 	// a browser to. FinishSSO is where the browser comes back.
 	StartSSO(context.Context, *v1.StartSSORequest) (*v1.StartSSOResponse, error)
 	FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error)
+	// ChooseOrganization finishes a login that didn't name an organization, for
+	// somebody who's in several: the choice token proves the password was right.
+	ChooseOrganization(context.Context, *v1.ChooseOrganizationRequest) (*v1.ChooseOrganizationResponse, error)
+	// SwitchOrganization trades a session for one in another of the person's
+	// organizations, without the password, but never past that organization's rules.
+	SwitchOrganization(context.Context, *v1.SwitchOrganizationRequest) (*v1.SwitchOrganizationResponse, error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -432,6 +482,18 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("FinishSSO")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceChooseOrganizationHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceChooseOrganizationProcedure,
+		svc.ChooseOrganization,
+		connect.WithSchema(authServiceMethods.ByName("ChooseOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceSwitchOrganizationHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceSwitchOrganizationProcedure,
+		svc.SwitchOrganization,
+		connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/pulse.identity.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceSignUpProcedure:
@@ -460,6 +522,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceStartSSOHandler.ServeHTTP(w, r)
 		case AuthServiceFinishSSOProcedure:
 			authServiceFinishSSOHandler.ServeHTTP(w, r)
+		case AuthServiceChooseOrganizationProcedure:
+			authServiceChooseOrganizationHandler.ServeHTTP(w, r)
+		case AuthServiceSwitchOrganizationProcedure:
+			authServiceSwitchOrganizationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -519,4 +585,12 @@ func (UnimplementedAuthServiceHandler) StartSSO(context.Context, *v1.StartSSOReq
 
 func (UnimplementedAuthServiceHandler) FinishSSO(context.Context, *v1.FinishSSORequest) (*v1.FinishSSOResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.FinishSSO is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ChooseOrganization(context.Context, *v1.ChooseOrganizationRequest) (*v1.ChooseOrganizationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.ChooseOrganization is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) SwitchOrganization(context.Context, *v1.SwitchOrganizationRequest) (*v1.SwitchOrganizationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.identity.v1.AuthService.SwitchOrganization is not implemented"))
 }

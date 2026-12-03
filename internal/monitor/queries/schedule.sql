@@ -61,12 +61,19 @@ DELETE FROM schedule WHERE tenant_id = $1;
 
 -- name: ScheduleAll :exec
 -- Every monitor of the tenant that isn't paused goes back on the schedule,
--- first due at a random moment of its interval.
+-- first due at a random moment of its interval. Not while the tenant is
+-- suspended, or closed.
 INSERT INTO schedule (monitor_id, tenant_id, every, due_at)
 SELECT m.id, m.tenant_id, every, now() + random() * every
 FROM monitors m, make_interval(secs => m.interval_seconds) AS every
-WHERE m.tenant_id = $1 AND NOT m.paused
+WHERE m.tenant_id = $1 AND NOT m.paused AND NOT EXISTS (
+    SELECT 1 FROM standings s WHERE s.tenant_id = m.tenant_id AND (s.suspended OR s.closed))
 ON CONFLICT (monitor_id) DO NOTHING;
+
+-- name: SetClosed :exec
+-- Whether the tenant is closed. Any word from billing is newer than none.
+INSERT INTO standings (tenant_id, suspended, changed_at, closed) VALUES ($1, false, '-infinity', $2)
+ON CONFLICT (tenant_id) DO UPDATE SET closed = $2;
 
 -- name: SetAllowance :exec
 -- How many checks a tenant may have in flight, unless we've heard a newer

@@ -1,0 +1,19 @@
+{{define "subject"}}{{.Org}} is closed{{end}}
+
+{{define "text" -}}
+{{.Org}} is closed. Its subscription has ended: nothing more will be charged,
+and nothing is refunded. Your monitors aren't being checked, your API keys
+don't work, and your webhook endpoints are turned off.
+
+We keep everything until {{when .Until}}. Until then, an owner can log in
+and bring it all back. After that, it's deleted for good.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">{{.Org}} is closed</h2>
+<p>{{.Org}} is closed. Its subscription has ended: nothing more will be charged, and nothing
+is refunded. Your monitors aren't being checked, your API keys don't work, and your webhook
+endpoints are turned off.</p>
+<p>We keep everything until <b>{{when .Until}}</b>. Until then, an owner can log in and
+bring it all back. After that, it's deleted for good.</p>
+{{- end}}

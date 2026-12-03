@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// A tenant's life, as the people in it see it: where their organization is,
+// every organization they're in, and closing one, or bringing it back.
+service LifecycleService {
+  // GetOrganizationState says where the caller's organization is in its life.
+  rpc GetOrganizationState(GetOrganizationStateRequest) returns (GetOrganizationStateResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // ListMyOrganizations is every organization the caller is in, with their
+  // role in it. It reads as the person, not as an organization.
+  rpc ListMyOrganizations(ListMyOrganizationsRequest) returns (ListMyOrganizationsResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // CloseOrganization closes the caller's organization. The request repeats
+  // its slug, so nobody closes one by accident.
+  rpc CloseOrganization(CloseOrganizationRequest) returns (CloseOrganizationResponse) {
+    option (pulse.authz.v1.requires) = "account:close";
+  }
+  // ReopenOrganization brings a closed organization back, while it's kept.
+  rpc ReopenOrganization(ReopenOrganizationRequest) returns (ReopenOrganizationResponse) {
+    option (pulse.authz.v1.requires) = "account:close";
+  }
+}
+
+// OrganizationState is an organization, and where it is in its life.
+message OrganizationState {
+  string id = 1;
+  string name = 2;
+  string slug = 3;
+  string state = 4;
+  google.protobuf.Timestamp since = 5;
+  // While it's closed: until when it's kept, and can be brought back.
+  google.protobuf.Timestamp kept_until = 6;
+  // In a list of the caller's organizations: their role in this one.
+  string role = 7;
+}
+
+message GetOrganizationStateRequest {}
+
+message GetOrganizationStateResponse {
+  OrganizationState organization = 1;
+}
+
+message ListMyOrganizationsRequest {}
+
+message ListMyOrganizationsResponse {
+  repeated OrganizationState organizations = 1;
+}
+
+message CloseOrganizationRequest {
+  // The organization's slug, typed again.
+  string confirm = 1;
+}
+
+message CloseOrganizationResponse {
+  OrganizationState organization = 1;
+}
+
+message ReopenOrganizationRequest {}
+
+message ReopenOrganizationResponse {
+  OrganizationState organization = 1;
+}

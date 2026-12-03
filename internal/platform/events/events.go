@@ -22,6 +22,7 @@ import (
 // Every subject in Pulse, in one place: pulse.<service>.<entity>.<event>.
 const (
 	OrganizationCreated = "pulse.identity.organization.created"
+	OrganizationChanged = "pulse.identity.organization.changed" // a move to another state
 	MemberJoined        = "pulse.identity.member.joined"
 	MemberChanged       = "pulse.identity.member.changed"
 	MemberLeft          = "pulse.identity.member.left"

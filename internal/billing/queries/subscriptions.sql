@@ -30,3 +30,10 @@ VALUES ($1, $2, $3, $4, $5);
 UPDATE subscriptions SET trial_reminded_at = sqlc.arg(at)
 WHERE tenant_id = $1 AND status = 'trialing' AND trial_reminded_at IS NULL
 RETURNING *;
+
+-- name: ResumeSubscription :execrows
+-- A subscription that picks up where a closed one stopped. An organization
+-- that has a live one already gets nothing new.
+INSERT INTO subscriptions (tenant_id, price_id, status, current_period_start, current_period_end, trial_end)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id) WHERE status <> 'canceled' DO NOTHING;

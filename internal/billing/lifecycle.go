@@ -125,7 +125,7 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		}
 		// Version 1 bills every period that starts, and waits to hear how it went.
 		if sub.Status != Canceled && workflow.GetVersion(ctx, "payments", workflow.DefaultVersion, 1) == 1 {
-			if err := collect(ctx, &sub, payments, methods); err != nil {
+			if err := collect(ctx, &sub, changed, payments, methods); err != nil {
 				return err
 			}
 		}
@@ -158,7 +158,7 @@ func awaitUsage(ctx workflow.Context, usage workflow.ReceiveChannel, end time.Ti
 
 // collect bills the period that has just started: an invoice, a charge for it,
 // and the news of how the charge went. When it isn't paid, dunning takes over.
-func collect(ctx workflow.Context, sub *Snapshot, payments, methods workflow.ReceiveChannel) error {
+func collect(ctx workflow.Context, sub *Snapshot, changed, payments, methods workflow.ReceiveChannel) error {
 	var a *Activities
 	var inv Invoice
 	if err := workflow.ExecuteActivity(ctx, a.Invoice, *sub).Get(ctx, &inv); err != nil {
@@ -176,7 +176,7 @@ func collect(ctx workflow.Context, sub *Snapshot, payments, methods workflow.Rec
 	// Version 1 goes after an invoice that wasn't paid. A workflow that
 	// settled before version 1 never does.
 	if sub.Status == PastDue && workflow.GetVersion(ctx, "dunning", workflow.DefaultVersion, 1) == 1 {
-		return dun(ctx, sub, inv, payments, methods)
+		return dun(ctx, sub, inv, changed, payments, methods)
 	}
 	return nil
 }

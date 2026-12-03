@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"uuid"
 
 	"connectrpc.com/connect"
@@ -50,13 +51,17 @@ type sessionKey struct{}
 // identify decides who a request is from and which tenant it works for, and signs
 // a token that says so. It's the only place in Pulse where that's decided, and it
 // reads one thing: the session cookie. Never the URL, and never the body. It's
-// also where a suspended organization is stopped.
+// also where an organization's state decides which routes it may use.
 func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, err := a.session(r)
+		var held *heldBack
 		switch {
-		case errors.Is(err, errSuspended):
-			a.suspended(w, r)
+		case errors.As(err, &held):
+			if held.retry > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(held.retry))
+			}
+			answer(w, r, held.kind, held.detail, nil)
 		case err != nil:
 			a.fail(w, r, err)
 		default:
@@ -68,9 +73,8 @@ func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// errSuspended means the session's organization is suspended, and the route
-// isn't one it may still use.
-var errSuspended = errors.New("suspended")
+// heldBack is a route the organization's state doesn't allow: what it hears instead.
+type heldBack = standing
 
 // session looks up the request's session, with an anonymous token of its own,
 // and returns a context with a fresh token that says who's calling. A request
@@ -95,8 +99,8 @@ func (a *API) session(r *http.Request) (context.Context, error) {
 		return nil, err
 	}
 	session := res.GetSession()
-	if session.GetSuspended() && !whileSuspended[r.Pattern] {
-		return nil, errSuspended
+	if st, ok := states[session.GetState()]; ok && !st.routes[r.Pattern] {
+		return nil, &st
 	}
 	tenantID, err := uuid.Parse(session.GetOrganizationId())
 	if err != nil {
@@ -111,20 +115,47 @@ func (a *API) session(r *http.Request) (context.Context, error) {
 	return context.WithValue(ctx, sessionKey{}, session), nil
 }
 
-// whileSuspended is every route an organization that billing has suspended
-// can still use: to see who it is, what it owes, and to pay it. Logging in and
-// out need no session at all. Every other route answers 402.
-var whileSuspended = map[string]bool{
-	"GET /v1/me":             true,
-	"GET /v1/subscription":   true,
-	"GET /v1/invoices":       true,
-	"GET /v1/invoices/{id}":  true,
-	"PUT /v1/payment-method": true,
+// A standing is what an organization's state lets a session do: the routes
+// it may use, and what every other route answers.
+type standing struct {
+	routes map[string]bool
+	kind   kind
+	detail string
+	retry  int // seconds: worth trying again this soon
 }
 
-// suspended answers 402 Payment Required, and says what would fix it.
-func (a *API) suspended(w http.ResponseWriter, r *http.Request) {
-	answer(w, r, paymentRequired, "suspended until the open invoice is paid", nil)
+func (s *standing) Error() string { return s.detail }
+
+// routes is a set of route patterns. Every state allows the person to see who
+// they are, where their organization is, and their other organizations.
+func routes(more ...string) map[string]bool {
+	set := map[string]bool{
+		"GET /v1/me": true, "GET /v1/organization": true, "GET /v1/organizations": true,
+		"POST /v1/switch": true,
+	}
+	for _, pattern := range more {
+		set[pattern] = true
+	}
+	return set
+}
+
+// The bill: what's owed, and a way to pay it.
+var bill = []string{
+	"GET /v1/subscription", "GET /v1/invoices", "GET /v1/invoices/{id}", "PUT /v1/payment-method",
+}
+
+// states is what each state of an organization allows, in one place. Active
+// isn't here: it allows everything. In every other state, a route that isn't
+// listed answers with the state's problem, so a new route is closed by default.
+var states = map[string]standing{
+	"setting_up": {routes(), notReady, "it's being set up, and will be ready in a moment", 2},
+	"suspended": {routes(append(bill, "POST /v1/organization/close")...), paymentRequired,
+		"suspended until the open invoice is paid", 0},
+	"closing": {routes(), accountClosed, "it's closing", 0},
+	"closed": {routes(append(bill, "POST /v1/organization/reopen")...), accountClosed,
+		"it's closed: an owner can bring it back while it's kept", 0},
+	"expired": {routes(), accountClosed, "it's closed, and no longer kept", 0},
+	"failed":  {routes(), accountClosed, "its setup couldn't finish, and was undone", 0},
 }
 
 // sessionOf returns the session that identify found for this request.

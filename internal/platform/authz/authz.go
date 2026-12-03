@@ -28,12 +28,14 @@ const (
 	UsageRead     = "usage:read" // see what the organization has used: counts, never money
 	// webhook endpoints, their secrets, and the log of what was sent to them
 	WebhooksManage = "webhooks:manage"
+	AccountClose   = "account:close" // close the organization, or bring it back while it's kept
 )
 
 // All is every permission, in the order we show them.
 var All = []string{
 	MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite,
 	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage, UsageRead, WebhooksManage,
+	AccountClose,
 }
 
 // Keys is every permission an API key can carry: what the public API does.
@@ -70,7 +72,7 @@ var Roles = []string{Owner, Admin, Member}
 // the day a new service brings a permission, every owner has it with the deploy.
 var builtIn = map[string][]string{
 	Owner:  All,
-	Admin:  without(All, BillingManage, SSOManage),
+	Admin:  without(All, BillingManage, SSOManage, AccountClose),
 	Member: {MembersRead, MonitorsRead, MonitorsWrite, UsageRead},
 }
 

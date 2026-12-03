@@ -21,6 +21,11 @@ body='{"email": "ada@acme.test", "password": "correct-horse-battery",
     "organization": "Acme Inc", "slug": "acme"}'
 org=$(curl -sf -c "$jar" --json "$body" $gw/signup | jq -r .organization_id)
 curl -sf -o /dev/null "$(link ada@acme.test)"
+# A new organization is set up in a moment, and invites people once it's active.
+for i in $(seq 50); do
+    [ "$(curl -s -b "$jar" $gw/organization | jq -r .state)" = active ] && break
+    sleep 0.2
+done
 invite='{"email": "grace@acme.test", "role": "member"}'
 curl -sf -o /dev/null -b "$jar" --json "$invite" $gw/invitations
 token=$(link grace@acme.test | sed 's/.*token=//')

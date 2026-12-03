@@ -46,7 +46,7 @@ func (p Schedule) Steps(failed time.Time) []Step {
 // suspends the organization, and in the end gives up. A new way to pay is
 // tried at once, and the news of a payment, however late, can end it.
 func dun(
-	ctx workflow.Context, sub *Snapshot, inv Invoice, payments, methods workflow.ReceiveChannel,
+	ctx workflow.Context, sub *Snapshot, inv Invoice, changed, payments, methods workflow.ReceiveChannel,
 ) error {
 	var a *Activities
 	var plan Schedule
@@ -61,13 +61,27 @@ func dun(
 	if err := failed(); err != nil {
 		return err
 	}
+	// Version 1 hears news while it waits, too: a subscription that has ended,
+	// because its organization closed, isn't chased any more. Other news is
+	// our own steps coming back, and the next step reads the row anyway.
+	hears := workflow.GetVersion(ctx, "ended", workflow.DefaultVersion, 1) == 1
 	for len(steps) > 0 && sub.Status == PastDue {
 		next := steps[0]
 		sleep, wake := workflow.WithCancel(ctx)
 		timer := workflow.NewTimerWithOptions(sleep, next.At.Sub(workflow.Now(ctx)),
 			workflow.TimerOptions{Summary: next.Do})
 		var due, news, method bool
-		workflow.NewSelector(ctx).
+		waiting := workflow.NewSelector(ctx)
+		if hears {
+			waiting.AddReceive(changed, func(c workflow.ReceiveChannel, _ bool) {
+				var news Snapshot
+				c.Receive(ctx, &news)
+				if news.Status == Canceled {
+					*sub = news
+				}
+			})
+		}
+		waiting.
 			AddFuture(timer, func(workflow.Future) { due = true }).
 			AddReceive(payments, func(c workflow.ReceiveChannel, _ bool) {
 				var o Outcome

@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/entitlements/migrations"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
+	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 	"github.com/dev-marker/pulse/internal/platform/tenant/tenanttest"
 )
@@ -147,5 +148,30 @@ func TestNoLeaks(t *testing.T) {
 		t.Run(table, func(t *testing.T) {
 			tenanttest.NoLeak(t, s.db, table, insert, uuid.NewV7(), uuid.NewV7())
 		})
+	}
+}
+
+// The plan a new organization's trial grants resolves from the first second,
+// whether the step runs once or twice, and taking it back leaves nothing.
+func TestGrantAndRevoke(t *testing.T) {
+	s := newStore(t)
+	steps, org := NewSteps(s), tenancy.Org{ID: uuid.NewV7()}
+	ctx := tenant.With(t.Context(), org.ID)
+	for range 2 {
+		trial := tenancy.Subscription{Plan: "pro", Status: "trialing"}
+		if err := steps.Grant(t.Context(), org, trial); err != nil {
+			t.Fatal(err)
+		}
+		if set, err := s.Resolve(ctx); err != nil || set.Plan != "pro" || set.Limits["monitors"] != 50 {
+			t.Fatalf("granted: got %+v, %v", set, err)
+		}
+	}
+	for range 2 {
+		if err := steps.Revoke(t.Context(), org); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if set, err := s.Resolve(ctx); err != nil || set.Plan != "none" || set.Limits["monitors"] != 0 {
+		t.Fatalf("revoked: got %+v, %v", set, err)
 	}
 }

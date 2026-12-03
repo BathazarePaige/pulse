@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,6 +36,10 @@ func run() error {
 		or(os.Getenv("PAYFAKE_WEBHOOK_URL"), "http://localhost:8080/v1/webhooks/payfake"),
 		log,
 	)
+	// Addresses at these domains get no customer: our fraud rules, played on a laptop.
+	if refuse := os.Getenv("PAYFAKE_REFUSE"); refuse != "" {
+		provider.Refuse(strings.Split(refuse, ",")...)
+	}
 	srv := server.New(log)
 	srv.Handle("/v1/", provider.Handler())
 	return srv.Run(ctx, or(os.Getenv("HTTP_ADDR"), ":8090"), 5*time.Second)

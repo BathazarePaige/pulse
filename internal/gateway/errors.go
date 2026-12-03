@@ -28,6 +28,8 @@ var (
 	invalidRequest   = kind{http.StatusBadRequest, "invalid-request", "Invalid request"}
 	unauthenticated  = kind{http.StatusUnauthorized, "unauthenticated", "Not authenticated"}
 	paymentRequired  = kind{http.StatusPaymentRequired, "payment-required", "Payment required"}
+	notReady         = kind{http.StatusConflict, "not-ready", "Not ready yet"}
+	accountClosed    = kind{http.StatusForbidden, "account-closed", "The account is closed"}
 	planLimit        = kind{http.StatusPaymentRequired, "plan-limit", "Over the plan's limit"}
 	forbidden        = kind{http.StatusForbidden, "forbidden", "Forbidden"}
 	notFound         = kind{http.StatusNotFound, "not-found", "Not found"}
