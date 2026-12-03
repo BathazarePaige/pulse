@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dev-marker/pulse/gen/pulse/audit/v1/auditv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
@@ -38,7 +39,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("gateway", ":8080", os.Getenv,
 		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
-		config.Metering, config.Notify, config.Redis, config.NATS)
+		config.Metering, config.Notify, config.Audit, config.Redis, config.NATS)
 	if err != nil {
 		return err
 	}
@@ -59,6 +60,7 @@ func run() error {
 	webhooks := rpc.NewClient(webhooksv1connect.NewWebhookServiceClient, cfg.NotifyURL, log)
 	keys := rpc.NewClient(identityv1connect.NewAPIKeyServiceClient, cfg.IdentityURL, log)
 	life := rpc.NewClient(identityv1connect.NewLifecycleServiceClient, cfg.IdentityURL, log)
+	trails := rpc.NewClient(auditv1connect.NewAuditServiceClient, cfg.AuditURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -89,7 +91,7 @@ func run() error {
 	api := gateway.New(log, tokens, gateway.Clients{
 		Auth: auth, Members: members, Roles: roles, SSO: sso, Keys: keys, Monitors: monitors,
 		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
-		Lifecycle: life, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
+		Lifecycle: life, Audit: trails, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
 	}, cfg.Env == "prod").Behind(cfg.TrustedProxies)
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

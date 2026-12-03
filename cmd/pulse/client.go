@@ -30,6 +30,7 @@ func newClient() (*api.ClientWithResponses, error) {
 		api.WithHTTPClient(&http.Client{Transport: &patient{next: http.DefaultTransport, wait: wait}}),
 		api.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 			req.Header.Set("Authorization", "Bearer "+key)
+			req.Header.Set("User-Agent", "pulse-cli/1")
 			return nil
 		}))
 }

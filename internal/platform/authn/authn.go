@@ -13,6 +13,7 @@ import (
 type Claims struct {
 	Tenant      uuid.UUID // the nil UUID when the call isn't for a tenant
 	Subject     string    // who's calling
+	Name        string    // how a customer would know them: an address, or a key's name
 	Permissions []string  // what they may do
 	Expires     time.Time // when the token stops being good
 }

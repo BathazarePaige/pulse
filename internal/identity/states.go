@@ -12,6 +12,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -97,9 +98,22 @@ func (s *PostgresStore) move(
 		return false, err
 	}
 	// Every move is a fact the other services may want: it goes out through the outbox.
-	return true, events.Add(ctx, tx, events.OrganizationChanged, &identityv1.OrganizationChanged{
+	err = events.Add(ctx, tx, events.OrganizationChanged, &identityv1.OrganizationChanged{
 		State: string(to), Previous: string(from), Reason: why,
 	})
+	if err != nil {
+		return false, err
+	}
+	// And it's in the organization's own trail, with whoever made it.
+	target := audit.Target{Kind: "organization", ID: org.String(), Name: row.Name}
+	return true, audit.Record(ctx, tx, events.IdentityAudit, "organization."+became[to], target,
+		audit.Changed("state", from, to), audit.Changed("reason", "", why))
+}
+
+// became is the action a move to each state is recorded as.
+var became = map[State]string{
+	Active: "activated", Suspended: "suspended", Closing: "closing", Closed: "closed",
+	Expired: "expired", Failed: "setup_failed",
 }
 
 // Standing is the handler for billing's word on an organization: suspended for
@@ -110,6 +124,7 @@ func (s *PostgresStore) Standing(ctx context.Context, tx pgx.Tx, e events.Event)
 	if e.Type == events.AccountSuspended {
 		to, why = Suspended, "an invoice is unpaid"
 	}
+	ctx = audit.AsPulse(ctx, "billing")
 	_, err := s.move(ctx, tx, e.Tenant, to, why, e.Time, nil)
 	if errors.Is(err, ErrMove) {
 		return nil // not a move it can make from where it is now
@@ -121,6 +136,7 @@ func (s *PostgresStore) Standing(ctx context.Context, tx pgx.Tx, e events.Event)
 // owner at the end of a period, or after an invoice that was never paid. The
 // organization closes, the same way as when an owner closes it.
 func (s *PostgresStore) Ended(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	ctx = audit.AsPulse(ctx, "billing")
 	err := s.closing(ctx, tx, e.Tenant, "its subscription ended", e.Time)
 	if errors.Is(err, ErrMove) {
 		return nil // setting up, closing, or closed already: nothing more to close

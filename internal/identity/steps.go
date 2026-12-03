@@ -8,6 +8,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 )
 
@@ -75,6 +76,8 @@ func (s *Steps) Expire(ctx context.Context, org tenancy.Org) error {
 // move makes a move. One the table doesn't have is final: trying again can't
 // make it possible, so Temporal hears that it mustn't.
 func (s *Steps) move(ctx context.Context, org tenancy.Org, to State, why string, until *time.Time) error {
+	// Nobody asked for this step just now: the workflow did, so Pulse is who moved it.
+	ctx = audit.AsPulse(ctx, "lifecycle")
 	err := s.store.Keep(ctx, org.ID, to, why, time.Now(), until)
 	if errors.Is(err, ErrMove) {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "move", err)

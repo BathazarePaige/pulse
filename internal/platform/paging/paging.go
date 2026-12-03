@@ -4,6 +4,7 @@ package paging
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"uuid"
@@ -51,4 +52,26 @@ func Last(token string) (id uuid.UUID, ok bool, err error) {
 		return id, false, ErrToken
 	}
 	return uuid.UUID(b[1:]), true, nil
+}
+
+// seqVersion marks a cursor that holds a sequence number, not an ID.
+const seqVersion = 2
+
+// SeqToken is Token for a list that pages by a sequence number, like the audit
+// trail: the cursor holds the number of the page's last row.
+func SeqToken(last int64) string {
+	b := binary.BigEndian.AppendUint64([]byte{seqVersion}, uint64(last))
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// LastSeq reads a cursor that SeqToken made. An empty one is the first page.
+func LastSeq(token string) (seq int64, ok bool, err error) {
+	if token == "" {
+		return 0, false, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(b) != 9 || b[0] != seqVersion {
+		return 0, false, ErrToken
+	}
+	return int64(binary.BigEndian.Uint64(b[1:])), true, nil
 }

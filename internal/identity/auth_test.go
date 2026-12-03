@@ -96,7 +96,7 @@ func signUp(t *testing.T, h *AuthHandler, name string) (*identityv1.SignUpReques
 	})
 	// No workflow runs in these tests: the organization is set up the moment it exists.
 	org, _ := uuid.Parse(res.GetSession().GetOrganizationId())
-	if err := h.store.Move(t.Context(), org, Active, "set up", time.Now()); err != nil {
+	if err := h.store.Move(asPulse(t), org, Active, "set up", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	const started = "DELETE FROM workflow_starts WHERE organization_id = $1"
@@ -253,7 +253,8 @@ func TestSessions(t *testing.T) {
 	org, _ := uuid.Parse(session.GetOrganizationId())
 	old, hash := newToken()
 	expired := time.Now().Add(-time.Hour)
-	err = h.store.CreateSession(t.Context(), hash, user, org, expired, evidence{Via: viaPassword})
+	owner := User{ID: user, Email: session.GetEmail()}
+	err = h.store.CreateSession(t.Context(), hash, owner, org, expired, evidence{Via: viaPassword})
 	if err != nil {
 		t.Fatal(err)
 	}

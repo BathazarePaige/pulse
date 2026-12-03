@@ -14,7 +14,7 @@ import (
 
 // Open returns a pool that is logged in as the service's app role, after applying its
 // migrations as the owner role. Without Postgres it skips the test, and says why.
-func Open(t *testing.T, service string, migrations fs.FS) *pgxpool.Pool {
+func Open(t testing.TB, service string, migrations fs.FS) *pgxpool.Pool {
 	t.Helper()
 	cfg, err := config.Load(service, "", func(string) string { return "" })
 	if err != nil {

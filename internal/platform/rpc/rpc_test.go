@@ -80,6 +80,31 @@ func TestRequestID(t *testing.T) {
 	}
 }
 
+// Where a request came from travels with it, from the gateway to the service
+// it calls, and on from there. A call that no request started has nothing.
+func TestOriginTravels(t *testing.T) {
+	var got Origin
+	url, _ := serve(t, func(ctx context.Context) error {
+		got = OriginOf(ctx)
+		return nil
+	})
+	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
+	from := Origin{Address: "127.0.0.1", Client: "curl/8.17.0"}
+	ctx := WithOrigin(signed(t), from)
+	if _, err := client.GetOrganization(ctx, &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got != from {
+		t.Fatalf("the handler saw %+v, want %+v", got, from)
+	}
+	if _, err := client.GetOrganization(signed(t), &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got != (Origin{}) {
+		t.Fatalf("a call from no request came from %+v", got)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package pulse.audit.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/audit/v1/events.proto";
+import "pulse/authz/v1/options.proto";
+
+// The calling organization's audit trail: who did what, when, and from where.
+service AuditService {
+  // ListEntries is a page of the trail, newest first, with the filters a
+  // security team uses.
+  rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse) {
+    option (pulse.authz.v1.requires) = "audit:read";
+  }
+
+  // ExportEntries is the trail over a range of time, as the lines of a file
+  // the customer can check without us: each entry with its hashes, and last,
+  // the newest signed checkpoint it covers.
+  rpc ExportEntries(ExportEntriesRequest) returns (stream ExportEntriesResponse) {
+    option (pulse.authz.v1.requires) = "audit:read";
+  }
+
+  // VerifyTrail walks the whole trail, and says where it stops being true.
+  rpc VerifyTrail(VerifyTrailRequest) returns (VerifyTrailResponse) {
+    option (pulse.authz.v1.requires) = "audit:read";
+  }
+
+  // ListSigningKeys is the public half of every key that has signed a
+  // checkpoint. It's published, so it holds no customer's data.
+  rpc ListSigningKeys(ListSigningKeysRequest) returns (ListSigningKeysResponse) {
+    option (pulse.authz.v1.public) = true;
+  }
+}
+
+// An Entry is one line of the trail.
+message Entry {
+  // Its place in the organization's trail: 1, 2, 3, in the order it arrived.
+  int64 seq = 1;
+  string id = 2;
+  // When it happened, in the service that did it.
+  google.protobuf.Timestamp time = 3;
+  string action = 4;
+  Party actor = 5;
+  Party target = 6;
+  repeated Change changes = 7;
+  string request_id = 8;
+  string address = 9;
+  string client = 10;
+  // The service that recorded it.
+  string service = 11;
+}
+
+message ListEntriesRequest {
+  // Only what one actor did: a person's ID or address, or a key's prefix.
+  string actor = 1;
+  // One action, or every action that starts with it, as in monitor.*.
+  string action = 2;
+  // Only what was done to one thing, by its ID.
+  string target = 3;
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  int32 page_size = 6;
+  string page_token = 7;
+}
+
+message ListEntriesResponse {
+  repeated Entry entries = 1;
+  string next_page_token = 2;
+}
+
+message ExportEntriesRequest {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+}
+
+message ExportEntriesResponse {
+  // One line of the file, without its newline.
+  string line = 1;
+}
+
+message VerifyTrailRequest {}
+
+message VerifyTrailResponse {
+  bool intact = 1;
+  // How many entries were checked.
+  int64 entries = 2;
+  // The first entry that isn't true, and why.
+  int64 broken_at = 3;
+  string problem = 4;
+  // How many signed checkpoints agreed with the trail.
+  int64 checkpoints = 5;
+}
+
+message ListSigningKeysRequest {}
+
+message ListSigningKeysResponse {
+  repeated SigningKey keys = 1;
+}
+
+message SigningKey {
+  string id = 1;
+  bytes public_key = 2;
+}

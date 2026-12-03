@@ -585,7 +585,9 @@ type LookupAPIKeyResponse struct {
 	Prefix         string   `protobuf:"bytes,2,opt,name=prefix,proto3" json:"prefix,omitempty"`
 	Scopes         []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	// Billing has suspended the organization.
-	Suspended     bool `protobuf:"varint,4,opt,name=suspended,proto3" json:"suspended,omitempty"`
+	Suspended bool `protobuf:"varint,4,opt,name=suspended,proto3" json:"suspended,omitempty"`
+	// What the key is called: how a customer knows it in their audit trail.
+	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -648,6 +650,13 @@ func (x *LookupAPIKeyResponse) GetSuspended() bool {
 	return false
 }
 
+func (x *LookupAPIKeyResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_pulse_identity_v1_api_keys_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_api_keys_proto_rawDesc = "" +
@@ -693,12 +702,13 @@ const file_pulse_identity_v1_api_keys_proto_rawDesc = "" +
 	"\x14RevokeAPIKeyResponse\x12+\n" +
 	"\x03key\x18\x01 \x01(\v2\x19.pulse.identity.v1.APIKeyR\x03key\"'\n" +
 	"\x13LookupAPIKeyRequest\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\"\x8d\x01\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\"\xa1\x01\n" +
 	"\x14LookupAPIKeyResponse\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n" +
 	"\x06prefix\x18\x02 \x01(\tR\x06prefix\x12\x16\n" +
 	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x1c\n" +
-	"\tsuspended\x18\x04 \x01(\bR\tsuspended2\xc7\x04\n" +
+	"\tsuspended\x18\x04 \x01(\bR\tsuspended\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name2\xc7\x04\n" +
 	"\rAPIKeyService\x12s\n" +
 	"\fCreateAPIKey\x12&.pulse.identity.v1.CreateAPIKeyRequest\x1a'.pulse.identity.v1.CreateAPIKeyResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12p\n" +
 	"\vListAPIKeys\x12%.pulse.identity.v1.ListAPIKeysRequest\x1a&.pulse.identity.v1.ListAPIKeysResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12s\n" +

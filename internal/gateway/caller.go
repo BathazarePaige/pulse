@@ -82,7 +82,8 @@ func (a *API) keyed(
 		return nil, nil, err
 	}
 	ctx, err = a.signed(r.Context(), authn.Claims{
-		Tenant: org, Subject: authn.KeySubject + res.GetPrefix(), Permissions: res.GetScopes(),
+		Tenant: org, Subject: authn.KeySubject + res.GetPrefix(), Name: res.GetName(),
+		Permissions: res.GetScopes(),
 	})
 	return ctx, res, err
 }

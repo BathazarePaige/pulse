@@ -244,7 +244,7 @@ func (h *AuthHandler) start(
 ) (*identityv1.Session, error) {
 	token, hash := newToken()
 	expires := time.Now().Add(sessionTTL)
-	if err := h.store.CreateSession(ctx, hash, user.ID, orgID, expires, how); err != nil {
+	if err := h.store.CreateSession(ctx, hash, user, orgID, expires, how); err != nil {
 		return nil, err
 	}
 	return &identityv1.Session{

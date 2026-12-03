@@ -70,3 +70,14 @@ GRANT CONNECT ON DATABASE metering TO metering_app;
 \connect metering
 ALTER DEFAULT PRIVILEGES FOR ROLE metering_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO metering_app;
+
+-- And audit: every organization's trail of who did what.
+\connect postgres
+CREATE ROLE audit_owner LOGIN PASSWORD 'audit_owner';
+CREATE ROLE audit_app LOGIN PASSWORD 'audit_app';
+CREATE DATABASE audit OWNER audit_owner;
+REVOKE ALL ON DATABASE audit FROM PUBLIC;
+GRANT CONNECT ON DATABASE audit TO audit_app;
+\connect audit
+ALTER DEFAULT PRIVILEGES FOR ROLE audit_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO audit_app;

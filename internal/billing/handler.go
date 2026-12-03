@@ -116,7 +116,7 @@ func (h *Handler) ChangePrice(
 func (h *Handler) CancelSubscription(
 	ctx context.Context, _ *billingv1.CancelSubscriptionRequest,
 ) (*billingv1.CancelSubscriptionResponse, error) {
-	sub, err := h.store.Apply(ctx, CancelRequested, time.Now().UTC())
+	sub, err := h.store.Ask(ctx, CancelRequested, time.Now().UTC(), "subscription.cancel_requested")
 	if err != nil {
 		return nil, coded(err)
 	}
@@ -127,7 +127,7 @@ func (h *Handler) CancelSubscription(
 func (h *Handler) UndoCancel(
 	ctx context.Context, _ *billingv1.UndoCancelRequest,
 ) (*billingv1.UndoCancelResponse, error) {
-	sub, err := h.store.Apply(ctx, CancelUndone, time.Now().UTC())
+	sub, err := h.store.Ask(ctx, CancelUndone, time.Now().UTC(), "subscription.cancel_undone")
 	if err != nil {
 		return nil, coded(err)
 	}

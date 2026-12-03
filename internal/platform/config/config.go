@@ -24,9 +24,11 @@ type Config struct {
 	EntitlementsURL string
 	MeteringURL     string
 	NotifyURL       string
+	AuditURL        string
 	ClickHouseURL   string // the analytics store, as the service's own user
 	ClickHouseOwner string // the same store, as the user that owns the tables
 	SigningKey      string // the gateway's private key, for internal tokens
+	AuditKey        string // audit's private key, for the checkpoints it signs
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
 	NATSURL         string // where services tell each other what happened
@@ -53,6 +55,8 @@ type Config struct {
 	TrustedProxies  []netip.Prefix   // gateway: the proxies whose X-Forwarded-For it believes
 	SetupDeadline   time.Duration    // identity: how long each step of a new organization's setup may take
 	GracePeriod     time.Duration    // identity: how long a closed organization is kept, to be brought back
+	VerifyEvery     time.Duration    // audit: how often every trail is walked and checked
+	SignEvery       time.Duration    // audit: how often every trail's newest entry is signed
 }
 
 // A Need is something a service can't start without in prod.
@@ -76,6 +80,8 @@ const (
 	Metering     // the metering service: what each organization has used
 	Notify       // the notify service: who hears what, and how
 	ClickHouse   // the analytics store
+	Audit        // the audit service: every organization's trail
+	AuditSigning // the private key that signs the trails' checkpoints
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -112,6 +118,8 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	c.EntitlementsURL = getenv("ENTITLEMENTS_URL")
 	c.MeteringURL = getenv("METERING_URL")
 	c.NotifyURL = getenv("NOTIFY_URL")
+	c.AuditURL = getenv("AUDIT_URL")
+	c.AuditKey = getenv("AUDIT_SIGNING_KEY")
 	c.ClickHouseURL = getenv("CLICKHOUSE_URL")
 	c.ClickHouseOwner = getenv("CLICKHOUSE_OWNER_URL")
 	c.TemporalAddr = getenv("TEMPORAL_ADDR")
@@ -196,6 +204,13 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	if c.GracePeriod, err = time.ParseDuration(or(getenv("GRACE_PERIOD"), "720h")); err != nil {
 		errs = append(errs, fmt.Errorf("GRACE_PERIOD: %w", err))
 	}
+	// Every trail is walked once an hour, and its newest entry signed once an hour.
+	if c.VerifyEvery, err = time.ParseDuration(or(getenv("AUDIT_VERIFY_EVERY"), "1h")); err != nil {
+		errs = append(errs, fmt.Errorf("AUDIT_VERIFY_EVERY: %w", err))
+	}
+	if c.SignEvery, err = time.ParseDuration(or(getenv("AUDIT_SIGN_EVERY"), "1h")); err != nil {
+		errs = append(errs, fmt.Errorf("AUDIT_SIGN_EVERY: %w", err))
+	}
 	switch c.Env {
 	case "dev":
 		c.DatabaseURL = or(c.DatabaseURL, devURL(service, "app"))
@@ -206,6 +221,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.EntitlementsURL = or(c.EntitlementsURL, "http://localhost:8084")
 		c.MeteringURL = or(c.MeteringURL, "http://localhost:8085")
 		c.NotifyURL = or(c.NotifyURL, "http://localhost:8086")
+		c.AuditURL = or(c.AuditURL, "http://localhost:8087")
 		// The service logs in as its own user, and migrations as pulse, which owns the tables.
 		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/pulse")
 		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/pulse")
@@ -244,6 +260,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.NotifyURL == "" && slices.Contains(needs, Notify) {
 			errs = append(errs, errors.New("NOTIFY_URL is required in prod"))
+		}
+		if c.AuditURL == "" && slices.Contains(needs, Audit) {
+			errs = append(errs, errors.New("AUDIT_URL is required in prod"))
+		}
+		if c.AuditKey == "" && slices.Contains(needs, AuditSigning) {
+			errs = append(errs, errors.New("AUDIT_SIGNING_KEY is required in prod"))
 		}
 		if c.ClickHouseURL == "" && slices.Contains(needs, ClickHouse) {
 			errs = append(errs, errors.New("CLICKHOUSE_URL is required in prod"))

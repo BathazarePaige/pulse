@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/dev-marker/pulse/api"
+	"github.com/dev-marker/pulse/gen/pulse/audit/v1/auditv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
@@ -46,7 +47,8 @@ type API struct {
 	webhooks webhooksv1connect.WebhookServiceClient
 	// where each organization is in its life, and the person's other organizations
 	life   identityv1connect.LifecycleServiceClient
-	secure bool // cookies are for HTTPS only: everywhere but on a laptop
+	audit  auditv1connect.AuditServiceClient // who did what, for the organization to read
+	secure bool                              // cookies are for HTTPS only: everywhere but on a laptop
 	// every caller's buckets, and what each organization's plan allows
 	limits  ratelimit.Limiter
 	allowed *entitled.Client
@@ -69,8 +71,9 @@ type Clients struct {
 	Notifications notifyv1connect.NotificationServiceClient
 	Webhooks      webhooksv1connect.WebhookServiceClient
 	Lifecycle     identityv1connect.LifecycleServiceClient
-	Limits        ratelimit.Limiter // every caller's bucket: none, and nobody is limited
-	Allowed       *entitled.Client  // what each organization's plan allows
+	Audit         auditv1connect.AuditServiceClient // every organization's trail
+	Limits        ratelimit.Limiter                 // every caller's bucket: none, and nobody is limited
+	Allowed       *entitled.Client                  // what each organization's plan allows
 }
 
 // New returns the API. It signs internal tokens with tokens, and calls the
@@ -79,7 +82,8 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 	return &API{
 		log: log, tokens: tokens, auth: c.Auth, members: c.Members, roles: c.Roles, sso: c.SSO,
 		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
-		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, secure: secure,
+		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, audit: c.Audit,
+		secure: secure,
 		limits: c.Limits, allowed: c.Allowed,
 	}
 }
@@ -157,6 +161,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/api-keys", a.identify(a.createKey))
 	mux.HandleFunc("POST /v1/api-keys/{id}/rotate", a.identify(a.rotateKey))
 	mux.HandleFunc("DELETE /v1/api-keys/{id}", a.identify(a.revokeKey))
+	mux.HandleFunc("GET /v1/audit/verify", a.identify(a.verifyTrail))
+	mux.HandleFunc("GET /v1/audit/keys", a.anonymous(a.auditKeys))
 	mux.HandleFunc("GET /v1/openapi.yaml", a.contract)
 	mux.Handle("GET /v1/reference/", docs())
 

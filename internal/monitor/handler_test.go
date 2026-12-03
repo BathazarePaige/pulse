@@ -18,6 +18,7 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/migrations"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
@@ -37,13 +38,13 @@ func newHandler(t *testing.T, allowed ...netip.AddrPort) *Handler {
 	return NewHandler(NewStore(db), probe.New(egress.New(allowed...)), generous)
 }
 
-// as returns a context that works for a new tenant. Its monitors are deleted
-// when the test ends.
+// as returns a context that works for a new tenant, as one of its people.
+// Its monitors are deleted when the test ends.
 func as(t *testing.T, h *Handler) context.Context {
 	t.Helper()
 	org := uuid.NewV7()
 	t.Cleanup(func() {
-		ctx := tenant.With(context.Background(), org)
+		ctx := audit.AsPulse(tenant.With(context.Background(), org), "test")
 		monitors, _ := h.store.List(ctx, uuid.Nil(), 100)
 		for _, m := range monitors {
 			_ = h.store.Delete(ctx, m.ID)
@@ -51,7 +52,7 @@ func as(t *testing.T, h *Handler) context.Context {
 		// What a test's checks announced never reaches a relay.
 		_, _ = h.store.db.Exec(ctx, "UPDATE outbox SET published_at = now() WHERE tenant_id = $1", org)
 	})
-	return tenant.With(t.Context(), org)
+	return audit.AsPerson(tenant.With(t.Context(), org), uuid.NewV7(), "ada@acme.test")
 }
 
 // A monitor, from the day it's made to the day it's deleted.
@@ -217,8 +218,8 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 		if _, err := h.store.Record(acme, m.ID, nil, step.found); err != nil {
 			t.Fatal(err)
 		}
-		const types = "SELECT type FROM outbox WHERE tenant_id = $1 AND type <> $2 ORDER BY id"
-		rows, _ := h.store.db.Query(t.Context(), types, org, events.MonitorUsage)
+		const types = "SELECT type FROM outbox WHERE tenant_id = $1 AND type NOT IN ($2, $3) ORDER BY id"
+		rows, _ := h.store.db.Query(t.Context(), types, org, events.MonitorUsage, events.MonitorAudit)
 		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil || !slices.Equal(got, step.want) {
 			t.Fatalf("after check %d: got %v, %v, want %v", i+1, got, err, step.want)

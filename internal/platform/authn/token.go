@@ -20,10 +20,11 @@ const (
 	leeway = 5 * time.Second
 )
 
-// payload is the JSON inside a token: the standard claims, and two of our own.
+// payload is the JSON inside a token: the standard claims, and three of our own.
 type payload struct {
 	jwt.RegisteredClaims
 	Tenant      string   `json:"tenant,omitempty"`
+	Name        string   `json:"name,omitempty"`
 	Permissions []string `json:"permissions"`
 }
 
@@ -56,6 +57,7 @@ func (s *Signer) Sign(c Claims) (string, error) {
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(TTL)),
 		},
+		Name:        c.Name,
 		Permissions: append([]string{}, c.Permissions...), // a list, even when it's empty
 	}
 	if c.Tenant != uuid.Nil() {
@@ -99,7 +101,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, err
 	}
-	c := Claims{Subject: p.Subject, Permissions: p.Permissions, Expires: p.ExpiresAt.Time}
+	c := Claims{Subject: p.Subject, Name: p.Name, Permissions: p.Permissions, Expires: p.ExpiresAt.Time}
 	if p.Tenant != "" {
 		if c.Tenant, err = uuid.Parse(p.Tenant); err != nil {
 			return Claims{}, fmt.Errorf("token: tenant: %w", err)

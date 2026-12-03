@@ -49,6 +49,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "checks" {
 		return checks(context.Background(), args[1:])
 	}
+	if len(args) > 0 && args[0] == "audit" {
+		return trail(context.Background(), args[1:])
+	}
 	if len(args) == 2 && args[0] == "totp" {
 		code, err := totp.GenerateCode(args[1], time.Now())
 		if err != nil {

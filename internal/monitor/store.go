@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dev-marker/pulse/internal/monitor/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/idempotency"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -37,11 +39,12 @@ func (s *Store) inTenant(ctx context.Context, fn func(q *db.Queries, org uuid.UU
 // one runs a query that returns a single monitor of the tenant in ctx. No row
 // is ErrNotFound: that's the answer for a monitor of somebody else's, too.
 func (s *Store) one(
-	ctx context.Context, query func(q *db.Queries, org uuid.UUID) (db.Monitor, error),
+	ctx context.Context, query func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (db.Monitor, error),
 ) (Monitor, error) {
 	var m Monitor
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
-		row, err := query(q, org)
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		row, err := query(tx, s.q.WithTx(tx), org)
 		m = fromRow(row)
 		return err
 	})
@@ -82,7 +85,11 @@ func (s *Store) CreateOnce(
 			if err != nil {
 				return Monitor{}, err
 			}
-			return fromRow(row), schedule(ctx, q, row)
+			if err := schedule(ctx, q, row); err != nil {
+				return Monitor{}, err
+			}
+			return fromRow(row), audit.Record(ctx, tx, events.MonitorAudit, "monitor.created", target(row),
+				audit.Changed("url", "", row.Url))
 		})
 		return err
 	})
@@ -91,7 +98,7 @@ func (s *Store) CreateOnce(
 
 // Monitor returns one monitor of the tenant in ctx, or ErrNotFound.
 func (s *Store) Monitor(ctx context.Context, id uuid.UUID) (Monitor, error) {
-	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+	return s.one(ctx, func(_ pgx.Tx, q *db.Queries, org uuid.UUID) (db.Monitor, error) {
 		return q.GetMonitor(ctx, db.GetMonitorParams{TenantID: org, ID: id})
 	})
 }
@@ -120,12 +127,13 @@ func (s *Store) Update(ctx context.Context, id uuid.UUID, set Settings) (Monitor
 func (s *Store) Change(
 	ctx context.Context, id uuid.UUID, change func(Settings) (Settings, error),
 ) (Monitor, error) {
-	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+	return s.one(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (db.Monitor, error) {
 		row, err := q.LockMonitor(ctx, db.LockMonitorParams{TenantID: org, ID: id})
 		if err != nil {
 			return row, err
 		}
-		set, err := change(fromRow(row).Settings)
+		before := fromRow(row).Settings
+		set, err := change(before)
 		if err != nil {
 			return row, err
 		}
@@ -136,32 +144,74 @@ func (s *Store) Change(
 		if err != nil {
 			return row, err
 		}
-		return row, schedule(ctx, q, row)
+		if err := schedule(ctx, q, row); err != nil {
+			return row, err
+		}
+		changes := changed(before, set)
+		return row, audit.Record(ctx, tx, events.MonitorAudit, "monitor.changed", target(row), changes...)
 	})
 }
 
 // SetPaused takes a monitor off the schedule, or puts it back.
 func (s *Store) SetPaused(ctx context.Context, id uuid.UUID, paused bool) (Monitor, error) {
-	return s.one(ctx, func(q *db.Queries, org uuid.UUID) (db.Monitor, error) {
+	return s.one(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (db.Monitor, error) {
 		row, err := q.SetMonitorPaused(ctx, db.SetMonitorPausedParams{TenantID: org, ID: id, Paused: paused})
 		if err != nil {
 			return row, err
 		}
-		return row, schedule(ctx, q, row)
+		if err := schedule(ctx, q, row); err != nil {
+			return row, err
+		}
+		action := "monitor.resumed"
+		if paused {
+			action = "monitor.paused"
+		}
+		return row, audit.Record(ctx, tx, events.MonitorAudit, action, target(row))
 	})
 }
 
-// Delete removes a monitor and its checks, or returns ErrNotFound.
+// Delete removes a monitor and its checks, or returns ErrNotFound. The trail
+// names the monitor it was, because after this nothing else will.
 func (s *Store) Delete(ctx context.Context, id uuid.UUID) error {
-	var n int64
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
-		n, err = q.DeleteMonitor(ctx, db.DeleteMonitorParams{TenantID: org, ID: id})
-		return err
+	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		row, err := q.LockMonitor(ctx, db.LockMonitorParams{TenantID: org, ID: id})
+		if err != nil {
+			return err
+		}
+		_, err = q.DeleteMonitor(ctx, db.DeleteMonitorParams{TenantID: org, ID: id})
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.MonitorAudit, "monitor.deleted", target(row),
+			audit.Changed("url", row.Url, ""))
 	})
-	if err == nil && n == 0 {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	return err
+}
+
+// target is a monitor as the trail names it: its ID, and its name right now.
+func target(m db.Monitor) audit.Target {
+	return audit.Target{Kind: "monitor", ID: m.ID.String(), Name: m.Name}
+}
+
+// changed is every setting that's different after a change, before and after.
+func changed(before, after Settings) []audit.Change {
+	var diff []audit.Change
+	add := func(field string, was, is any) {
+		if was != is {
+			diff = append(diff, audit.Changed(field, was, is))
+		}
+	}
+	add("name", before.Name, after.Name)
+	add("url", before.URL, after.URL)
+	add("interval", before.Interval, after.Interval)
+	add("timeout", before.Timeout, after.Timeout)
+	add("expected_status", before.ExpectedStatus, after.ExpectedStatus)
+	return diff
 }
 
 // schedule keeps a monitor's place on the schedule in step with the monitor,

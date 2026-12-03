@@ -41,6 +41,11 @@ tags:
     description: The addresses Pulse watches for you.
   - name: checks
     description: Every visit Pulse made to an address, and what it found.
+  - name: audit
+    description: |
+      Who did what in your organization, when, and from where. Every entry
+      carries the hash of the one before it, and we sign the newest now and
+      then, so a copy you keep can prove nothing was changed.
 
 paths:
   /v1/monitors:
@@ -304,6 +309,76 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /v1/audit/entries:
+    get:
+      operationId: listAuditEntries
+      summary: List your organization's audit trail, newest first
+      description: |
+        Needs the permission audit:read. Every filter is optional, and they
+        all have to match. Reading the trail is in the trail.
+      tags: [audit]
+      parameters:
+        - name: actor
+          in: query
+          description: A person's ID or email address, or an API key's prefix.
+          schema: { type: string, maxLength: 320 }
+        - name: action
+          in: query
+          description: One action, like monitor.deleted, or every one that starts the same, like monitor.*
+          schema: { type: string, maxLength: 100 }
+        - name: target
+          in: query
+          description: The ID of what was acted on.
+          schema: { type: string, maxLength: 100 }
+        - $ref: "#/components/parameters/from"
+        - $ref: "#/components/parameters/to"
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of entries.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEntryPage"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /v1/audit/export:
+    get:
+      operationId: exportAuditTrail
+      summary: Export your audit trail, to check and keep
+      description: |
+        Needs the permission audit:read. One JSON object a line: each entry
+        with its number, the hash of the entry before it and its own hash,
+        and the entry exactly as we hashed it. The last line is the newest
+        checkpoint we signed among them. Check it with `pulse audit verify`.
+      tags: [audit]
+      parameters:
+        - $ref: "#/components/parameters/from"
+        - $ref: "#/components/parameters/to"
+      responses:
+        "200":
+          description: The trail, a line at a time.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                format: binary
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
 components:
   securitySchemes:
     apiKey:
@@ -343,6 +418,20 @@ components:
         type: boolean
 
   parameters:
+    from:
+      name: from
+      in: query
+      description: Only what happened at this time or later.
+      schema:
+        type: string
+        format: date-time
+    to:
+      name: to
+      in: query
+      description: Only what happened before this time.
+      schema:
+        type: string
+        format: date-time
     idempotencyKey:
       name: Idempotency-Key
       in: header
@@ -381,6 +470,74 @@ components:
         maxLength: 64
 
   schemas:
+    AuditEntry:
+      type: object
+      required: [seq, id, time, service, action, actor, target]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Its place in your trail, in the order it reached us.
+        id:
+          type: string
+          format: uuid
+        time:
+          type: string
+          format: date-time
+          description: When it happened.
+        service:
+          type: string
+          example: monitor
+        action:
+          type: string
+          example: monitor.deleted
+        actor:
+          $ref: "#/components/schemas/AuditParty"
+        target:
+          $ref: "#/components/schemas/AuditParty"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditChange"
+        request_id:
+          type: string
+          description: Quote it when you ask us about this request.
+        address:
+          type: string
+          example: 203.0.113.7
+        client:
+          type: string
+          example: curl/8.17.0
+    AuditParty:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          description: For an actor, person, key or pulse. For a target, what it is.
+          example: key
+        id:
+          type: string
+        name:
+          type: string
+          description: Its name at that moment. It may have changed, or be gone.
+    AuditChange:
+      type: object
+      required: [field, before, after]
+      properties:
+        field: { type: string }
+        before: { type: string }
+        after: { type: string }
+    AuditEntryPage:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+        next_cursor:
+          type: string
     Monitor:
       type: object
       required: [id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status,

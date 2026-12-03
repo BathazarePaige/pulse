@@ -8,6 +8,7 @@ import (
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/billing/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -54,6 +55,12 @@ func (s *Store) SaveAccount(ctx context.Context, a Account) error {
 		err := q.SaveCustomer(ctx, db.SaveCustomerParams{
 			TenantID: org, CustomerID: a.Customer, MethodID: &a.Method,
 		})
+		if err != nil {
+			return err
+		}
+		// The provider's ID for the card, never anything printed on it.
+		method := audit.Target{Kind: "payment_method", ID: a.Method}
+		err = audit.Record(ctx, tx, events.BillingAudit, "payment_method.attached", method)
 		if err != nil {
 			return err
 		}

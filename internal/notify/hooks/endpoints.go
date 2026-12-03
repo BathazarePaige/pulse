@@ -15,6 +15,8 @@ import (
 
 	webhooksv1 "github.com/dev-marker/pulse/gen/pulse/webhooks/v1"
 	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
+	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/server"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 	"github.com/dev-marker/pulse/internal/platform/webhook"
@@ -75,7 +77,11 @@ func (h *Handler) CreateEndpoint(
 			VALUES ($1, $2, $3, $4, $5) RETURNING ` + columns
 		var err error
 		e, err = one(tx.Query(ctx, add, org, req.GetUrl(), req.GetDescription(), types(req), secret))
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.NotifyAudit, "webhook_endpoint.created", e.target(),
+			audit.Changed("url", "", e.URL))
 	})
 	if err != nil {
 		return nil, err
@@ -103,7 +109,7 @@ func (h *Handler) GetEndpoint(
 	ctx context.Context, req *webhooksv1.GetEndpointRequest,
 ) (*webhooksv1.GetEndpointResponse, error) {
 	const get = "SELECT " + columns + " FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2"
-	e, err := h.change(ctx, req.GetId(), get)
+	e, err := h.change(ctx, "", req.GetId(), get)
 	return &webhooksv1.GetEndpointResponse{Endpoint: e.proto()}, err
 }
 
@@ -115,7 +121,8 @@ func (h *Handler) UpdateEndpoint(
 	}
 	const update = `UPDATE webhook_endpoints SET url = $3, description = $4, types = $5, updated_at = now()
 		WHERE tenant_id = $1 AND id = $2 RETURNING ` + columns
-	e, err := h.change(ctx, req.GetId(), update, req.GetUrl(), req.GetDescription(), types(req))
+	e, err := h.change(ctx, "webhook_endpoint.changed", req.GetId(), update,
+		req.GetUrl(), req.GetDescription(), types(req))
 	return &webhooksv1.UpdateEndpointResponse{Endpoint: e.proto()}, err
 }
 
@@ -123,7 +130,7 @@ func (h *Handler) DeleteEndpoint(
 	ctx context.Context, req *webhooksv1.DeleteEndpointRequest,
 ) (*webhooksv1.DeleteEndpointResponse, error) {
 	const del = "DELETE FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2 RETURNING " + columns
-	_, err := h.change(ctx, req.GetId(), del)
+	_, err := h.change(ctx, "webhook_endpoint.deleted", req.GetId(), del)
 	return &webhooksv1.DeleteEndpointResponse{}, err
 }
 
@@ -135,7 +142,7 @@ func (h *Handler) EnableEndpoint(
 	const on = `UPDATE webhook_endpoints
 		SET disabled_at = NULL, disabled_why = NULL, failing_since = NULL, updated_at = now()
 		WHERE tenant_id = $1 AND id = $2 RETURNING ` + columns
-	e, err := h.change(ctx, req.GetId(), on)
+	e, err := h.change(ctx, "webhook_endpoint.enabled", req.GetId(), on)
 	return &webhooksv1.EnableEndpointResponse{Endpoint: e.proto()}, err
 }
 
@@ -151,7 +158,12 @@ func (h *Handler) GetSecret(
 			return err
 		}
 		const get = "SELECT secret FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2"
-		return found(tx.QueryRow(ctx, get, org, id).Scan(&secret))
+		if err := found(tx.QueryRow(ctx, get, org, id).Scan(&secret)); err != nil {
+			return err
+		}
+		// Who has seen a secret is worth knowing. The secret itself never is.
+		seen := audit.Target{Kind: "webhook_endpoint", ID: id.String()}
+		return audit.Record(ctx, tx, events.NotifyAudit, "webhook_secret.viewed", seen)
 	})
 	return &webhooksv1.GetSecretResponse{Secret: secret}, err
 }
@@ -173,7 +185,12 @@ func (h *Handler) RotateSecret(
 			SET old_secret = secret, old_until = now() + $3 * interval '1 second', secret = $4,
 				updated_at = now()
 			WHERE tenant_id = $1 AND id = $2 RETURNING old_until`
-		return found(tx.QueryRow(ctx, rotate, org, id, h.overlap.Seconds(), secret).Scan(&until))
+		err = found(tx.QueryRow(ctx, rotate, org, id, h.overlap.Seconds(), secret).Scan(&until))
+		if err != nil {
+			return err
+		}
+		rotated := audit.Target{Kind: "webhook_endpoint", ID: id.String()}
+		return audit.Record(ctx, tx, events.NotifyAudit, "webhook_secret.rotated", rotated)
 	})
 	return &webhooksv1.RotateSecretResponse{Secret: secret, OldUntil: timestamppb.New(until)}, err
 }
@@ -191,6 +208,11 @@ type endpoint struct {
 
 // columns are an endpoint's, in the order of its struct.
 const columns = "id, url, description, types, disabled_at, disabled_why, created_at"
+
+// target is an endpoint as the trail names it: by its address.
+func (e endpoint) target() audit.Target {
+	return audit.Target{Kind: "webhook_endpoint", ID: e.ID.String(), Name: e.URL}
+}
 
 func (e endpoint) proto() *webhooksv1.Endpoint {
 	if e.ID == (uuid.UUID{}) {
@@ -216,8 +238,9 @@ func one(rows pgx.Rows, err error) (endpoint, error) {
 }
 
 // change runs query on one of the caller's endpoints, with the organization
-// and the endpoint's ID as $1 and $2, and reads the endpoint it returns.
-func (h *Handler) change(ctx context.Context, id, query string, args ...any) (endpoint, error) {
+// and the endpoint's ID as $1 and $2, and reads the endpoint it returns. An
+// action puts it in the trail, in the same transaction; a read has none.
+func (h *Handler) change(ctx context.Context, action, id, query string, args ...any) (endpoint, error) {
 	var e endpoint
 	err := h.inTx(ctx, func(tx pgx.Tx, org uuid.UUID) error {
 		eid, err := parse(id)
@@ -225,7 +248,10 @@ func (h *Handler) change(ctx context.Context, id, query string, args ...any) (en
 			return err
 		}
 		e, err = one(tx.Query(ctx, query, append([]any{org, eid}, args...)...))
-		return err
+		if err != nil || action == "" {
+			return err
+		}
+		return audit.Record(ctx, tx, events.NotifyAudit, action, e.target())
 	})
 	return e, err
 }

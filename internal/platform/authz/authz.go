@@ -40,7 +40,8 @@ var All = []string{
 
 // Keys is every permission an API key can carry: what the public API does.
 // The team, the keys themselves and the bill are for a person, signed in.
-var Keys = []string{MonitorsRead, MonitorsWrite}
+// A security team's tools read the audit trail with a key.
+var Keys = []string{MonitorsRead, MonitorsWrite, AuditRead}
 
 // Staff permissions are for the people who run Pulse. They're in no role, and
 // an organization can't put one in a role of its own, because Known says no.

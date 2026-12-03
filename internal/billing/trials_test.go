@@ -12,6 +12,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/billing/migrations"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -50,7 +51,7 @@ func signUp(t *testing.T, s *Store) (context.Context, events.Event) {
 		// What a test announced never reaches a relay.
 		_, _ = s.db.Exec(ctx, "UPDATE outbox SET published_at = now() WHERE tenant_id = $1", org)
 	})
-	return tenant.With(t.Context(), org), e
+	return audit.AsPerson(tenant.With(t.Context(), org), uuid.NewV7(), "ada@acme.test"), e
 }
 
 // trials stands in for onboarding's first billing step: a sign-up, delivered

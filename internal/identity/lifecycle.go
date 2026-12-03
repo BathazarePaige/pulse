@@ -14,6 +14,8 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -110,6 +112,14 @@ func (h *LifecycleHandler) ReopenOrganization(
 	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	// Who asked is in the trail. The workflow brings it back, as Pulse.
+	err = tenant.InTx(ctx, h.store.db, func(tx pgx.Tx) error {
+		target := audit.Target{Kind: "organization", ID: org.String(), Name: row.Name}
+		return audit.Record(ctx, tx, events.IdentityAudit, "organization.reopen_requested", target)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &identityv1.ReopenOrganizationResponse{Organization: stateOf(row, "")}, nil
 }

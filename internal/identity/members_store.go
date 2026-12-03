@@ -3,12 +3,14 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -71,6 +73,10 @@ func (s *PostgresStore) ChangeRole(ctx context.Context, id uuid.UUID, role Role)
 		if last && role.Name != authz.Owner {
 			return ErrLastOwner
 		}
+		was, err := q.GetMember(ctx, db.GetMemberParams{TenantID: org, ID: id})
+		if err != nil {
+			return err
+		}
 		name, roleID := role.columns()
 		err = q.SetMemberRole(ctx, db.SetMemberRoleParams{TenantID: org, ID: id, Role: name, RoleID: roleID})
 		if err != nil {
@@ -82,7 +88,11 @@ func (s *PostgresStore) ChangeRole(ctx context.Context, id uuid.UUID, role Role)
 		if err != nil {
 			return err
 		}
-		return announce(ctx, tx, q, org, id, events.MemberChanged)
+		if err := announce(ctx, tx, q, org, id, events.MemberChanged); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "member.role_changed", member(id, row.Email),
+			audit.Changed("role", was.Role, row.Role))
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Member{}, ErrNoMember
@@ -101,20 +111,36 @@ func (s *PostgresStore) RemoveMember(ctx context.Context, id uuid.UUID) error {
 		if last {
 			return ErrLastOwner
 		}
+		was, err := q.GetMember(ctx, db.GetMemberParams{TenantID: org, ID: id})
+		if err != nil {
+			return err
+		}
 		// Announced while the row is still there to say who it was.
 		if err := announce(ctx, tx, q, org, id, events.MemberLeft); err != nil {
 			return err
 		}
 		userID, err := q.DeleteMember(ctx, db.DeleteMemberParams{TenantID: org, ID: id})
-		if err != nil || userID == nil {
+		if err != nil {
 			return err
 		}
-		return q.DeleteSessionsIn(ctx, db.DeleteSessionsInParams{UserID: *userID, OrganizationID: org})
+		if userID != nil {
+			err := q.DeleteSessionsIn(ctx, db.DeleteSessionsInParams{UserID: *userID, OrganizationID: org})
+			if err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "member.removed", member(id, was.Email),
+			audit.Changed("role", was.Role, ""))
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoMember
 	}
 	return err
+}
+
+// member is a member of the team as the trail names them: by their address.
+func member(id uuid.UUID, email string) audit.Target {
+	return audit.Target{Kind: "member", ID: id.String(), Name: email}
 }
 
 // Role returns the role with this name: a built-in one, or one the tenant in
@@ -154,9 +180,13 @@ func (s *PostgresStore) ListRoles(ctx context.Context) ([]Role, error) {
 // CreateRole stores a new role for the tenant in ctx, or returns ErrRoleExists.
 func (s *PostgresStore) CreateRole(ctx context.Context, name string, perms []string) (Role, error) {
 	var row db.Role
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		row, err = q.CreateRole(ctx, db.CreateRoleParams{TenantID: org, Name: name, Permissions: perms})
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "role.created", role(row),
+			audit.Changed("permissions", "", strings.Join(perms, " ")))
 	})
 	if pgCode(err) == uniqueViolation {
 		return Role{}, ErrRoleExists
@@ -167,9 +197,13 @@ func (s *PostgresStore) CreateRole(ctx context.Context, name string, perms []str
 // UpdateRole replaces a role's permissions, or returns ErrNoRole.
 func (s *PostgresStore) UpdateRole(ctx context.Context, id uuid.UUID, perms []string) (Role, error) {
 	var row db.Role
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		row, err = q.UpdateRole(ctx, db.UpdateRoleParams{TenantID: org, ID: id, Permissions: perms})
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "role.changed", role(row),
+			audit.Changed("permissions", "", strings.Join(perms, " ")))
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Role{}, ErrNoRole
@@ -181,9 +215,13 @@ func (s *PostgresStore) UpdateRole(ctx context.Context, id uuid.UUID, perms []st
 // foreign key refuses, and that becomes ErrRoleInUse.
 func (s *PostgresStore) DeleteRole(ctx context.Context, id uuid.UUID) error {
 	var n int64
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		n, err = q.DeleteRole(ctx, db.DeleteRoleParams{TenantID: org, ID: id})
-		return err
+		if err != nil || n == 0 {
+			return err
+		}
+		gone := audit.Target{Kind: "role", ID: id.String()}
+		return audit.Record(ctx, tx, events.IdentityAudit, "role.deleted", gone)
 	})
 	switch {
 	case pgCode(err) == foreignKeyViolation:
@@ -194,6 +232,11 @@ func (s *PostgresStore) DeleteRole(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+// role is a custom role as the trail names it.
+func role(r db.Role) audit.Target {
+	return audit.Target{Kind: "role", ID: r.ID.String(), Name: r.Name}
+}
+
 // Invite stores an invitation for the tenant in ctx, and returns it with the
 // organization it's for. An address that's already a member is ErrMemberExists.
 func (s *PostgresStore) Invite(
@@ -201,7 +244,7 @@ func (s *PostgresStore) Invite(
 ) (Invitation, Organization, error) {
 	inv := Invitation{Email: email, Role: role.Name, ExpiresAt: expires}
 	var org db.Organization
-	err := s.inTenant(ctx, func(q *db.Queries, id uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, id uuid.UUID) (err error) {
 		if org, err = q.GetOrganization(ctx, id); err != nil {
 			return err
 		}
@@ -222,7 +265,12 @@ func (s *PostgresStore) Invite(
 			TenantID: id, Email: email, Role: name, RoleID: roleID,
 			TokenHash: tokenHash, InvitedBy: by, ExpiresAt: expires,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		invited := audit.Target{Kind: "invitation", ID: inv.ID.String(), Name: email}
+		return audit.Record(ctx, tx, events.IdentityAudit, "member.invited", invited,
+			audit.Changed("role", "", role.Name))
 	})
 	return inv, organization(org), err
 }
@@ -243,9 +291,13 @@ func (s *PostgresStore) ListInvitations(ctx context.Context) ([]Invitation, erro
 // RevokeInvitation deletes an invitation, or returns ErrNoInvitation.
 func (s *PostgresStore) RevokeInvitation(ctx context.Context, id uuid.UUID) error {
 	var n int64
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		n, err = q.RevokeInvitation(ctx, db.RevokeInvitationParams{TenantID: org, ID: id})
-		return err
+		if err != nil || n == 0 {
+			return err
+		}
+		gone := audit.Target{Kind: "invitation", ID: id.String()}
+		return audit.Record(ctx, tx, events.IdentityAudit, "invitation.revoked", gone)
 	})
 	if err == nil && n == 0 {
 		return ErrNoInvitation

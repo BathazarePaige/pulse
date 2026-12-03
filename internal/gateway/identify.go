@@ -107,7 +107,8 @@ func (a *API) session(r *http.Request) (context.Context, error) {
 		return nil, err
 	}
 	ctx, err = a.signed(r.Context(), authn.Claims{
-		Tenant: tenantID, Subject: session.GetUserId(), Permissions: session.GetPermissions(),
+		Tenant: tenantID, Subject: session.GetUserId(), Name: session.GetEmail(),
+		Permissions: session.GetPermissions(),
 	})
 	if err != nil {
 		return nil, err

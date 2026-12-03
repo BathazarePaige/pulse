@@ -11,6 +11,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/durable/durabletest"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
@@ -45,11 +46,11 @@ func TestAMoveTwice(t *testing.T) {
 	_, ada := signUp(t, h, "ada")
 	org, _ := uuid.Parse(ada.GetOrganizationId())
 	for range 2 {
-		if err := h.store.Move(t.Context(), org, Suspended, "an invoice is unpaid", time.Now()); err != nil {
+		if err := h.store.Move(asPulse(t), org, Suspended, "an invoice is unpaid", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := h.store.Move(t.Context(), org, Expired, "too soon", time.Now()); err == nil {
+	if err := h.store.Move(asPulse(t), org, Expired, "too soon", time.Now()); err == nil {
 		t.Fatal("suspended to expired: allowed")
 	}
 	var moves []db.OrganizationMove
@@ -222,7 +223,8 @@ func TestSwitch(t *testing.T) {
 	fromSSO, hash := newToken()
 	user, _ := uuid.Parse(session.GetUserId())
 	hour := time.Now().Add(time.Hour)
-	err = tm.auth.store.CreateSession(t.Context(), hash, user, globex, hour, evidence{Via: viaSSO})
+	grace := User{ID: user, Email: session.GetEmail()}
+	err = tm.auth.store.CreateSession(t.Context(), hash, grace, globex, hour, evidence{Via: viaSSO})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,9 +258,14 @@ func TestSwitch(t *testing.T) {
 // discard is a logger for tests that don't read the log.
 var discard = slog.New(slog.DiscardHandler)
 
-// tenantOf is a context that works as org.
+// asPulse is a context in which Pulse itself makes a move, as a workflow would.
+func asPulse(t *testing.T) context.Context {
+	return audit.AsPulse(t.Context(), "a test")
+}
+
+// tenantOf is a context that works as org, as Pulse itself.
 func tenantOf(t *testing.T, org uuid.UUID) context.Context {
-	return tenant.With(t.Context(), org)
+	return audit.AsPulse(tenant.With(t.Context(), org), "test")
 }
 
 // slugOf is the slug of an organization.
@@ -285,7 +292,7 @@ func TestKeysFollowTheState(t *testing.T) {
 		{Suspended, true, true}, {Closing, false, false}, {Closed, false, false}, {Active, true, false},
 	}
 	for _, step := range steps {
-		if err := h.store.Move(t.Context(), org, step.to, "a test", time.Now()); err != nil {
+		if err := h.store.Move(asPulse(t), org, step.to, "a test", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		res, err := lookup(h, secret)

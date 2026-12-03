@@ -14,6 +14,7 @@ import (
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/billing/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/money"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -185,6 +186,22 @@ func (s *Store) Apply(ctx context.Context, e Event, at time.Time) (Subscription,
 	})
 }
 
+// Ask is Apply for what a customer asks for, like canceling: it goes in their
+// trail, as action.
+func (s *Store) Ask(ctx context.Context, e Event, at time.Time, action string) (Subscription, error) {
+	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
+		return s.move(ctx, q, sub, e, at)
+	}, func(tx pgx.Tx, was, is Subscription) error {
+		return audit.Record(ctx, tx, events.BillingAudit, action, subscription(is),
+			audit.Changed("cancel_at_period_end", was.CancelAtEnd, is.CancelAtEnd))
+	})
+}
+
+// subscription is the subscription as the trail names it: by its plan.
+func subscription(sub Subscription) audit.Target {
+	return audit.Target{Kind: "subscription", ID: sub.ID.String(), Name: sub.Price.PlanName}
+}
+
 // move moves sub with e, at the moment at. A trial that converts starts its
 // first paid period then, and owes its price.
 func (s *Store) move(ctx context.Context, q *db.Queries, sub *Subscription, e Event, at time.Time) error {
@@ -228,14 +245,24 @@ func (s *Store) ChangePrice(ctx context.Context, to Price, at time.Time) (Subscr
 			return owe(ctx, q, *sub, "Remaining time on "+to.PlanName, c.Charge)
 		}
 		return nil
+	}, func(tx pgx.Tx, was, is Subscription) error {
+		next := is.Price.ID
+		if is.NextPriceID != nil {
+			next = *is.NextPriceID // a downgrade, at the end of the period
+		}
+		return audit.Record(ctx, tx, events.BillingAudit, "subscription.plan_changed", subscription(is),
+			audit.Changed("price", was.Price.ID, next))
 	})
 	return sub, c, err
 }
 
 // change locks the tenant's subscription, lets fn change it, and saves it,
-// with an event for the services that care. All in one transaction.
+// with an event for the services that care. All in one transaction. A change
+// a customer asked for is in their trail too: then is called last, with the
+// subscription as it was, and as it is.
 func (s *Store) change(
 	ctx context.Context, fn func(q *db.Queries, sub *Subscription) error,
+	then ...func(tx pgx.Tx, was, is Subscription) error,
 ) (Subscription, error) {
 	var sub Subscription
 	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -248,6 +275,7 @@ func (s *Store) change(
 		if sub, err = load(ctx, q, row); err != nil {
 			return err
 		}
+		before := sub
 		was, suspended := sub.Status, sub.SuspendedAt != nil
 		switch err := fn(q, &sub); {
 		case errors.Is(err, errUnchanged):
@@ -273,6 +301,11 @@ func (s *Store) change(
 		}
 		if err := events.Add(ctx, tx, subject, msg); err != nil {
 			return err
+		}
+		for _, record := range then {
+			if err := record(tx, before, sub); err != nil {
+				return err
+			}
 		}
 		// The organization's standing, for the services that hold back or give back.
 		switch {

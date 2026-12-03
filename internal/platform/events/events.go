@@ -54,6 +54,13 @@ const (
 	QuotaReached = "pulse.metering.quota.reached"
 	PeriodClosed = "pulse.metering.period.closed"
 	InboxAdded   = "pulse.notify.inbox.added"
+
+	IdentityAudit = "pulse.identity.audit.recorded"
+	MonitorAudit  = "pulse.monitor.audit.recorded"
+	BillingAudit  = "pulse.billing.audit.recorded"
+	NotifyAudit   = "pulse.notify.audit.recorded"
+	AuditAudit    = "pulse.audit.audit.recorded" // reading the trail is in the trail
+	Audit         = "pulse.*.audit.recorded"     // every service's
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

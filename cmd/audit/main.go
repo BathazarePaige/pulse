@@ -1,0 +1,77 @@
+// Command audit is Pulse's audit service: every organization's trail of who
+// did what, as a chain of hashes that we sign now and then.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/dev-marker/pulse/internal/audit"
+	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/logs"
+	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/rpc"
+	"github.com/dev-marker/pulse/internal/platform/server"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "audit:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load("audit", ":8087", os.Getenv,
+		config.Database, config.NATS, config.JWKS, config.AuditSigning)
+	if err != nil {
+		return err
+	}
+	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// The key that signs checkpoints is configuration, never a row. On a
+	// laptop without one, we make one, and its signatures die with the process.
+	key := authn.NewKey()
+	if cfg.AuditKey != "" {
+		if key, err = authn.ParseKey(cfg.AuditKey); err != nil {
+			return err
+		}
+	} else {
+		log.Warn("audit: no AUDIT_SIGNING_KEY, so checkpoints are signed with a key that dies with us")
+	}
+
+	db, err := postgres.Open(ctx, cfg.DatabaseURL, cfg.Service)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	bus, err := events.Connect(cfg.NATSURL, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer bus.Close()
+
+	store := audit.NewStore(db, audit.NewSigner(key))
+	srv := server.New(log)
+	srv.AddCheck("postgres", db.Ping)
+	srv.AddCheck("nats", bus.Ping)
+	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
+	// One consumer for every service's entries.
+	srv.Go("entries", events.NewConsumer(bus, db, "audit-entries", events.Audit, store.Handle, log).Run)
+	jobs := audit.NewJobs(store, log)
+	srv.Go("verify", jobs.Verify(cfg.VerifyEvery))
+	srv.Go("checkpoints", jobs.Checkpoints(cfg.SignEvery))
+
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	audit.Mount(srv, audit.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
+}

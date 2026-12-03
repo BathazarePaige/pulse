@@ -1,0 +1,114 @@
+# Acme's week, as its people live it. Each request sends the cookie of the
+# login it names, by hand: the REST client has no cookie jar.
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+User-Agent: vscode-restclient
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### The team
+# @name team
+GET {{gateway}}/v1/members
+Cookie: {{ada.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+### Ada makes Grace an admin
+# @name promote
+PUT {{gateway}}/v1/members/{{team.response.body.members[1].id}}/role
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "role": "admin" }
+
+### Ada watches the checkout page
+# @name checkout
+POST {{gateway}}/v1/monitors
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "name": "Checkout", "url": "http://127.0.0.1:9900/ok" }
+
+### and the API
+# @name api
+POST {{gateway}}/v1/monitors
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "name": "API", "url": "http://127.0.0.1:9900/api/" }
+
+### Grace logs in
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+User-Agent: vscode-restclient
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Grace makes a key for the deploy script
+# @name deployKey
+POST {{gateway}}/v1/api-keys
+Content-Type: application/json
+Cookie: {{grace.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "name": "deploy script", "scopes": ["monitors:read", "monitors:write"] }
+
+### Ada closes Acme
+# @name close
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "confirm": "acme" }
+
+### Ada logs in again
+# @name adaAgain
+POST {{gateway}}/v1/login
+Content-Type: application/json
+User-Agent: vscode-restclient
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### and brings Acme back
+# @name reopen
+POST {{gateway}}/v1/organization/reopen
+Content-Type: application/json
+Cookie: {{adaAgain.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{}
+
+### Who deleted the checkout monitor?
+# @name deleted
+GET {{gateway}}/v1/audit/entries?action=monitor.deleted
+Cookie: {{adaAgain.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+### Whose key is that, and when was it made?
+# @name whoseKey
+GET {{gateway}}/v1/audit/entries?target={{deleted.response.body.entries[0].actor.id}}
+Cookie: {{adaAgain.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+### And who made Grace an admin?
+# @name promoted
+GET {{gateway}}/v1/audit/entries?action=member.role_changed
+Cookie: {{adaAgain.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+### A key for Acme's security tools, that can only read the trail
+# @name securityKey
+POST {{gateway}}/v1/api-keys
+Content-Type: application/json
+Cookie: {{adaAgain.response.headers.set-cookie}}
+User-Agent: vscode-restclient
+
+{ "name": "security tools", "scopes": ["audit:read"] }

@@ -1,6 +1,7 @@
 package paging
 
 import (
+	"errors"
 	"testing"
 	"uuid"
 )
@@ -28,5 +29,15 @@ func TestPaging(t *testing.T) {
 		if _, _, err := Last(bad); err != ErrToken {
 			t.Errorf("%q: got %v, want ErrToken", bad, err)
 		}
+	}
+}
+
+func TestSeqToken(t *testing.T) {
+	seq, ok, err := LastSeq(SeqToken(1234))
+	if err != nil || !ok || seq != 1234 {
+		t.Fatalf("got %d, %v, %v, want 1234 back", seq, ok, err)
+	}
+	if _, _, err := LastSeq(Token(uuid.NewV7())); !errors.Is(err, ErrToken) {
+		t.Fatalf("an ID's cursor read as a sequence number: %v", err)
 	}
 }

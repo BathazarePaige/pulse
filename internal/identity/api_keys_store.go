@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -37,11 +40,17 @@ func keyOf(row db.ApiKey) Key {
 	}
 }
 
+// apiKey is a key as the trail names it: by its prefix, the part of a key
+// that's never secret, and the same ID it has when it's the actor.
+func apiKey(row db.ApiKey) audit.Target {
+	return audit.Target{Kind: "api_key", ID: row.Prefix, Name: row.Name}
+}
+
 // CreateAPIKey stores a new key for the tenant in ctx, and its prefix, in one
 // transaction.
 func (s *PostgresStore) CreateAPIKey(ctx context.Context, k Key, hash []byte) (Key, error) {
 	var row db.ApiKey
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		row, err = q.CreateAPIKey(ctx, db.CreateAPIKeyParams{
 			TenantID: org, Name: k.Name, Prefix: k.Prefix, SecretHash: hash, Scopes: k.Scopes,
 			CreatedBy: k.CreatedBy, ExpiresAt: k.ExpiresAt,
@@ -49,7 +58,12 @@ func (s *PostgresStore) CreateAPIKey(ctx context.Context, k Key, hash []byte) (K
 		if err != nil {
 			return err
 		}
-		return q.AddAPIKeyPrefix(ctx, db.AddAPIKeyPrefixParams{Prefix: k.Prefix, TenantID: org})
+		err = q.AddAPIKeyPrefix(ctx, db.AddAPIKeyPrefixParams{Prefix: k.Prefix, TenantID: org})
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "api_key.created", apiKey(row),
+			audit.Changed("scopes", "", strings.Join(row.Scopes, " ")))
 	})
 	return keyOf(row), err
 }
@@ -73,11 +87,14 @@ func (s *PostgresStore) RotateAPIKey(
 	ctx context.Context, id uuid.UUID, hash []byte, overlap time.Duration,
 ) (Key, error) {
 	var row db.ApiKey
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		row, err = q.RotateAPIKey(ctx, db.RotateAPIKeyParams{
 			TenantID: org, ID: id, SecretHash: hash, Overlap: int32(overlap / time.Second),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "api_key.rotated", apiKey(row))
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrNotFound
@@ -88,9 +105,12 @@ func (s *PostgresStore) RotateAPIKey(
 // RevokeAPIKey stops a key, or returns ErrNotFound.
 func (s *PostgresStore) RevokeAPIKey(ctx context.Context, id uuid.UUID) (Key, error) {
 	var row db.ApiKey
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		row, err = q.RevokeAPIKey(ctx, db.RevokeAPIKeyParams{TenantID: org, ID: id})
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, events.IdentityAudit, "api_key.revoked", apiKey(row))
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrNotFound
@@ -125,7 +145,7 @@ func (s *PostgresStore) APIKey(ctx context.Context, prefix string, hash []byte, 
 			return ErrNoKey
 		}
 		key = keyOf(db.ApiKey{
-			ID: row.ID, TenantID: row.TenantID, Prefix: row.Prefix, Scopes: row.Scopes,
+			ID: row.ID, TenantID: row.TenantID, Name: row.Name, Prefix: row.Prefix, Scopes: row.Scopes,
 		})
 		key.State = State(row.State)
 		// When it was last used, to the minute: a busy key isn't a write per request.

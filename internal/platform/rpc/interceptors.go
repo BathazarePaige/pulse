@@ -17,18 +17,24 @@ import (
 )
 
 // requestID makes sure a call a handler serves has an ID. It comes from the
-// caller's header, else it's new.
+// caller's header, else it's new. Where the request came from travels with it.
 func requestID(ctx context.Context, _ connect.Spec, _ connect.Peer, h http.Header) (context.Context, error) {
 	id := cmp.Or(h.Get(HeaderRequestID), NewRequestID())
 	h.Set(HeaderRequestID, id)
+	ctx = WithOrigin(ctx, Origin{Address: h.Get(HeaderAddress), Client: h.Get(HeaderClient)})
 	return WithRequestID(ctx, id), nil
 }
 
 // passRequestID sends the context's request ID along with every call a client
-// makes, unary or a stream. A call that has none gets a new one.
+// makes, unary or a stream. A call that has none gets a new one. Where the
+// request came from goes along too.
 func passRequestID() connect.Interceptor {
 	return outgoing(func(ctx context.Context, h http.Header) {
 		h.Set(HeaderRequestID, cmp.Or(RequestID(ctx), h.Get(HeaderRequestID), NewRequestID()))
+		if o := OriginOf(ctx); o.Address != "" {
+			h.Set(HeaderAddress, o.Address)
+			h.Set(HeaderClient, o.Client)
+		}
 	})
 }
 

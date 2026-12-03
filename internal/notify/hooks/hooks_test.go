@@ -21,6 +21,7 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	webhooksv1 "github.com/dev-marker/pulse/gen/pulse/webhooks/v1"
 	"github.com/dev-marker/pulse/internal/notify/migrations"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
@@ -39,7 +40,7 @@ func acme(t *testing.T, db *pgxpool.Pool) (uuid.UUID, context.Context) {
 		// What a test queued is never sent by the next one.
 		_, _ = db.Exec(context.Background(), "DELETE FROM webhook_queue WHERE tenant_id = $1", org)
 	})
-	ctx := tenant.With(t.Context(), org)
+	ctx := audit.AsPerson(tenant.With(t.Context(), org), uuid.NewV7(), "ada@acme.test")
 	const add = "INSERT INTO organizations (tenant_id, name) VALUES ($1, 'Acme Inc') RETURNING 1"
 	query[int](t, ctx, db, add, org)
 	return org, ctx

@@ -12,6 +12,7 @@ import (
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -91,6 +92,12 @@ func (s *PostgresStore) SignUp(
 		if err != nil {
 			return err
 		}
+		// The first entry of the organization's trail: who made it.
+		target := audit.Target{Kind: "organization", ID: org.ID.String(), Name: name}
+		ctx := audit.AsPerson(ctx, user.ID, email)
+		if err := audit.Record(ctx, tx, events.IdentityAudit, "organization.created", target); err != nil {
+			return err
+		}
 		// And so does the decision to set it up: the starter takes it from here.
 		return q.AddWorkflowStart(ctx, db.AddWorkflowStartParams{
 			OrganizationID: org.ID, Workflow: onboarding, Reason: "signed up",
@@ -141,13 +148,23 @@ func (s *PostgresStore) SetPasswordHash(ctx context.Context, userID uuid.UUID, h
 	return s.q.SetPasswordHash(ctx, db.SetPasswordHashParams{ID: userID, PasswordHash: hash})
 }
 
-// CreateSession stores a session under the hash of its token, with how it was started.
+// CreateSession stores a session under the hash of its token, with how it was
+// started. Signing in is in the organization's trail, with the person as the actor.
 func (s *PostgresStore) CreateSession(
-	ctx context.Context, tokenHash []byte, userID, orgID uuid.UUID, expires time.Time, how evidence,
+	ctx context.Context, tokenHash []byte, user User, orgID uuid.UUID, expires time.Time, how evidence,
 ) error {
-	return s.q.CreateSession(ctx, db.CreateSessionParams{
-		TokenHash: tokenHash, UserID: userID, OrganizationID: orgID, ExpiresAt: expires,
-		Via: how.Via, SecondFactor: how.SecondFactor,
+	return tenant.InTx(tenant.With(ctx, orgID), s.db, func(tx pgx.Tx) error {
+		err := s.q.WithTx(tx).CreateSession(ctx, db.CreateSessionParams{
+			TokenHash: tokenHash, UserID: user.ID, OrganizationID: orgID, ExpiresAt: expires,
+			Via: how.Via, SecondFactor: how.SecondFactor,
+		})
+		if err != nil {
+			return err
+		}
+		ctx := audit.AsPerson(ctx, user.ID, user.Email)
+		person := audit.Target{Kind: "person", ID: user.ID.String(), Name: user.Email}
+		return audit.Record(ctx, tx, events.IdentityAudit, "person.signed_in", person,
+			audit.Changed("via", "", how.Via))
 	})
 }
 
@@ -224,13 +241,18 @@ func (s *PostgresStore) AcceptInvitation(
 		if !strings.EqualFold(user.Email, inv.Email) {
 			return ErrNotInvited
 		}
-		member, err := q.AddMember(ctx, db.AddMemberParams{
+		id, err := q.AddMember(ctx, db.AddMemberParams{
 			TenantID: org.ID, UserID: &user.ID, Email: inv.Email, Role: inv.Role, RoleID: inv.RoleID,
 		})
 		if err != nil {
 			return err
 		}
-		return announce(ctx, tx, q, org.ID, member, events.MemberJoined)
+		if err := announce(ctx, tx, q, org.ID, id, events.MemberJoined); err != nil {
+			return err
+		}
+		// The token says who they are: they're the one who joined.
+		ctx := audit.AsPerson(ctx, user.ID, user.Email)
+		return audit.Record(ctx, tx, events.IdentityAudit, "member.joined", member(id, user.Email))
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		if pgErr.ConstraintName == "users_email_key" {

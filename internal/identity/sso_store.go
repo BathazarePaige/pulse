@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -33,16 +34,24 @@ var (
 // SetSSO stores the connection of the tenant in ctx, in place of any it had.
 // Requiring it logs everybody out who isn't an owner.
 func (s *PostgresStore) SetSSO(ctx context.Context, c SSOConnection) error {
-	return s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+	return s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) error {
 		name, roleID := c.DefaultRole.columns()
 		err := q.SetSSOConnection(ctx, db.SetSSOConnectionParams{
 			TenantID: org, Issuer: c.Issuer, ClientID: c.ClientID, ClientSecret: c.ClientSecret,
 			DefaultRole: name, DefaultRoleID: roleID, Enforced: c.Enforced,
 		})
-		if err != nil || !c.Enforced {
+		if err != nil {
 			return err
 		}
-		return q.EndMemberSessions(ctx, org)
+		if c.Enforced {
+			if err := q.EndMemberSessions(ctx, org); err != nil {
+				return err
+			}
+		}
+		// The issuer and whether it's required. Never the client secret.
+		sso := audit.Target{Kind: "sso_connection", ID: org.String(), Name: c.Issuer}
+		return audit.Record(ctx, tx, events.IdentityAudit, "sso.configured", sso,
+			audit.Changed("issuer", "", c.Issuer), audit.Changed("enforced", "", c.Enforced))
 	})
 }
 
@@ -70,9 +79,13 @@ func (s *PostgresStore) SSO(ctx context.Context) (SSOConnection, error) {
 // RemoveSSO deletes the connection of the tenant in ctx, or returns ErrNoSSO.
 func (s *PostgresStore) RemoveSSO(ctx context.Context) error {
 	var n int64
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) (err error) {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) (err error) {
 		n, err = q.DeleteSSOConnection(ctx, org)
-		return err
+		if err != nil || n == 0 {
+			return err
+		}
+		sso := audit.Target{Kind: "sso_connection", ID: org.String()}
+		return audit.Record(ctx, tx, events.IdentityAudit, "sso.removed", sso)
 	})
 	if err == nil && n == 0 {
 		return ErrNoSSO

@@ -198,7 +198,7 @@ func (h *APIKeyHandler) LookupAPIKey(
 	}
 	return &identityv1.LookupAPIKeyResponse{
 		OrganizationId: key.Tenant.String(), Prefix: key.Prefix, Scopes: key.Scopes,
-		Suspended: key.State == Suspended,
+		Suspended: key.State == Suspended, Name: key.Name,
 	}, nil
 }
 

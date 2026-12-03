@@ -104,4 +104,6 @@ message LookupAPIKeyResponse {
   repeated string scopes = 3;
   // Billing has suspended the organization.
   bool suspended = 4;
+  // What the key is called: how a customer knows it in their audit trail.
+  string name = 5;
 }

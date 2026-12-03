@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,20 @@ func TestAPIKeyScopes(t *testing.T) {
 		Name: "a copy", Scopes: []string{authz.MonitorsRead},
 	})
 	refused(t, "a key made by a key", err, connect.CodePermissionDenied)
+
+	// A security team's tools read the audit trail with a key of their own,
+	// and the key's name is what the trail calls it.
+	res, err := h.CreateAPIKey(ada, &identityv1.CreateAPIKeyRequest{
+		Name: "our SIEM", Scopes: []string{authz.AuditRead},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := lookup(h, res.GetSecret())
+	scopes := []string{authz.AuditRead}
+	if err != nil || !slices.Equal(found.GetScopes(), scopes) || found.GetName() != "our SIEM" {
+		t.Fatalf("got %v, %v", found, err)
+	}
 }
 
 // Revoked is gone from the next lookup on. A rotation keeps the old secret for
