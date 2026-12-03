@@ -1,0 +1,35 @@
+@gateway = http://localhost:8080
+
+### Ada signs up for Acme
+# @name ada
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "ada@acme.test",
+  "password": "correct-horse-battery",
+  "organization": "Acme Inc",
+  "slug": "acme"
+}
+
+### What Acme has used this month, by day
+# @name adaUsage
+GET {{gateway}}/v1/usage
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Hank signs up for Globex
+# @name hank
+POST {{gateway}}/v1/signup
+Content-Type: application/json
+
+{
+  "email": "hank@globex.test",
+  "password": "correct-horse-battery",
+  "organization": "Globex",
+  "slug": "globex"
+}
+
+### What Globex has used this month, by day
+# @name hankUsage
+GET {{gateway}}/v1/usage
+Cookie: {{hank.response.headers.set-cookie}}

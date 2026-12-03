@@ -214,8 +214,8 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 		if _, err := h.store.Record(acme, m.ID, nil, step.found); err != nil {
 			t.Fatal(err)
 		}
-		const types = "SELECT type FROM outbox WHERE tenant_id = $1 ORDER BY id"
-		rows, _ := h.store.db.Query(t.Context(), types, org)
+		const types = "SELECT type FROM outbox WHERE tenant_id = $1 AND type <> $2 ORDER BY id"
+		rows, _ := h.store.db.Query(t.Context(), types, org, events.MonitorUsage)
 		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil || !slices.Equal(got, step.want) {
 			t.Fatalf("after check %d: got %v, %v, want %v", i+1, got, err, step.want)
@@ -224,8 +224,8 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 
 	// The event says which monitor, and why. It doesn't carry the address.
 	var payload []byte
-	const first = "SELECT payload FROM outbox WHERE tenant_id = $1 ORDER BY id LIMIT 1"
-	if err := h.store.db.QueryRow(t.Context(), first, org).Scan(&payload); err != nil {
+	const first = "SELECT payload FROM outbox WHERE tenant_id = $1 AND type = $2 ORDER BY id LIMIT 1"
+	if err := h.store.db.QueryRow(t.Context(), first, org, events.MonitorDown).Scan(&payload); err != nil {
 		t.Fatal(err)
 	}
 	var went monitorv1.MonitorDown

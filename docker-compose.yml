@@ -77,3 +77,27 @@ services:
     image: stripe/stripe-mock:v0.206.0
     ports:
       - "12111:12111"
+
+  # Where usage is counted: a column store, built for adding up billions of
+  # small facts. 8123 is its HTTP port, and 9000 the one our Go client speaks.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.11-alpine
+    hostname: clickhouse
+    environment:
+      CLICKHOUSE_DB: pulse
+      CLICKHOUSE_USER: pulse
+      CLICKHOUSE_PASSWORD: pulse
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - ./deploy/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ulimits:
+      nofile: 262144
+    # This laptop has 16 GB. ClickHouse reads the limit and keeps under it.
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
+      interval: 2s
+      retries: 15

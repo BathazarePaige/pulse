@@ -49,6 +49,7 @@ func run() error {
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
+	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 
 	mailer := notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
 	welcome := notify.NewWelcome(mailer)

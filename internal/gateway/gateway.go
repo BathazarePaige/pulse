@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
@@ -29,12 +30,13 @@ type API struct {
 	monitors monitorv1connect.MonitorServiceClient
 	billing  billingv1connect.BillingServiceClient
 	plans    entitlementsv1connect.EntitlementServiceClient
+	usage    meteringv1connect.MeteringServiceClient
 	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
 // New returns the API. It reaches identity through auth, members, roles and sso,
-// the product through monitors, what they pay for through billing, and what
-// that lets them do through plans.
+// the product through monitors, what they pay for through billing, what that
+// lets them do through plans, and what they've used through usage.
 func New(
 	log *slog.Logger,
 	tokens *authn.Signer,
@@ -45,11 +47,12 @@ func New(
 	monitors monitorv1connect.MonitorServiceClient,
 	billing billingv1connect.BillingServiceClient,
 	plans entitlementsv1connect.EntitlementServiceClient,
+	usage meteringv1connect.MeteringServiceClient,
 	secure bool,
 ) *API {
 	return &API{
 		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
-		monitors: monitors, billing: billing, plans: plans, secure: secure,
+		monitors: monitors, billing: billing, plans: plans, usage: usage, secure: secure,
 	}
 }
 
@@ -104,6 +107,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/invoices", a.identify(a.listInvoices))
 	mux.HandleFunc("GET /v1/invoices/{id}", a.identify(a.getInvoice))
 	mux.HandleFunc("GET /v1/entitlements", a.identify(a.getEntitlements))
+	mux.HandleFunc("GET /v1/usage", a.identify(a.getUsage))
 	mux.HandleFunc("POST /v1/webhooks/payfake", a.anonymous(a.paymentEvent))
 
 	// A request that changes something, and comes from another site, stops here.

@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package pulse.metering.v1;
+
+// Usage is one small fact: a tenant used something we count. Any service
+// publishes it on pulse.<service>.usage.recorded, in the same transaction as
+// the thing it counts. Who and when are on the envelope. Never an amount of
+// money: what a unit costs is billing's business.
+message Usage {
+  // What was used, like checks or emails.
+  string meter = 1;
+  // How many, never zero.
+  int64 quantity = 2;
+}

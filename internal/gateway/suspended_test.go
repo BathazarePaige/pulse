@@ -45,7 +45,8 @@ func (owing) AttachPaymentMethod(
 func TestSuspendedOrganization(t *testing.T) {
 	session := ada(true)
 	session.Suspended = true
-	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, nil, owing{}, nil, false).Handler()
+	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, nil, owing{}, nil, nil,
+		false).Handler()
 	tests := []struct {
 		route string
 		want  int

@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package pulse.metering.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// What each organization has used: counts, never money.
+service MeteringService {
+  // GetUsage is the calling organization's usage, per meter, over a range of
+  // time, added up per hour, day or month.
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse) {
+    option (pulse.authz.v1.requires) = "usage:read";
+  }
+}
+
+// How much time one point covers. Days and months start at midnight UTC.
+enum Grain {
+  GRAIN_UNSPECIFIED = 0;
+  GRAIN_HOUR = 1;
+  GRAIN_DAY = 2;
+  GRAIN_MONTH = 3;
+}
+
+message GetUsageRequest {
+  // From the hour that holds from, up to to.
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp to = 2;
+  Grain grain = 3;
+}
+
+message GetUsageResponse {
+  repeated Meter meters = 1;
+}
+
+// Meter is one meter's usage over the range: a point for every hour, day or
+// month that has any, and the total.
+message Meter {
+  string meter = 1;
+  int64 total = 2;
+  repeated Point points = 3;
+}
+
+message Point {
+  google.protobuf.Timestamp start = 1;
+  int64 quantity = 2;
+}

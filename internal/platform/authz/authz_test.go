@@ -24,6 +24,7 @@ func TestBuiltInRoles(t *testing.T) {
 		{APIKeysManage, true, true, false},
 		{AuditRead, true, true, false},
 		{SSOManage, true, false, false},
+		{UsageRead, true, true, true},
 	}
 	if len(matrix) != len(All) {
 		t.Fatalf("the matrix has %d permissions, and Pulse has %d", len(matrix), len(All))

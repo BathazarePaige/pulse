@@ -22,6 +22,9 @@ type Config struct {
 	MonitorURL      string
 	BillingURL      string
 	EntitlementsURL string
+	MeteringURL     string
+	ClickHouseURL   string // the analytics store, as the service's own user
+	ClickHouseOwner string // the same store, as the user that owns the tables
 	SigningKey      string // the gateway's private key, for internal tokens
 	JWKSURL         string // where the gateway publishes the public half
 	RedisURL        string
@@ -60,6 +63,8 @@ const (
 	Payments             // the payment provider: where it is, our key, and its webhook secret
 
 	Entitlements // the entitlements service: what each organization may do
+	Metering     // the metering service: what each organization has used
+	ClickHouse   // the analytics store
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -94,6 +99,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	}
 	c.ShutdownTimeout = d
 	c.EntitlementsURL = getenv("ENTITLEMENTS_URL")
+	c.MeteringURL = getenv("METERING_URL")
+	c.ClickHouseURL = getenv("CLICKHOUSE_URL")
+	c.ClickHouseOwner = getenv("CLICKHOUSE_OWNER_URL")
 	c.TemporalAddr = getenv("TEMPORAL_ADDR")
 	c.WebhookSecret = getenv("PAYMENTS_WEBHOOK_SECRET")
 	// Two weeks, unless a demo needs a trial it can watch end.
@@ -134,6 +142,10 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.MonitorURL = or(c.MonitorURL, "http://localhost:8082")
 		c.BillingURL = or(c.BillingURL, "http://localhost:8083")
 		c.EntitlementsURL = or(c.EntitlementsURL, "http://localhost:8084")
+		c.MeteringURL = or(c.MeteringURL, "http://localhost:8085")
+		// The service logs in as its own user, and migrations as pulse, which owns the tables.
+		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/pulse")
+		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/pulse")
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
@@ -163,6 +175,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.EntitlementsURL == "" && slices.Contains(needs, Entitlements) {
 			errs = append(errs, errors.New("ENTITLEMENTS_URL is required in prod"))
+		}
+		if c.MeteringURL == "" && slices.Contains(needs, Metering) {
+			errs = append(errs, errors.New("METERING_URL is required in prod"))
+		}
+		if c.ClickHouseURL == "" && slices.Contains(needs, ClickHouse) {
+			errs = append(errs, errors.New("CLICKHOUSE_URL is required in prod"))
 		}
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))

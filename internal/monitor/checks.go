@@ -15,6 +15,7 @@ import (
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
+	"github.com/dev-marker/pulse/internal/platform/usage"
 )
 
 // A Check is one visit to a monitor's address, as we stored it.
@@ -56,6 +57,10 @@ func (s *Store) Record(
 			return err
 		}
 		check = checkFromRow(row)
+		// One check is one unit of usage, counted with the result it made.
+		if err := usage.Add(ctx, tx, events.MonitorUsage, usage.Checks, 1); err != nil {
+			return err
+		}
 		if due != nil {
 			// The turn has its result, so it no longer counts as in flight.
 			err = q.TurnDone(ctx, db.TurnDoneParams{MonitorID: monitorID, ClaimedTurn: due})

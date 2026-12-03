@@ -25,12 +25,13 @@ const (
 	APIKeysManage = "apikeys:manage"
 	AuditRead     = "audit:read"
 	SSOManage     = "sso:manage" // connect an identity provider, and require it
+	UsageRead     = "usage:read" // see what the organization has used: counts, never money
 )
 
 // All is every permission, in the order we show them.
 var All = []string{
 	MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite,
-	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage,
+	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage, UsageRead,
 }
 
 // Staff permissions are for the people who run Pulse. They're in no role, and
@@ -64,7 +65,7 @@ var Roles = []string{Owner, Admin, Member}
 var builtIn = map[string][]string{
 	Owner:  All,
 	Admin:  without(All, BillingManage, SSOManage),
-	Member: {MembersRead, MonitorsRead, MonitorsWrite},
+	Member: {MembersRead, MonitorsRead, MonitorsWrite, UsageRead},
 }
 
 // BuiltIn returns the permissions of a built-in role, and false for any other name.

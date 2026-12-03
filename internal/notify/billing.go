@@ -10,6 +10,7 @@ import (
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/usage"
 )
 
 // Billing tells an organization's billing contact how its payments are going.
@@ -45,7 +46,10 @@ func (b *Billing) Handle(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	default:
 		return nil // nothing to say about it
 	}
-	return b.mailer.Send(ctx, to, subject, body)
+	if err := b.mailer.Send(ctx, to, subject, body); err != nil {
+		return err
+	}
+	return usage.Add(ctx, tx, events.NotifyUsage, usage.Emails, 1)
 }
 
 // page is a plain email: a heading, and a few paragraphs.
