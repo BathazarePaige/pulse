@@ -8,14 +8,16 @@ import "google/protobuf/timestamp.proto";
 // it. They don't carry its URL: an address can have a key in it, and an event
 // may be kept for a long time.
 
-// MonitorDown is published on pulse.monitor.monitor.down when a check finds a
-// monitor down that wasn't down before.
+// MonitorDown is published on pulse.monitor.monitor.down when a monitor that
+// wasn't down has failed as many checks in a row as it takes to be sure.
 message MonitorDown {
   string monitor_id = 1;
   string name = 2;
   // Why, in the words of the check.
   string error = 3;
   google.protobuf.Timestamp checked_at = 4;
+  // The first of the checks that failed.
+  google.protobuf.Timestamp since = 5;
 }
 
 // MonitorUp is published on pulse.monitor.monitor.up when a monitor that was
@@ -24,4 +26,6 @@ message MonitorUp {
   string monitor_id = 1;
   string name = 2;
   google.protobuf.Timestamp checked_at = 3;
+  // When it went down: the first check that failed.
+  google.protobuf.Timestamp down_since = 4;
 }

@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
 	"github.com/dev-marker/pulse/internal/identity"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
@@ -31,7 +32,8 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
-		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements)
+		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements,
+		config.Notify)
 	if err != nil {
 		return err
 	}
@@ -65,7 +67,8 @@ func run() error {
 	store := identity.NewPostgresStore(db)
 	// Four hashes at once is 256 MiB at most, however many people log in.
 	hasher := password.New(password.Default, 4)
-	mailer := identity.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
+	// The emails with secret links in them go through notify, like every other email.
+	mailer := rpc.NewClient(notifyv1connect.NewNotificationServiceClient, cfg.NotifyURL, log)
 	limits := identity.NewThrottle(rdb, log)
 	stash := identity.NewStash(rdb)
 	auth := identity.NewAuthHandler(store, hasher, limits, stash, mailer, log, cfg.PublicURL)

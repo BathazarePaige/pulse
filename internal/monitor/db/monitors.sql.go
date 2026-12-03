@@ -25,7 +25,7 @@ func (q *Queries) CountMonitors(ctx context.Context, tenantID uuid.UUID) (int64,
 const createMonitor = `-- name: CreateMonitor :one
 INSERT INTO monitors (tenant_id, name, url, interval_seconds, timeout_seconds, expected_status)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at
+RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since
 `
 
 type CreateMonitorParams struct {
@@ -59,6 +59,9 @@ func (q *Queries) CreateMonitor(ctx context.Context, arg CreateMonitorParams) (M
 		&i.Status,
 		&i.CheckedAt,
 		&i.CreatedAt,
+		&i.ConfirmAfter,
+		&i.Failures,
+		&i.FailingSince,
 	)
 	return i, err
 }
@@ -81,7 +84,7 @@ func (q *Queries) DeleteMonitor(ctx context.Context, arg DeleteMonitorParams) (i
 }
 
 const getMonitor = `-- name: GetMonitor :one
-SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at FROM monitors WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since FROM monitors WHERE tenant_id = $1 AND id = $2
 `
 
 type GetMonitorParams struct {
@@ -104,12 +107,15 @@ func (q *Queries) GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor
 		&i.Status,
 		&i.CheckedAt,
 		&i.CreatedAt,
+		&i.ConfirmAfter,
+		&i.Failures,
+		&i.FailingSince,
 	)
 	return i, err
 }
 
 const listMonitors = `-- name: ListMonitors :many
-SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at FROM monitors WHERE tenant_id = $1 ORDER BY id
+SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since FROM monitors WHERE tenant_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListMonitors(ctx context.Context, tenantID uuid.UUID) ([]Monitor, error) {
@@ -133,6 +139,9 @@ func (q *Queries) ListMonitors(ctx context.Context, tenantID uuid.UUID) ([]Monit
 			&i.Status,
 			&i.CheckedAt,
 			&i.CreatedAt,
+			&i.ConfirmAfter,
+			&i.Failures,
+			&i.FailingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -157,7 +166,7 @@ func (q *Queries) LockMonitors(ctx context.Context, tenantID uuid.UUID) error {
 
 const setMonitorPaused = `-- name: SetMonitorPaused :one
 UPDATE monitors SET paused = $3 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at
+RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since
 `
 
 type SetMonitorPausedParams struct {
@@ -181,6 +190,9 @@ func (q *Queries) SetMonitorPaused(ctx context.Context, arg SetMonitorPausedPara
 		&i.Status,
 		&i.CheckedAt,
 		&i.CreatedAt,
+		&i.ConfirmAfter,
+		&i.Failures,
+		&i.FailingSince,
 	)
 	return i, err
 }
@@ -189,7 +201,7 @@ const updateMonitor = `-- name: UpdateMonitor :one
 UPDATE monitors
 SET name = $3, url = $4, interval_seconds = $5, timeout_seconds = $6, expected_status = $7
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at
+RETURNING id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since
 `
 
 type UpdateMonitorParams struct {
@@ -225,6 +237,9 @@ func (q *Queries) UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (M
 		&i.Status,
 		&i.CheckedAt,
 		&i.CreatedAt,
+		&i.ConfirmAfter,
+		&i.Failures,
+		&i.FailingSince,
 	)
 	return i, err
 }

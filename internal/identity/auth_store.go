@@ -66,10 +66,13 @@ func (s *PostgresStore) SignUp(
 			return err
 		}
 		owner := authz.Owner
-		err = q.AddMember(ctx, db.AddMemberParams{
+		member, err := q.AddMember(ctx, db.AddMemberParams{
 			TenantID: org.ID, UserID: &user.ID, Email: email, Role: &owner,
 		})
 		if err != nil {
+			return err
+		}
+		if err := announce(ctx, tx, q, org.ID, member, events.MemberJoined); err != nil {
 			return err
 		}
 		// The event commits with the rows it's about, or not at all.
@@ -177,7 +180,7 @@ func (s *PostgresStore) AcceptInvitation(
 	var user db.User
 	// The link names the organization, so we work as that tenant. Only the
 	// token decides whether there's anything in it for this caller.
-	err = s.inTenant(tenant.With(ctx, org.ID), func(q *db.Queries, _ uuid.UUID) error {
+	err = s.inTenantTx(tenant.With(ctx, org.ID), func(tx pgx.Tx, q *db.Queries, _ uuid.UUID) error {
 		inv, err := q.UseInvitation(ctx, db.UseInvitationParams{TenantID: org.ID, TokenHash: tokenHash})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrBadLink
@@ -204,9 +207,13 @@ func (s *PostgresStore) AcceptInvitation(
 		if !strings.EqualFold(user.Email, inv.Email) {
 			return ErrNotInvited
 		}
-		return q.AddMember(ctx, db.AddMemberParams{
+		member, err := q.AddMember(ctx, db.AddMemberParams{
 			TenantID: org.ID, UserID: &user.ID, Email: inv.Email, Role: inv.Role, RoleID: inv.RoleID,
 		})
+		if err != nil {
+			return err
+		}
+		return announce(ctx, tx, q, org.ID, member, events.MemberJoined)
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		if pgErr.ConstraintName == "users_email_key" {

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -52,6 +53,31 @@ func target(args []string) error {
 			return
 		}
 		fmt.Fprintln(w, "%PDF-1.7")
+	})
+	// /sites/{name} is a customer's site: up, until a POST to its /down takes
+	// it down, and a POST to its /up brings it back.
+	var down sync.Map
+	mux.HandleFunc("GET /sites/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := down.Load(r.PathValue("name")); ok {
+			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintln(w, "ok")
+	})
+	mux.HandleFunc("POST /sites/{name}/down", func(w http.ResponseWriter, r *http.Request) {
+		down.Store(r.PathValue("name"), true)
+	})
+	mux.HandleFunc("POST /sites/{name}/up", func(w http.ResponseWriter, r *http.Request) {
+		down.Delete(r.PathValue("name"))
+	})
+	// /flaky fails for every other half minute, like a site behind a load
+	// balancer with one sick server: checks thirty seconds apart take turns.
+	mux.HandleFunc("GET /flaky", func(w http.ResponseWriter, r *http.Request) {
+		if time.Now().Unix()/30%2 == 0 {
+			http.Error(w, "bad gateway", http.StatusBadGateway)
+			return
+		}
+		fmt.Fprintln(w, "ok")
 	})
 	// /moved redirects to a page of this site, and /inside to identity's port:
 	// an address that no customer's site should ever send us to.

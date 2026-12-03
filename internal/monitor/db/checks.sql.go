@@ -128,7 +128,7 @@ func (q *Queries) ListCheckResults(ctx context.Context, arg ListCheckResultsPara
 }
 
 const lockMonitor = `-- name: LockMonitor :one
-SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at FROM monitors WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status, paused, status, checked_at, created_at, confirm_after, failures, failing_since FROM monitors WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockMonitorParams struct {
@@ -153,19 +153,25 @@ func (q *Queries) LockMonitor(ctx context.Context, arg LockMonitorParams) (Monit
 		&i.Status,
 		&i.CheckedAt,
 		&i.CreatedAt,
+		&i.ConfirmAfter,
+		&i.Failures,
+		&i.FailingSince,
 	)
 	return i, err
 }
 
 const setMonitorStatus = `-- name: SetMonitorStatus :exec
-UPDATE monitors SET status = $3, checked_at = $4 WHERE tenant_id = $1 AND id = $2
+UPDATE monitors SET status = $3, checked_at = $4, failures = $5, failing_since = $6
+WHERE tenant_id = $1 AND id = $2
 `
 
 type SetMonitorStatusParams struct {
-	TenantID  uuid.UUID
-	ID        uuid.UUID
-	Status    string
-	CheckedAt *time.Time
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	Status       string
+	CheckedAt    *time.Time
+	Failures     int32
+	FailingSince *time.Time
 }
 
 func (q *Queries) SetMonitorStatus(ctx context.Context, arg SetMonitorStatusParams) error {
@@ -174,6 +180,8 @@ func (q *Queries) SetMonitorStatus(ctx context.Context, arg SetMonitorStatusPara
 		arg.ID,
 		arg.Status,
 		arg.CheckedAt,
+		arg.Failures,
+		arg.FailingSince,
 	)
 	return err
 }

@@ -105,7 +105,7 @@ func (tm team) as(t *testing.T, session *identityv1.Session) context.Context {
 }
 
 // The link in an invitation, with the organization it names and its token.
-var joinRE = regexp.MustCompile(`http://pulse\.test/join\?org=([a-z0-9-]+)&amp;token=([A-Z2-7]{26})`)
+var joinRE = regexp.MustCompile(`http://pulse\.test/join\?org=([a-z0-9-]+)&token=([A-Z2-7]{26})`)
 
 // invite sends an invitation as the session's user, and returns the request
 // that accepts it, read out of the email.

@@ -99,6 +99,79 @@ func (x *OrganizationCreated) GetOwnerEmail() string {
 	return ""
 }
 
+// Membership is published when somebody joins an organization, on
+// pulse.identity.member.joined, when their role changes, on
+// pulse.identity.member.changed, and when they leave, on
+// pulse.identity.member.left. It says who, at which address, and in which
+// role: what a service needs to know who to tell.
+type Membership struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MemberId      string                 `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Email         string                 `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	Role          string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Membership) Reset() {
+	*x = Membership{}
+	mi := &file_pulse_identity_v1_events_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Membership) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Membership) ProtoMessage() {}
+
+func (x *Membership) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_events_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Membership.ProtoReflect.Descriptor instead.
+func (*Membership) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Membership) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+func (x *Membership) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *Membership) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *Membership) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
 var File_pulse_identity_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_events_proto_rawDesc = "" +
@@ -110,7 +183,13 @@ const file_pulse_identity_v1_events_proto_rawDesc = "" +
 	"\x04slug\x18\x03 \x01(\tR\x04slug\x12\"\n" +
 	"\rowner_user_id\x18\x04 \x01(\tR\vownerUserId\x12\x1f\n" +
 	"\vowner_email\x18\x05 \x01(\tR\n" +
-	"ownerEmailB\xc8\x01\n" +
+	"ownerEmail\"l\n" +
+	"\n" +
+	"Membership\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\x12\x12\n" +
+	"\x04role\x18\x04 \x01(\tR\x04roleB\xc8\x01\n" +
 	"\x15com.pulse.identity.v1B\vEventsProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (
@@ -125,9 +204,10 @@ func file_pulse_identity_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_events_proto_rawDescData
 }
 
-var file_pulse_identity_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_pulse_identity_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_pulse_identity_v1_events_proto_goTypes = []any{
 	(*OrganizationCreated)(nil), // 0: pulse.identity.v1.OrganizationCreated
+	(*Membership)(nil),          // 1: pulse.identity.v1.Membership
 }
 var file_pulse_identity_v1_events_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -148,7 +228,7 @@ func file_pulse_identity_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_events_proto_rawDesc), len(file_pulse_identity_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -73,17 +73,15 @@ func (s *Store) Record(
 		if m.CheckedAt != nil && !res.StartedAt.After(*m.CheckedAt) {
 			return nil
 		}
-		status := StatusDown
-		if res.Up {
-			status = StatusUp
-		}
+		next := judge(m, res)
 		err = q.SetMonitorStatus(ctx, db.SetMonitorStatusParams{
-			TenantID: org, ID: monitorID, Status: status, CheckedAt: &res.StartedAt,
+			TenantID: org, ID: monitorID, Status: next.Status, CheckedAt: &res.StartedAt,
+			Failures: next.Failures, FailingSince: next.FailingSince,
 		})
 		if err != nil {
 			return err
 		}
-		return announce(ctx, tx, m, res)
+		return announce(ctx, tx, m, next, res)
 	})
 	// The monitor was deleted while we were out visiting its address.
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -107,19 +105,48 @@ func (s *Store) Skip(ctx context.Context, monitorID uuid.UUID, due time.Time, wh
 	})
 }
 
+// A state is what we believe about a monitor after a check.
+type state struct {
+	Status       string
+	Failures     int32      // checks failed in a row
+	FailingSince *time.Time // when the first of them started
+}
+
+// judge decides what a check means. A check that's up means up, at once. A
+// check that failed is counted, and the monitor is down only once as many
+// have failed in a row as its owner asked for. Until then it stays as it was.
+func judge(m db.Monitor, res probe.Result) state {
+	if res.Up {
+		return state{Status: StatusUp}
+	}
+	next := state{Status: m.Status, Failures: m.Failures + 1, FailingSince: m.FailingSince}
+	if next.FailingSince == nil {
+		next.FailingSince = &res.StartedAt
+	}
+	if next.Failures >= m.ConfirmAfter {
+		next.Status = StatusDown
+	}
+	return next
+}
+
 // announce adds an event when a check changed what we know about a monitor:
-// down, when it wasn't down before, and up, when it was down. A first check
-// that finds everything fine is no news.
-func announce(ctx context.Context, tx pgx.Tx, m db.Monitor, res probe.Result) error {
+// down, once it's sure, and up, when it was down. A first check that finds
+// everything fine is no news, and neither is one failure on its own.
+func announce(ctx context.Context, tx pgx.Tx, m db.Monitor, next state, res probe.Result) error {
 	at := timestamppb.New(res.StartedAt)
 	switch {
-	case !res.Up && m.Status != StatusDown:
+	case next.Status == StatusDown && m.Status != StatusDown:
 		return events.Add(ctx, tx, events.MonitorDown, &monitorv1.MonitorDown{
 			MonitorId: m.ID.String(), Name: m.Name, Error: res.Error, CheckedAt: at,
+			Since: timestamppb.New(*next.FailingSince),
 		})
-	case res.Up && m.Status == StatusDown:
+	case next.Status == StatusUp && m.Status == StatusDown:
+		since := res.StartedAt // down since before we counted: nothing better to say
+		if m.FailingSince != nil {
+			since = *m.FailingSince
+		}
 		return events.Add(ctx, tx, events.MonitorUp, &monitorv1.MonitorUp{
-			MonitorId: m.ID.String(), Name: m.Name, CheckedAt: at,
+			MonitorId: m.ID.String(), Name: m.Name, CheckedAt: at, DownSince: timestamppb.New(since),
 		})
 	}
 	return nil

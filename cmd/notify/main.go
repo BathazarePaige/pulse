@@ -10,10 +10,12 @@ import (
 	"syscall"
 
 	"github.com/dev-marker/pulse/internal/notify"
+	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
 
@@ -25,7 +27,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("notify", ":8086", os.Getenv, config.Database, config.NATS, config.Mail)
+	cfg, err := config.Load("notify", ":8086", os.Getenv,
+		config.Database, config.NATS, config.Mail, config.JWKS)
 	if err != nil {
 		return err
 	}
@@ -51,18 +54,22 @@ func run() error {
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 
-	mailer := notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom)
-	welcome := notify.NewWelcome(mailer)
-	srv.Go("welcome consumer", events.NewConsumer(
-		bus, db, "notify-welcome", events.OrganizationCreated, welcome.Handle, log).Run)
-	srv.Go("contacts", events.NewConsumer(
-		bus, db, "notify-contacts", events.OrganizationCreated, notify.SaveContact, log).Run)
-	billing := notify.NewBilling(mailer)
+	srv.Go("organizations", events.NewConsumer(
+		bus, db, "notify-organizations", events.OrganizationCreated, notify.Organization, log).Run)
+	srv.Go("members", events.NewConsumer(
+		bus, db, "notify-members", events.Members, notify.Member, log).Run)
+	srv.Go("uptime", events.NewConsumer(
+		bus, db, "notify-uptime", events.MonitorAlerts, notify.Uptime, log).Run)
 	srv.Go("dunning", events.NewConsumer(
-		bus, db, "notify-dunning", events.AttemptFailed, billing.Handle, log).Run)
+		bus, db, "notify-dunning", events.AttemptFailed, notify.Money, log).Run)
 	srv.Go("accounts", events.NewConsumer(
-		bus, db, "notify-accounts", events.Accounts, billing.Handle, log).Run)
+		bus, db, "notify-accounts", events.Accounts, notify.Money, log).Run)
 	srv.Go("quotas", events.NewConsumer(
-		bus, db, "notify-quotas", events.QuotaReached, billing.Handle, log).Run)
+		bus, db, "notify-quotas", events.QuotaReached, notify.Money, log).Run)
+	srv.Go("sender", notify.NewSender(db, notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom), log).Run)
+	hub := notify.NewHub()
+	srv.Go("hub", hub.Run(bus))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	notify.Mount(srv, notify.NewHandler(db, hub), rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

@@ -13,9 +13,10 @@ FROM members m
 LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
 WHERE m.tenant_id = $1 AND m.id = $2;
 
--- name: AddMember :exec
+-- name: AddMember :one
 INSERT INTO members (tenant_id, user_id, email, role, role_id)
-VALUES ($1, $2, $3, $4, $5);
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id;
 
 -- name: IsMemberEmail :one
 SELECT EXISTS (SELECT 1 FROM members WHERE tenant_id = $1 AND email = $2);

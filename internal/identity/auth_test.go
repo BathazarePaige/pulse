@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	notifyv1 "github.com/dev-marker/pulse/gen/pulse/notify/v1"
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
@@ -30,17 +31,19 @@ type noLimit struct{}
 func (noLimit) Attempt(context.Context, string, string) time.Duration { return 0 }
 func (noLimit) Forgive(context.Context, string)                       {}
 
-// outbox is a Mailer that keeps what it's asked to send.
+// outbox is a Mailer that keeps the links it's asked to send.
 type outbox struct {
 	mu   sync.Mutex
 	sent []string
 }
 
-func (o *outbox) Send(_ context.Context, to, subject, html string) error {
+func (o *outbox) SendAccountEmail(
+	_ context.Context, req *notifyv1.SendAccountEmailRequest,
+) (*notifyv1.SendAccountEmailResponse, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.sent = append(o.sent, html)
-	return nil
+	o.sent = append(o.sent, req.GetLink())
+	return &notifyv1.SendAccountEmailResponse{}, nil
 }
 
 // messages returns what was sent. It waits up to a second for the nth message,

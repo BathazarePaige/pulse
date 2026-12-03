@@ -1,0 +1,17 @@
+{{define "subject"}}{{.Org}} is suspended{{end}}
+
+{{define "text" -}}
+We still haven't been able to collect your last invoice, so we've suspended
+{{.Org}}. Your monitors aren't being checked right now.
+
+Nothing has been deleted. To pay another way, log in to Pulse, and add a card
+under Billing. Everything comes back the moment the payment goes through.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">{{.Org}} is suspended</h2>
+<p>We still haven't been able to collect your last invoice, so we've suspended {{.Org}}.
+Your monitors aren't being checked right now.</p>
+<p>Nothing has been deleted. To pay another way, log in to Pulse, and add a card under
+Billing. Everything comes back the moment the payment goes through.</p>
+{{- end}}

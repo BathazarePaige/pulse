@@ -10,6 +10,7 @@ import (
 
 	"github.com/dev-marker/pulse/internal/identity/db"
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -62,7 +63,7 @@ func lastOwner(ctx context.Context, q *db.Queries, org, id uuid.UUID) (bool, err
 // ChangeRole gives a member another role, unless that would leave no owner.
 func (s *PostgresStore) ChangeRole(ctx context.Context, id uuid.UUID, role Role) (Member, error) {
 	var m Member
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) error {
 		last, err := lastOwner(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -78,7 +79,10 @@ func (s *PostgresStore) ChangeRole(ctx context.Context, id uuid.UUID, role Role)
 		row, err := q.GetMember(ctx, db.GetMemberParams{TenantID: org, ID: id})
 		m = Member(row)
 		m.Permissions = role.Permissions
-		return err
+		if err != nil {
+			return err
+		}
+		return announce(ctx, tx, q, org, id, events.MemberChanged)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Member{}, ErrNoMember
@@ -89,13 +93,17 @@ func (s *PostgresStore) ChangeRole(ctx context.Context, id uuid.UUID, role Role)
 // RemoveMember deletes a member, and every session they have in this organization.
 // Their account stays, and so do their seats in other organizations.
 func (s *PostgresStore) RemoveMember(ctx context.Context, id uuid.UUID) error {
-	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
+	err := s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) error {
 		last, err := lastOwner(ctx, q, org, id)
 		if err != nil {
 			return err
 		}
 		if last {
 			return ErrLastOwner
+		}
+		// Announced while the row is still there to say who it was.
+		if err := announce(ctx, tx, q, org, id, events.MemberLeft); err != nil {
+			return err
 		}
 		userID, err := q.DeleteMember(ctx, db.DeleteMemberParams{TenantID: org, ID: id})
 		if err != nil || userID == nil {

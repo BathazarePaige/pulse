@@ -99,7 +99,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, err
 	}
-	c := Claims{Subject: p.Subject, Permissions: p.Permissions}
+	c := Claims{Subject: p.Subject, Permissions: p.Permissions, Expires: p.ExpiresAt.Time}
 	if p.Tenant != "" {
 		if c.Tenant, err = uuid.Parse(p.Tenant); err != nil {
 			return Claims{}, fmt.Errorf("token: tenant: %w", err)

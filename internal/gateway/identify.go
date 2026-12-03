@@ -48,40 +48,57 @@ type sessionKey struct{}
 // reads one thing: the session cookie. Never the URL, and never the body. It's
 // also where a suspended organization is stopped.
 func (a *API) identify(next http.HandlerFunc) http.HandlerFunc {
-	return a.anonymous(func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(a.cookieName())
-		if err != nil {
-			a.fail(w, r, errNoSession)
-			return
-		}
-		req := &identityv1.LookupSessionRequest{Token: cookie.Value}
-		res, err := a.auth.LookupSession(r.Context(), req)
-		if connect.CodeOf(err) == connect.CodeNotFound {
-			err = errNoSession
-		}
-		if err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		session := res.GetSession()
-		if session.GetSuspended() && !whileSuspended[r.Pattern] {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, err := a.session(r)
+		switch {
+		case errors.Is(err, errSuspended):
 			a.suspended(w, r)
-			return
-		}
-		tenantID, err := uuid.Parse(session.GetOrganizationId())
-		if err != nil {
+		case err != nil:
 			a.fail(w, r, err)
-			return
+		default:
+			next(w, r.WithContext(ctx))
 		}
-		ctx, err := a.signed(r.Context(), authn.Claims{
-			Tenant: tenantID, Subject: session.GetUserId(), Permissions: session.GetPermissions(),
-		})
-		if err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		next(w, r.WithContext(context.WithValue(ctx, sessionKey{}, session)))
+	}
+}
+
+// errSuspended means the session's organization is suspended, and the route
+// isn't one it may still use.
+var errSuspended = errors.New("suspended")
+
+// session looks up the request's session, with an anonymous token of its own,
+// and returns a context with a fresh token that says who's calling. A request
+// that lasts, like a stream, asks again whenever its token runs out.
+func (a *API) session(r *http.Request) (context.Context, error) {
+	cookie, err := r.Cookie(a.cookieName())
+	if err != nil {
+		return nil, errNoSession
+	}
+	ctx, err := a.signed(r.Context(), authn.Claims{Subject: anonymous})
+	if err != nil {
+		return nil, err
+	}
+	res, err := a.auth.LookupSession(ctx, &identityv1.LookupSessionRequest{Token: cookie.Value})
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return nil, errNoSession
+	}
+	if err != nil {
+		return nil, err
+	}
+	session := res.GetSession()
+	if session.GetSuspended() && !whileSuspended[r.Pattern] {
+		return nil, errSuspended
+	}
+	tenantID, err := uuid.Parse(session.GetOrganizationId())
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = a.signed(r.Context(), authn.Claims{
+		Tenant: tenantID, Subject: session.GetUserId(), Permissions: session.GetPermissions(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return context.WithValue(ctx, sessionKey{}, session), nil
 }
 
 // whileSuspended is every route an organization that billing has suspended

@@ -1,0 +1,16 @@
+{{define "subject"}}Confirm your email for Pulse{{end}}
+
+{{define "text" -}}
+One click, and we know this address is yours:
+
+{{.Link}}
+
+The link works once, until {{when .Expires}}. If you didn't sign up, ignore this message.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Welcome to Pulse</h2>
+<p>One click, and we know this address is yours.</p>
+<p><a href="{{.Link}}">Confirm my email</a></p>
+<p>The link works once, until {{when .Expires}}. If you didn't sign up, ignore this message.</p>
+{{- end}}

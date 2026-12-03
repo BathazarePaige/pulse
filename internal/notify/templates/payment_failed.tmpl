@@ -1,0 +1,47 @@
+{{define "subject" -}}
+{{if not .NextAttempt.IsZero}}We couldn't take your payment for {{.Org}}
+{{- else if not .SuspendAt.IsZero}}Final notice: {{.Org}} will be suspended
+{{- else}}We still couldn't take your payment for {{.Org}}{{end}}
+{{- end}}
+
+{{define "text" -}}
+{{if not .NextAttempt.IsZero -}}
+We tried to charge your card for invoice {{.Invoice}}, and it didn't go through.
+That happens, usually because a card has expired, or the bank was being careful.
+
+We'll try again on {{when .NextAttempt}}. If the card is fine now, you don't
+need to do anything. Nothing changes in the meantime: your monitors keep running.
+{{- else if not .SuspendAt.IsZero -}}
+We've tried {{.Attempt}} times to collect invoice {{.Invoice}}, and it didn't go through.
+
+If it isn't paid by {{when .SuspendAt}}, we'll suspend {{.Org}}. Your monitors
+will stop being checked, and only billing will stay open. Nothing will be
+deleted, and paying brings everything back at once.
+{{- else -}}
+We tried again to collect invoice {{.Invoice}}, and it didn't go through.
+{{.Org}} stays suspended until it's paid.
+{{- end}}
+
+To pay another way, log in to Pulse, and add a card under Billing. We'll try it at once.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">
+{{- if not .SuspendAt.IsZero}}We've stopped trying{{else}}Your payment didn't go through{{end -}}
+</h2>
+{{if not .NextAttempt.IsZero -}}
+<p>We tried to charge your card for invoice {{.Invoice}}, and it didn't go through. That
+happens, usually because a card has expired, or the bank was being careful.</p>
+<p>We'll try again on {{when .NextAttempt}}. If the card is fine now, you don't need to do
+anything. Nothing changes in the meantime: your monitors keep running.</p>
+{{- else if not .SuspendAt.IsZero -}}
+<p>We've tried {{.Attempt}} times to collect invoice {{.Invoice}}, and it didn't go through.</p>
+<p>If it isn't paid by {{when .SuspendAt}}, we'll suspend {{.Org}}. Your monitors will stop
+being checked, and only billing will stay open. Nothing will be deleted, and paying brings
+everything back at once.</p>
+{{- else -}}
+<p>We tried again to collect invoice {{.Invoice}}, and it didn't go through. {{.Org}} stays
+suspended until it's paid.</p>
+{{- end}}
+<p>To pay another way, log in to Pulse, and add a card under Billing. We'll try it at once.</p>
+{{- end}}

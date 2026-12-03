@@ -1,0 +1,32 @@
+{{define "subject" -}}
+{{.Org}} has used {{if lt .Percent 100}}{{.Percent}}% of its checks{{else}}all of its checks{{end}}
+{{- end}}
+
+{{define "text" -}}
+{{.Org}} has used {{.Used}} of the {{.Included}} checks its plan includes this period.
+{{if lt .Percent 100}}{{else if .Hard -}}
+Until the period ends, scheduled checks are skipped, and each one is marked as
+skipped. To keep checking, log in to Pulse, and move up to Pro under Billing.
+{{else -}}
+Checks over that keep running, and they're billed on your next invoice, for
+every thousand that's started.
+{{end -}}
+The count starts again on {{when .Resets}}.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">
+{{- if lt .Percent 100}}Most of this period's checks are used
+{{- else if .Hard}}Your checks are paused
+{{- else}}Your checks keep running{{end -}}
+</h2>
+<p>{{.Org}} has used {{.Used}} of the {{.Included}} checks its plan includes this period.</p>
+{{- if lt .Percent 100}}{{else if .Hard}}
+<p>Until the period ends, scheduled checks are skipped, and each one is marked as skipped.
+To keep checking, log in to Pulse, and move up to Pro under Billing.</p>
+{{- else}}
+<p>Checks over that keep running, and they're billed on your next invoice, for every
+thousand that's started.</p>
+{{- end}}
+<p>The count starts again on {{when .Resets}}.</p>
+{{- end}}

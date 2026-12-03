@@ -1,0 +1,42 @@
+@gateway = http://localhost:8080
+
+### Grace logs in to Acme
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### What Grace hears about, and how
+# @name gracePrefs
+GET {{gateway}}/v1/preferences
+Cookie: {{grace.response.headers.set-cookie}}
+
+### Grace turns monitor emails off
+# @name muteMonitors
+PUT {{gateway}}/v1/preferences
+Content-Type: application/json
+Cookie: {{grace.response.headers.set-cookie}}
+
+{ "topic": "monitors", "channel": "email", "enabled": false }
+
+### And tries to turn billing emails off
+# @name muteBilling
+PUT {{gateway}}/v1/preferences
+Content-Type: application/json
+Cookie: {{grace.response.headers.set-cookie}}
+
+{ "topic": "billing", "channel": "email", "enabled": false }
+
+### Grace's inbox
+# @name graceInbox
+GET {{gateway}}/v1/inbox
+Cookie: {{grace.response.headers.set-cookie}}
+
+### Grace reads everything
+# @name graceRead
+POST {{gateway}}/v1/inbox/read
+Content-Type: application/json
+Cookie: {{grace.response.headers.set-cookie}}
+
+{}

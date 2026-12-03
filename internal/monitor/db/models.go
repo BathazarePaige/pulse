@@ -54,6 +54,9 @@ type Monitor struct {
 	Status          string
 	CheckedAt       *time.Time
 	CreatedAt       time.Time
+	ConfirmAfter    int32
+	Failures        int32
+	FailingSince    *time.Time
 }
 
 type Outbox struct {

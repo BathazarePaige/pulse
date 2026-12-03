@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -84,6 +85,11 @@ func (s *Server) Go(name string, run func(ctx context.Context) error) {
 
 // ServeHTTP makes the server a handler itself, so a test can call it without a network.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The write timeout is for a call that ends. A stream lasts until its
+	// token runs out, so it has none.
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/connect+") {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	}
 	s.mux.ServeHTTP(w, r)
 }
 

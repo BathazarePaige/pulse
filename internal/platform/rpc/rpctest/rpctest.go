@@ -2,12 +2,18 @@
 package rpctest
 
 import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -43,16 +49,49 @@ func procedure(method protoreflect.MethodDescriptor) string {
 	return fmt.Sprintf("/%s/%s", method.Parent().FullName(), method.Name())
 }
 
-// post sends an empty request for a procedure to h, with a token when there is one.
-func post(h http.Handler, procedure, token string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, procedure, strings.NewReader("{}"))
-	req.Header.Set("Content-Type", "application/json")
+// call sends an empty request for a method to h, with a token when there is
+// one, and returns the code of the error it got, "ok" without one, and what
+// came back. A stream is asked the way Connect asks: the request in an
+// envelope, and an error in the last frame of the answer. A stream that's let
+// through is left after a moment.
+func call(h http.Handler, method protoreflect.MethodDescriptor, token string) (code, body string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	payload, contentType := []byte("{}"), "application/json"
+	if method.IsStreamingServer() || method.IsStreamingClient() {
+		payload = append([]byte{0, 0, 0, 0, byte(len(payload))}, payload...)
+		contentType = "application/connect+json"
+	}
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, procedure(method), bytes.NewReader(payload))
+	req.Header.Set("Content-Type", contentType)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	return rec
+	body = rec.Body.String()
+	var answer struct {
+		Code  string `json:"code"`
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	switch frames := rec.Body.Bytes(); {
+	case contentType == "application/json" && rec.Code != http.StatusOK:
+		_ = json.Unmarshal(frames, &answer)
+		return answer.Code, body
+	case contentType != "application/json":
+		// Frames: a flag byte, a length, and the message. The last one says how it ended.
+		for len(frames) >= 5 {
+			n := int(binary.BigEndian.Uint32(frames[1:5]))
+			if frames[0]&2 != 0 && len(frames) >= 5+n {
+				_ = json.Unmarshal(frames[5:5+n], &answer)
+			}
+			frames = frames[min(5+n, len(frames)):]
+		}
+		return cmp.Or(answer.Error.Code, "ok"), body
+	}
+	return "ok", body
 }
 
 // RequireToken calls every RPC of a proto package on h, with no token, and fails
@@ -61,8 +100,10 @@ func post(h http.Handler, procedure, token string) *httptest.ResponseRecorder {
 func RequireToken(t *testing.T, h http.Handler, pkg string, public ...string) {
 	t.Helper()
 	var procedures []string
+	byPath := map[string]protoreflect.MethodDescriptor{}
 	for _, method := range methods(t, pkg) {
 		procedures = append(procedures, procedure(method))
+		byPath[procedure(method)] = method
 	}
 	for _, p := range public {
 		if !slices.Contains(procedures, p) {
@@ -77,12 +118,12 @@ func RequireToken(t *testing.T, h http.Handler, pkg string, public ...string) {
 					t.Fatalf("ran without a token, and panicked: %v", p)
 				}
 			}()
-			rec := post(h, procedure, "")
+			code, body := call(h, byPath[procedure], "")
 
-			refused := rec.Code == http.StatusUnauthorized
+			refused := code == "unauthenticated"
 			switch open := slices.Contains(public, procedure); {
 			case !refused && !open:
-				t.Fatalf("answered %d without a token: %s", rec.Code, strings.TrimSpace(rec.Body.String()))
+				t.Fatalf("answered %s without a token: %s", code, strings.TrimSpace(body))
 			case refused && open:
 				t.Fatal("is listed as public, and still asks for a token")
 			}
@@ -120,15 +161,15 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rec := post(h, procedure(method), token)
+			code, body := call(h, method, token)
 			// Refused by the kit, for the permission the contract names. What the
 			// handler answers once it runs is its own business.
-			refused := rec.Code == http.StatusForbidden && rule.Permission != "" &&
-				strings.Contains(rec.Body.String(), rule.Permission)
+			refused := code == "permission_denied" && rule.Permission != "" &&
+				strings.Contains(body, rule.Permission)
 			may := rule.Permission == "" || slices.Contains(perms, rule.Permission)
 			if refused == may {
-				t.Errorf("%s as %s: refused is %v (%d %s)", name, caller, refused, rec.Code,
-					strings.TrimSpace(rec.Body.String()))
+				t.Errorf("%s as %s: refused is %v (%s %s)", name, caller, refused, code,
+					strings.TrimSpace(body))
 			}
 			row += fmt.Sprintf(" %-*s", len(caller)+1, map[bool]string{true: "yes", false: "-"}[!refused])
 		}

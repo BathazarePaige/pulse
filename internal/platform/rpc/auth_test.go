@@ -106,7 +106,7 @@ func TestTokenIsPassedOn(t *testing.T) {
 // Keys we can't fetch are our failure, so the caller may try again. A bad token isn't.
 func TestRefuse(t *testing.T) {
 	req := connect.NewRequest(&identityv1.GetOrganizationRequest{})
-	err := refuse(t.Context(), quiet, req, fmt.Errorf("%w: connection refused", authn.ErrNoKeys))
+	err := refuse(t.Context(), quiet, req.Spec(), fmt.Errorf("%w: connection refused", authn.ErrNoKeys))
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("got %v, want unavailable", err)
 	}

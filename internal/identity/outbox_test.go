@@ -63,7 +63,8 @@ func TestOutboxIsAtomic(t *testing.T) {
 	}
 }
 
-// A sign-up that works leaves exactly one event. One that fails leaves none.
+// A sign-up that works leaves its events: the organization, and its owner
+// joining it. One that fails leaves none.
 func TestSignUpAddsAnEvent(t *testing.T) {
 	h, _ := newAuth(t)
 	req, session := signUp(t, h, "ada")
@@ -71,8 +72,9 @@ func TestSignUpAddsAnEvent(t *testing.T) {
 
 	var typ string
 	var payload []byte
-	const row = "SELECT type, payload FROM outbox WHERE tenant_id = $1"
-	if err := h.store.db.QueryRow(t.Context(), row, org).Scan(&typ, &payload); err != nil {
+	const row = "SELECT type, payload FROM outbox WHERE tenant_id = $1 AND type = $2"
+	err := h.store.db.QueryRow(t.Context(), row, org, events.OrganizationCreated).Scan(&typ, &payload)
+	if err != nil {
 		t.Fatalf("no event for the new organization: %v", err)
 	}
 	var created identityv1.OrganizationCreated

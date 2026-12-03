@@ -13,7 +13,7 @@ func TestPlanLimit(t *testing.T) {
 	refusal := entitled.Refuse(entitled.Monitors, "the starter plan allows 5 monitors")
 	auth := &fakeAuth{session: ada(true)}
 	api := New(quiet, signer, auth, nil, nil, nil, &fakeMonitors{err: refusal}, nil, nil, nil,
-		false).Handler()
+		nil, false).Handler()
 	body := `{"name": "Shop", "url": "https://shop.acme.test"}`
 	rec := call(api, "POST", "/v1/monitors", body, "Cookie", "pulse_session=adas-token")
 	var got problem

@@ -1,0 +1,40 @@
+{{define "subject" -}}
+{{.Org}}: {{with .One}}{{.Name}} is down{{else}}{{len .Monitors}} monitors are down{{end}}
+{{- end}}
+
+{{define "text" -}}
+{{with .One -}}
+{{.Name}} is down. Every check since {{when .Since}} has failed.
+The last one said: {{.Error}}.
+{{- else -}}
+{{len .Monitors}} monitors went down together. When that many fall at once,
+it's usually one thing behind them.
+{{range .Shown}}
+- {{.Name}}, since {{when .Since}}: {{.Error}}
+{{- end}}
+{{- with .More}}
+- and {{.}} more
+{{- end}}
+{{- end}}
+
+We keep checking, and we'll write again the moment it's back.
+{{- end}}
+
+{{define "html" -}}
+{{with .One -}}
+<h2 style="margin: 0 0 12px; color: #c62828">{{.Name}} is down</h2>
+<p>Every check since {{when .Since}} has failed. The last one said: {{.Error}}.</p>
+{{- else -}}
+<h2 style="margin: 0 0 12px; color: #c62828">{{len .Monitors}} monitors are down</h2>
+<p>They went down together. When that many fall at once, it's usually one thing behind them.</p>
+<ul>
+{{- range .Shown}}
+<li><b>{{.Name}}</b>, since {{when .Since}}: {{.Error}}</li>
+{{- end}}
+{{- with .More}}
+<li>and {{.}} more</li>
+{{- end}}
+</ul>
+{{- end}}
+<p>We keep checking, and we'll write again the moment it's back.</p>
+{{- end}}

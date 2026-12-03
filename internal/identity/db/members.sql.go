@@ -12,9 +12,10 @@ import (
 	"uuid"
 )
 
-const addMember = `-- name: AddMember :exec
+const addMember = `-- name: AddMember :one
 INSERT INTO members (tenant_id, user_id, email, role, role_id)
 VALUES ($1, $2, $3, $4, $5)
+RETURNING id
 `
 
 type AddMemberParams struct {
@@ -25,15 +26,17 @@ type AddMemberParams struct {
 	RoleID   *uuid.UUID
 }
 
-func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
-	_, err := q.db.Exec(ctx, addMember,
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addMember,
 		arg.TenantID,
 		arg.UserID,
 		arg.Email,
 		arg.Role,
 		arg.RoleID,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const deleteMember = `-- name: DeleteMember :one

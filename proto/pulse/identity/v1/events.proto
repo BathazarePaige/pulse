@@ -14,3 +14,15 @@ message OrganizationCreated {
   string owner_user_id = 4;
   string owner_email = 5;
 }
+
+// Membership is published when somebody joins an organization, on
+// pulse.identity.member.joined, when their role changes, on
+// pulse.identity.member.changed, and when they leave, on
+// pulse.identity.member.left. It says who, at which address, and in which
+// role: what a service needs to know who to tell.
+message Membership {
+  string member_id = 1;
+  string user_id = 2;
+  string email = 3;
+  string role = 4;
+}

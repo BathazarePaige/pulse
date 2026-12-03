@@ -4,6 +4,7 @@ package authn
 
 import (
 	"context"
+	"time"
 	"uuid"
 )
 
@@ -12,6 +13,7 @@ type Claims struct {
 	Tenant      uuid.UUID // the nil UUID when the call isn't for a tenant
 	Subject     string    // who's calling
 	Permissions []string  // what they may do
+	Expires     time.Time // when the token stops being good
 }
 
 type (

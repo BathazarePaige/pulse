@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package pulse.notify.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// What Pulse tells people, and how they want to hear it. Every call but one
+// is about the caller's own inbox and preferences, so it's open to anybody
+// with a token.
+service NotificationService {
+  // GetPreferences is what the caller hears about, and how.
+  rpc GetPreferences(GetPreferencesRequest) returns (GetPreferencesResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // SetPreference turns one topic on or off, on one channel, for the caller.
+  rpc SetPreference(SetPreferenceRequest) returns (SetPreferenceResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // ListInbox is the caller's own inbox, newest first, and how much of it is
+  // unread.
+  rpc ListInbox(ListInboxRequest) returns (ListInboxResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // MarkRead marks one item of the caller's inbox read, or all of them.
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // WatchInbox streams the caller's new inbox items as they arrive, after
+  // the ones they missed. It ends when the caller's token does.
+  rpc WatchInbox(WatchInboxRequest) returns (stream WatchInboxResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+  // SendAccountEmail sends an email with a secret link in it: a verification,
+  // a password reset, or an invitation. Only identity calls it, and the
+  // gateway has no route to it.
+  rpc SendAccountEmail(SendAccountEmailRequest) returns (SendAccountEmailResponse) {
+    option (pulse.authz.v1.open) = true;
+  }
+}
+
+// Preference is whether a person hears about a topic on a channel.
+message Preference {
+  // monitors, usage, billing or account.
+  string topic = 1;
+  // email or inbox.
+  string channel = 2;
+  bool enabled = 3;
+  // Nobody may turn it off.
+  bool required = 4;
+}
+
+message GetPreferencesRequest {}
+
+message GetPreferencesResponse {
+  repeated Preference preferences = 1;
+}
+
+message SetPreferenceRequest {
+  string topic = 1;
+  string channel = 2;
+  bool enabled = 3;
+}
+
+message SetPreferenceResponse {
+  Preference preference = 1;
+}
+
+// InboxItem is one notification, in one person's inbox.
+message InboxItem {
+  string id = 1;
+  string title = 2;
+  string body = 3;
+  google.protobuf.Timestamp created_at = 4;
+  bool read = 5;
+}
+
+message ListInboxRequest {}
+
+message ListInboxResponse {
+  repeated InboxItem items = 1;
+  int32 unread = 2;
+}
+
+message MarkReadRequest {
+  // Empty: every item.
+  string id = 1;
+}
+
+message MarkReadResponse {
+  int32 unread = 1;
+}
+
+message WatchInboxRequest {
+  // The newest item the caller has: what came after it comes first.
+  string after = 1;
+}
+
+message WatchInboxResponse {
+  InboxItem item = 1;
+}
+
+// The emails that carry a secret link.
+enum AccountEmail {
+  ACCOUNT_EMAIL_UNSPECIFIED = 0;
+  ACCOUNT_EMAIL_VERIFY = 1;
+  ACCOUNT_EMAIL_RESET = 2;
+  ACCOUNT_EMAIL_INVITE = 3;
+}
+
+message SendAccountEmailRequest {
+  AccountEmail kind = 1;
+  string to = 2;
+  string link = 3;
+  // When the link stops working: an email we couldn't send by then never goes.
+  google.protobuf.Timestamp expires_at = 4;
+  // An invitation's organization, and who invited.
+  string organization = 5;
+  string invited_by = 6;
+}
+
+message SendAccountEmailResponse {}

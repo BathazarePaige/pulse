@@ -22,8 +22,13 @@ import (
 // Every subject in Pulse, in one place: pulse.<service>.<entity>.<event>.
 const (
 	OrganizationCreated = "pulse.identity.organization.created"
+	MemberJoined        = "pulse.identity.member.joined"
+	MemberChanged       = "pulse.identity.member.changed"
+	MemberLeft          = "pulse.identity.member.left"
+	Members             = "pulse.identity.member.>" // all three
 	MonitorDown         = "pulse.monitor.monitor.down"
 	MonitorUp           = "pulse.monitor.monitor.up"
+	MonitorAlerts       = "pulse.monitor.monitor.>" // both
 
 	SubscriptionCreated  = "pulse.billing.subscription.created"
 	SubscriptionChanged  = "pulse.billing.subscription.changed"
@@ -47,6 +52,7 @@ const (
 	Usage        = "pulse.*.usage.recorded" // every service's
 	QuotaReached = "pulse.metering.quota.reached"
 	PeriodClosed = "pulse.metering.period.closed"
+	InboxAdded   = "pulse.notify.inbox.added"
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

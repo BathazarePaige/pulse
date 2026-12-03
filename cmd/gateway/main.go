@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
 	"github.com/dev-marker/pulse/internal/gateway"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
@@ -31,7 +32,8 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("gateway", ":8080", os.Getenv,
-		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements, config.Metering)
+		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
+		config.Metering, config.Notify)
 	if err != nil {
 		return err
 	}
@@ -48,6 +50,7 @@ func run() error {
 	billing := rpc.NewClient(billingv1connect.NewBillingServiceClient, cfg.BillingURL, log)
 	plans := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
 	usage := rpc.NewClient(meteringv1connect.NewMeteringServiceClient, cfg.MeteringURL, log)
+	notifications := rpc.NewClient(notifyv1connect.NewNotificationServiceClient, cfg.NotifyURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -61,7 +64,7 @@ func run() error {
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
 	api := gateway.New(log, tokens, auth, members, roles, sso, monitors, billing, plans, usage,
-		cfg.Env == "prod")
+		notifications, cfg.Env == "prod")
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

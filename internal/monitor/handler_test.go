@@ -157,9 +157,10 @@ func TestRunCheck(t *testing.T) {
 		t.Fatalf("got %v, %v, and the monitor is %s", check, err, status())
 	}
 
+	// One failed check is a blip, not an outage: the monitor stays up.
 	answer = http.StatusInternalServerError
 	run, err = h.RunCheck(acme, &monitorv1.RunCheckRequest{MonitorId: id})
-	if err != nil || run.GetCheck().GetUp() || run.GetCheck().GetError() == "" || status() != StatusDown {
+	if err != nil || run.GetCheck().GetUp() || run.GetCheck().GetError() == "" || status() != StatusUp {
 		t.Fatalf("got %v, %v, and the monitor is %s", run, err, status())
 	}
 
@@ -186,8 +187,9 @@ func TestRunCheck(t *testing.T) {
 	}
 }
 
-// An event is added when a monitor goes down, and when it comes back. A check
-// that finds what the last one found is no news.
+// An event is added when a monitor is down, two failed checks in a row, and
+// when it comes back. One failure on its own is no news, and neither is a
+// check that finds what the last one found.
 func TestStatusChangeAddsAnEvent(t *testing.T) {
 	h := newHandler(t)
 	acme := as(t, h)
@@ -203,8 +205,9 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 		found probe.Result
 		want  []string // every event so far
 	}{
-		{up, nil}, // the first check, and all is well
-		{down, []string{events.MonitorDown}},
+		{up, nil},                            // the first check, and all is well
+		{down, nil},                          // one failure: it may be a blip
+		{down, []string{events.MonitorDown}}, // two in a row: it's down
 		{down, []string{events.MonitorDown}}, // still down, and we've said so
 		{up, []string{events.MonitorDown, events.MonitorUp}},
 	}
@@ -233,6 +236,10 @@ func TestStatusChangeAddsAnEvent(t *testing.T) {
 		went.GetName() != "Acme's shop" || went.GetError() != down.Error {
 		t.Fatalf("got %v, %v", &went, err)
 	}
+	// It's been down since the first of the two, a minute before we were sure.
+	if since := went.GetSince().AsTime(); !since.Equal(start.Add(time.Minute)) {
+		t.Fatalf("down since %v, want the first failed check, at %v", since, start.Add(time.Minute))
+	}
 }
 
 // A result that arrives late doesn't turn the status back.
@@ -245,9 +252,11 @@ func TestOldResultKeepsStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	down := probe.Result{StartedAt: now, Error: "answered 500, and up means a 2xx"}
-	if _, err := h.store.Record(acme, m.ID, nil, down); err != nil {
-		t.Fatal(err)
+	for _, at := range []time.Time{now.Add(-time.Second), now} {
+		down := probe.Result{StartedAt: at, Error: "answered 500, and up means a 2xx"}
+		if _, err := h.store.Record(acme, m.ID, nil, down); err != nil {
+			t.Fatal(err)
+		}
 	}
 	earlier := probe.Result{StartedAt: now.Add(-time.Minute), Up: true, StatusCode: 200}
 	if _, err := h.store.Record(acme, m.ID, nil, earlier); err != nil {

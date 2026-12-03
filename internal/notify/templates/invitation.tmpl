@@ -1,0 +1,16 @@
+{{define "subject"}}Join {{.Org}} on Pulse{{end}}
+
+{{define "text" -}}
+{{.By}} invited you to {{.Org}} on Pulse. To accept:
+
+{{.Link}}
+
+The link works once, until {{when .Expires}}. If you don't know them, ignore this message.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Join {{.Org}} on Pulse</h2>
+<p>{{.By}} invited you to their team.</p>
+<p><a href="{{.Link}}">Accept the invitation</a></p>
+<p>The link works once, until {{when .Expires}}. If you don't know them, ignore this message.</p>
+{{- end}}

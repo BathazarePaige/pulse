@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	notifyv1 "github.com/dev-marker/pulse/gen/pulse/notify/v1"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
@@ -295,10 +296,13 @@ func (h *AuthHandler) AcceptInvitation(
 // is logged and doesn't undo the sign-up: the account exists either way.
 func (h *AuthHandler) sendVerification(ctx context.Context, user User) {
 	token, hash := newToken()
-	err := h.store.CreateEmailToken(ctx, hash, user.ID, purposeVerify, time.Now().Add(verifyTTL))
+	expires := time.Now().Add(verifyTTL)
+	err := h.store.CreateEmailToken(ctx, hash, user.ID, purposeVerify, expires)
 	if err == nil {
-		link := h.baseURL + "/v1/verify-email?token=" + token
-		err = h.mailer.Send(ctx, user.Email, "Confirm your email for Pulse", verifyEmail(link))
+		_, err = h.mailer.SendAccountEmail(ctx, &notifyv1.SendAccountEmailRequest{
+			Kind: notifyv1.AccountEmail_ACCOUNT_EMAIL_VERIFY, To: user.Email,
+			Link: h.baseURL + "/v1/verify-email?token=" + token, ExpiresAt: timestamppb.New(expires),
+		})
 	}
 	if err != nil {
 		h.log.ErrorContext(ctx, "verification email not sent", "user", user.ID, "err", err)
@@ -336,12 +340,15 @@ func (h *AuthHandler) sendReset(ctx context.Context, email string) {
 		return
 	}
 	token, hash := newToken()
+	expires := time.Now().Add(resetTTL)
 	if err == nil {
-		err = h.store.CreateEmailToken(ctx, hash, user.ID, purposeReset, time.Now().Add(resetTTL))
+		err = h.store.CreateEmailToken(ctx, hash, user.ID, purposeReset, expires)
 	}
 	if err == nil {
-		link := h.baseURL + "/reset-password?token=" + token
-		err = h.mailer.Send(ctx, user.Email, "Reset your Pulse password", resetEmail(link))
+		_, err = h.mailer.SendAccountEmail(ctx, &notifyv1.SendAccountEmailRequest{
+			Kind: notifyv1.AccountEmail_ACCOUNT_EMAIL_RESET, To: user.Email,
+			Link: h.baseURL + "/reset-password?token=" + token, ExpiresAt: timestamppb.New(expires),
+		})
 	}
 	if err != nil {
 		h.log.ErrorContext(ctx, "reset email not sent", "err", err)

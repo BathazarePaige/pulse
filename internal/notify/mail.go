@@ -1,19 +1,21 @@
-// Package notify is Pulse's notification service. Today it does one thing: it
-// welcomes the owner of a new organization.
+// Package notify is Pulse's notification service: it hears what happened,
+// decides who should know, and tells them, by email and in their inbox.
 package notify
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
-	"html"
+	"mime"
 	"net"
 	"net/smtp"
+	"strings"
 	"time"
 )
 
 // A Mailer sends one email.
 type Mailer interface {
-	Send(ctx context.Context, to, subject, html string) error
+	Send(ctx context.Context, to string, m Message) error
 }
 
 // SMTPMailer hands email to an SMTP server. On a laptop that's Mailpit.
@@ -26,8 +28,9 @@ func NewSMTPMailer(addr, from string) *SMTPMailer {
 	return &SMTPMailer{addr: addr, from: from}
 }
 
-// Send delivers one HTML message. It gives up when ctx does.
-func (m *SMTPMailer) Send(ctx context.Context, to, subject, html string) error {
+// Send delivers one message, as HTML with the plain text beside it, for
+// whoever reads mail without HTML. It gives up when ctx does.
+func (m *SMTPMailer) Send(ctx context.Context, to string, msg Message) error {
 	conn, err := new(net.Dialer).DialContext(ctx, "tcp", m.addr)
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
@@ -43,9 +46,6 @@ func (m *SMTPMailer) Send(ctx context.Context, to, subject, html string) error {
 	}
 	defer client.Close()
 
-	msg := fmt.Sprintf("From: Pulse <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n"+
-		"MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n%s",
-		m.from, to, subject, time.Now().UTC().Format(time.RFC1123Z), html)
 	if err = client.Mail(m.from); err == nil {
 		err = client.Rcpt(to)
 	}
@@ -54,7 +54,7 @@ func (m *SMTPMailer) Send(ctx context.Context, to, subject, html string) error {
 	}
 	w, err := client.Data()
 	if err == nil {
-		_, err = w.Write([]byte(msg))
+		_, err = w.Write([]byte(m.compose(to, msg)))
 	}
 	if err == nil {
 		err = w.Close()
@@ -65,12 +65,16 @@ func (m *SMTPMailer) Send(ctx context.Context, to, subject, html string) error {
 	return client.Quit()
 }
 
-// welcomeEmail is the message the owner of a new organization gets.
-func welcomeEmail(org string) string {
-	return `<div style="font: 16px/1.5 system-ui, sans-serif; margin: 40px">
-<h2>Welcome to Pulse</h2>
-<p>` + html.EscapeString(org) + ` is ready. Add your first monitor, and we'll start watching it.</p>
-<p>If something of yours goes down, you'll hear it from us first.</p>
-</div>
-`
+// compose writes the message the way mail servers expect it: headers, then
+// the two versions, each in a part of its own.
+func (m *SMTPMailer) compose(to string, msg Message) string {
+	boundary := rand.Text()
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+	return fmt.Sprintf("From: Pulse <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/alternative; boundary=%s\r\n\r\n"+
+		"--%[5]s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%[6]s\r\n"+
+		"--%[5]s\r\nContent-Type: text/html; charset=utf-8\r\n\r\n%[7]s\r\n"+
+		"--%[5]s--\r\n",
+		m.from, to, mime.QEncoding.Encode("utf-8", msg.Subject), time.Now().UTC().Format(time.RFC1123Z),
+		boundary, crlf(msg.Text), crlf(msg.HTML))
 }

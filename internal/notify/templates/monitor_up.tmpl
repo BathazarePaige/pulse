@@ -1,0 +1,34 @@
+{{define "subject" -}}
+{{.Org}}: {{with .One}}{{.Name}} is back up{{else}}{{len .Monitors}} monitors are back up{{end}}
+{{- end}}
+
+{{define "text" -}}
+{{with .One -}}
+{{.Name}} is back up, after {{took .DownFor}} down.
+{{- else -}}
+{{len .Monitors}} monitors are back up.
+{{range .Shown}}
+- {{.Name}}, after {{took .DownFor}} down
+{{- end}}
+{{- with .More}}
+- and {{.}} more
+{{- end}}
+{{- end}}
+{{- end}}
+
+{{define "html" -}}
+{{with .One -}}
+<h2 style="margin: 0 0 12px; color: #2e7d32">{{.Name}} is back up</h2>
+<p>It answered again, after {{took .DownFor}} down.</p>
+{{- else -}}
+<h2 style="margin: 0 0 12px; color: #2e7d32">{{len .Monitors}} monitors are back up</h2>
+<ul>
+{{- range .Shown}}
+<li><b>{{.Name}}</b>, after {{took .DownFor}} down</li>
+{{- end}}
+{{- with .More}}
+<li>and {{.}} more</li>
+{{- end}}
+</ul>
+{{- end}}
+{{- end}}

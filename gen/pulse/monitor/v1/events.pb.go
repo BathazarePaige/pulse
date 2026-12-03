@@ -22,15 +22,17 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// MonitorDown is published on pulse.monitor.monitor.down when a check finds a
-// monitor down that wasn't down before.
+// MonitorDown is published on pulse.monitor.monitor.down when a monitor that
+// wasn't down has failed as many checks in a row as it takes to be sure.
 type MonitorDown struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	MonitorId string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
 	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Why, in the words of the check.
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
-	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	Error     string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	CheckedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	// The first of the checks that failed.
+	Since         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=since,proto3" json:"since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -93,13 +95,22 @@ func (x *MonitorDown) GetCheckedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *MonitorDown) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
 // MonitorUp is published on pulse.monitor.monitor.up when a monitor that was
 // down answers again.
 type MonitorUp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MonitorId     string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	MonitorId string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	CheckedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	// When it went down: the first check that failed.
+	DownSince     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=down_since,json=downSince,proto3" json:"down_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -155,24 +166,34 @@ func (x *MonitorUp) GetCheckedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *MonitorUp) GetDownSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DownSince
+	}
+	return nil
+}
+
 var File_pulse_monitor_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_monitor_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpulse/monitor/v1/events.proto\x12\x10pulse.monitor.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x91\x01\n" +
+	"\x1dpulse/monitor/v1/events.proto\x12\x10pulse.monitor.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc3\x01\n" +
 	"\vMonitorDown\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x129\n" +
 	"\n" +
-	"checked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\"y\n" +
+	"checked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x120\n" +
+	"\x05since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xb4\x01\n" +
 	"\tMonitorUp\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
 	"\n" +
-	"checked_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAtB\xc1\x01\n" +
+	"checked_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x129\n" +
+	"\n" +
+	"down_since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tdownSinceB\xc1\x01\n" +
 	"\x14com.pulse.monitor.v1B\vEventsProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/monitor/v1;monitorv1\xa2\x02\x03PMX\xaa\x02\x10Pulse.Monitor.V1\xca\x02\x10Pulse\\Monitor\\V1\xe2\x02\x1cPulse\\Monitor\\V1\\GPBMetadata\xea\x02\x12Pulse::Monitor::V1b\x06proto3"
 
 var (
@@ -195,12 +216,14 @@ var file_pulse_monitor_v1_events_proto_goTypes = []any{
 }
 var file_pulse_monitor_v1_events_proto_depIdxs = []int32{
 	2, // 0: pulse.monitor.v1.MonitorDown.checked_at:type_name -> google.protobuf.Timestamp
-	2, // 1: pulse.monitor.v1.MonitorUp.checked_at:type_name -> google.protobuf.Timestamp
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 1: pulse.monitor.v1.MonitorDown.since:type_name -> google.protobuf.Timestamp
+	2, // 2: pulse.monitor.v1.MonitorUp.checked_at:type_name -> google.protobuf.Timestamp
+	2, // 3: pulse.monitor.v1.MonitorUp.down_since:type_name -> google.protobuf.Timestamp
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_pulse_monitor_v1_events_proto_init() }

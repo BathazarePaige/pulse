@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	notifyv1 "github.com/dev-marker/pulse/gen/pulse/notify/v1"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 )
@@ -112,9 +113,12 @@ func (h *MemberHandler) InviteMember(
 	if err != nil {
 		return nil, coded(err)
 	}
-	link := fmt.Sprintf("%s/join?org=%s&token=%s", h.baseURL, org.Slug, token)
-	subject := "Join " + org.Name + " on Pulse"
-	if err := h.mailer.Send(ctx, email, subject, inviteEmail(org.Name, inv.InvitedBy, link)); err != nil {
+	_, err = h.mailer.SendAccountEmail(ctx, &notifyv1.SendAccountEmailRequest{
+		Kind: notifyv1.AccountEmail_ACCOUNT_EMAIL_INVITE, To: email, ExpiresAt: timestamppb.New(expires),
+		Link:         fmt.Sprintf("%s/join?org=%s&token=%s", h.baseURL, org.Slug, token),
+		Organization: org.Name, InvitedBy: inv.InvitedBy,
+	})
+	if err != nil {
 		// The invitation is stored. Inviting the address again sends a new link.
 		h.log.ErrorContext(ctx, "invitation email not sent", "invitation", inv.ID, "err", err)
 		err = errors.New("the invitation email couldn't be sent, invite them again")

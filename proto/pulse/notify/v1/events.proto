@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package pulse.notify.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// InboxAdded is published on pulse.notify.inbox.added when an item lands in
+// somebody's inbox, so every copy of notify can push it to the streams it
+// holds. It's a title and a body, and never a link.
+message InboxAdded {
+  string user_id = 1;
+  string id = 2;
+  string title = 3;
+  string body = 4;
+  google.protobuf.Timestamp created_at = 5;
+}

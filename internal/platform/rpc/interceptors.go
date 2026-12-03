@@ -16,58 +16,104 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// requestID makes sure a call has an ID, on both sides. It comes from the caller's
-// header, else from the context, else it's new.
-func requestID() connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			id := cmp.Or(req.Header().Get(HeaderRequestID), RequestID(ctx))
-			if id == "" {
-				id = NewRequestID()
-			}
-			req.Header().Set(HeaderRequestID, id)
-			return next(WithRequestID(ctx, id), req)
+// requestID makes sure a call a handler serves has an ID. It comes from the
+// caller's header, else it's new.
+func requestID(ctx context.Context, _ connect.Spec, _ connect.Peer, h http.Header) (context.Context, error) {
+	id := cmp.Or(h.Get(HeaderRequestID), NewRequestID())
+	h.Set(HeaderRequestID, id)
+	return WithRequestID(ctx, id), nil
+}
+
+// passRequestID sends the context's request ID along with every call a client
+// makes, unary or a stream. A call that has none gets a new one.
+func passRequestID() connect.Interceptor {
+	return outgoing(func(ctx context.Context, h http.Header) {
+		h.Set(HeaderRequestID, cmp.Or(RequestID(ctx), h.Get(HeaderRequestID), NewRequestID()))
+	})
+}
+
+// outgoing sets headers on every call a client makes: a unary call, and a
+// stream before it opens. On a handler it does nothing.
+type outgoing func(ctx context.Context, h http.Header)
+
+func (o outgoing) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		if req.Spec().IsClient {
+			o(ctx, req.Header())
 		}
+		return next(ctx, req)
 	}
 }
 
-// logging writes one line for every call a handler serves, and for every call a
-// client makes that fails: the procedure, the code and how long it took.
-func logging(log *slog.Logger) connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			start := time.Now()
-			res, err := next(ctx, req)
-			code, failed := classify(err)
-			attrs := []any{
-				"procedure", req.Spec().Procedure,
-				"code", code,
-				"ms", time.Since(start).Milliseconds(),
-				"request_id", RequestID(ctx),
-			}
-			if who, ok := authn.From(ctx); ok {
-				attrs = append(attrs, "subject", who.Subject)
-			}
-			if id, ok := tenant.From(ctx); ok {
-				attrs = append(attrs, "tenant", id)
-			}
-			server := !req.Spec().IsClient
-			switch {
-			case failed:
-				log.ErrorContext(ctx, "rpc failed", append(attrs, "err", err.Error())...)
-			case server:
-				log.InfoContext(ctx, "rpc", attrs...)
-			}
-			if server && code == connect.CodeInternal.String() {
-				err = internal()
-			}
-			// A handler that ran out of time says so with its code, like a client does.
-			if server && errors.Is(err, context.DeadlineExceeded) {
-				err = connect.NewError(connect.CodeDeadlineExceeded, err)
-			}
-			return res, err
-		}
+func (o outgoing) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
+		conn := next(ctx, spec)
+		o(ctx, conn.RequestHeader())
+		return conn
 	}
+}
+
+func (o outgoing) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return next
+}
+
+// logging writes one line for every call a handler serves, unary or a stream,
+// and for every unary call a client makes that fails: the procedure, the code
+// and how long it took. A stream's line comes when it ends.
+type logging struct {
+	log *slog.Logger
+}
+
+func (l logging) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		start := time.Now()
+		res, err := next(ctx, req)
+		return res, l.done(ctx, req.Spec(), start, err)
+	}
+}
+
+func (l logging) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
+		start := time.Now()
+		return l.done(ctx, conn.Spec(), start, next(ctx, conn))
+	}
+}
+
+// A client's stream fails where it's read: its caller logs what matters.
+func (l logging) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+
+// done logs how a call ended, and returns the error its caller should see.
+func (l logging) done(ctx context.Context, spec connect.Spec, start time.Time, err error) error {
+	code, failed := classify(err)
+	attrs := []any{
+		"procedure", spec.Procedure,
+		"code", code,
+		"ms", time.Since(start).Milliseconds(),
+		"request_id", RequestID(ctx),
+	}
+	if who, ok := authn.From(ctx); ok {
+		attrs = append(attrs, "subject", who.Subject)
+	}
+	if id, ok := tenant.From(ctx); ok {
+		attrs = append(attrs, "tenant", id)
+	}
+	server := !spec.IsClient
+	switch {
+	case failed:
+		l.log.ErrorContext(ctx, "rpc failed", append(attrs, "err", err.Error())...)
+	case server:
+		l.log.InfoContext(ctx, "rpc", attrs...)
+	}
+	if server && code == connect.CodeInternal.String() {
+		err = internal()
+	}
+	// A handler that ran out of time says so with its code, like a client does.
+	if server && errors.Is(err, context.DeadlineExceeded) {
+		err = connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	return err
 }
 
 // classify names how a call ended, and says whether our side failed: a bug, a
@@ -95,12 +141,35 @@ func internal() error {
 }
 
 // recovered turns a panic in a handler into an internal error, and logs the stack.
+// Connect runs it around unary calls and streams alike.
 func recovered(log *slog.Logger) connect.HandlerOption {
 	return connect.WithRecover(func(ctx context.Context, spec connect.Spec, _ http.Header, p any) error {
 		log.ErrorContext(ctx, "panic", "procedure", spec.Procedure, "panic", fmt.Sprint(p),
 			"stack", string(debug.Stack()), "request_id", RequestID(ctx))
 		return internal()
 	})
+}
+
+// lifetime ends a stream when the token it was opened with expires. A stream
+// can't outlive the proof of who's on the other end: the caller opens a new
+// one, with a new token, and is checked again.
+type lifetime struct{}
+
+func (lifetime) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
+		if who, ok := authn.From(ctx); ok && !who.Expires.IsZero() {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadline(ctx, who.Expires)
+			defer cancel()
+		}
+		return next(ctx, conn)
+	}
+}
+
+func (lifetime) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc { return next }
+
+func (lifetime) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
 }
 
 type timeoutKey struct{}
@@ -111,8 +180,9 @@ func WithTimeout(ctx context.Context, d time.Duration) context.Context {
 	return context.WithValue(ctx, timeoutKey{}, d)
 }
 
-// deadline gives a call at most d, or what WithTimeout asked for. A caller with
-// less time left keeps its own deadline.
+// deadline gives a unary call at most d, or what WithTimeout asked for. A
+// caller with less time left keeps its own deadline. A stream gets none: it
+// ends when its token does.
 func deadline(d time.Duration) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {

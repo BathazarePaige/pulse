@@ -16,6 +16,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/identity/v1/identityv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
@@ -31,7 +32,9 @@ type API struct {
 	billing  billingv1connect.BillingServiceClient
 	plans    entitlementsv1connect.EntitlementServiceClient
 	usage    meteringv1connect.MeteringServiceClient
-	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
+	// who hears what, their inbox, and how they want to hear it
+	notifications notifyv1connect.NotificationServiceClient
+	secure        bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
 // New returns the API. It reaches identity through auth, members, roles and sso,
@@ -48,11 +51,13 @@ func New(
 	billing billingv1connect.BillingServiceClient,
 	plans entitlementsv1connect.EntitlementServiceClient,
 	usage meteringv1connect.MeteringServiceClient,
+	notifications notifyv1connect.NotificationServiceClient,
 	secure bool,
 ) *API {
 	return &API{
 		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
-		monitors: monitors, billing: billing, plans: plans, usage: usage, secure: secure,
+		monitors: monitors, billing: billing, plans: plans, usage: usage, notifications: notifications,
+		secure: secure,
 	}
 }
 
@@ -109,6 +114,11 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/entitlements", a.identify(a.getEntitlements))
 	mux.HandleFunc("GET /v1/usage", a.identify(a.getUsage))
 	mux.HandleFunc("GET /v1/quota", a.identify(a.getQuota))
+	mux.HandleFunc("GET /v1/inbox", a.identify(a.listInbox))
+	mux.HandleFunc("POST /v1/inbox/read", a.identify(a.markRead))
+	mux.HandleFunc("GET /v1/inbox/stream", a.identify(a.watchInbox))
+	mux.HandleFunc("GET /v1/preferences", a.identify(a.getPreferences))
+	mux.HandleFunc("PUT /v1/preferences", a.identify(a.setPreference))
 	mux.HandleFunc("POST /v1/webhooks/payfake", a.anonymous(a.paymentEvent))
 
 	// A request that changes something, and comes from another site, stops here.

@@ -1,0 +1,12 @@
+{{define "subject"}}Welcome to Pulse, {{.Org}}{{end}}
+
+{{define "text" -}}
+{{.Org}} is ready. Add your first monitor, and we'll start watching it.
+If something of yours goes down, you'll hear it from us first.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Welcome to Pulse</h2>
+<p>{{.Org}} is ready. Add your first monitor, and we'll start watching it.</p>
+<p>If something of yours goes down, you'll hear it from us first.</p>
+{{- end}}

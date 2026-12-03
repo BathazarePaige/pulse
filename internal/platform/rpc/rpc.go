@@ -12,10 +12,14 @@ import (
 
 // HandlerOptions is what every Pulse handler is built with: a request ID, a checked token,
 // the permission its contract asks for, a log line per call, and a panic turned into
-// an internal error.
+// an internal error. Every one of them covers a unary call and a stream alike.
 func HandlerOptions(log *slog.Logger, tokens *authn.Verifier) connect.HandlerOption {
 	return connect.WithHandlerOptions(
-		connect.WithInterceptors(requestID(), authenticate(log, tokens), authorize(log), logging(log)),
+		// Gates run before a message is read: a call they refuse costs nothing.
+		connect.WithRequestGate(requestID),
+		connect.WithRequestGate(authenticate(log, tokens)),
+		connect.WithRequestGate(authorize(log)),
+		connect.WithInterceptors(logging{log}, lifetime{}),
 		recovered(log),
 	)
 }
@@ -29,7 +33,7 @@ func NewClient[T any](
 	newClient func(connect.HTTPClient, string, ...connect.ClientOption) T, baseURL string, log *slog.Logger,
 ) T {
 	return newClient(httpClient, baseURL,
-		connect.WithInterceptors(requestID(), bearer(), logging(log), deadline(DefaultTimeout)))
+		connect.WithInterceptors(passRequestID(), bearer(), logging{log}, deadline(DefaultTimeout)))
 }
 
 // httpClient speaks HTTP/2 without TLS, so every call to a service shares one connection.

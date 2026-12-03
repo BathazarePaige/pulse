@@ -12,7 +12,8 @@ ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
 RETURNING *;
 
 -- name: SetMonitorStatus :exec
-UPDATE monitors SET status = $3, checked_at = $4 WHERE tenant_id = $1 AND id = $2;
+UPDATE monitors SET status = $3, checked_at = $4, failures = $5, failing_since = $6
+WHERE tenant_id = $1 AND id = $2;
 
 -- name: ListCheckResults :many
 SELECT * FROM check_results

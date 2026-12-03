@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-marker/pulse/internal/identity/db"
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -125,7 +126,7 @@ func (s *PostgresStore) SSOLogin(
 	ctx context.Context, orgID uuid.UUID, c SSOConnection, subject, email string,
 ) (User, error) {
 	var user db.User
-	err := s.inTenant(tenant.With(ctx, orgID), func(q *db.Queries, org uuid.UUID) error {
+	err := s.inTenantTx(tenant.With(ctx, orgID), func(tx pgx.Tx, q *db.Queries, org uuid.UUID) error {
 		who := db.GetSSOIdentityParams{TenantID: org, Issuer: c.Issuer, Subject: subject}
 		userID, err := q.GetSSOIdentity(ctx, who)
 		known := err == nil
@@ -159,9 +160,13 @@ func (s *PostgresStore) SSOLogin(
 			return err
 		}
 		name, roleID := c.DefaultRole.columns()
-		return q.AddMember(ctx, db.AddMemberParams{
+		id, err := q.AddMember(ctx, db.AddMemberParams{
 			TenantID: org, UserID: &user.ID, Email: user.Email, Role: name, RoleID: roleID,
 		})
+		if err != nil {
+			return err
+		}
+		return announce(ctx, tx, q, org, id, events.MemberJoined)
 	})
 	if pgCode(err) == uniqueViolation {
 		return User{}, ErrAccountExists
