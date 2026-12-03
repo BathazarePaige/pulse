@@ -5,10 +5,13 @@ package pulse.authz.v1;
 import "google/protobuf/descriptor.proto";
 
 // Every RPC in Pulse says who may call it, in its own contract, with one of
-// these two options. The server kit reads them, so no handler checks by itself.
+// these three options. The server kit reads them, so no handler checks by itself.
 extend google.protobuf.MethodOptions {
   // The permission the caller's token must carry, like "members:invite".
   string requires = 50001;
   // True for an RPC that asks for no permission, on purpose.
   bool open = 50002;
+  // True for an RPC that needs no token at all: a service calls it as it starts,
+  // before it has anybody's token. It must never answer with a customer's data.
+  bool public = 50003;
 }

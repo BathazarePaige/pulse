@@ -6,8 +6,8 @@ SELECT * FROM monitors WHERE tenant_id = $1 AND id = $2 FOR UPDATE;
 -- name: AddCheckResult :one
 -- A turn that has a result already adds nothing, and returns no row.
 INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, status_code, error,
-    remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, method)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
 RETURNING *;
 

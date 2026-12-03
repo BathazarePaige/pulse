@@ -7,6 +7,7 @@ package db
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -15,6 +16,29 @@ type Feature struct {
 	Kind        string
 	Overridable bool
 	Description string
+}
+
+type Flag struct {
+	Key         string
+	Description string
+	Enabled     bool
+	Percent     int32
+	AlwaysOn    []uuid.UUID
+	AlwaysOff   []uuid.UUID
+	Owner       string
+	RemoveBy    pgtype.Date
+	Version     int64
+}
+
+type FlagChange struct {
+	ID        uuid.UUID
+	Key       string
+	Version   int64
+	ChangedBy string
+	Reason    string
+	Before    []byte
+	After     []byte
+	ChangedAt time.Time
 }
 
 type Grant struct {

@@ -43,7 +43,6 @@ func TestEnvelopeNeedsATenant(t *testing.T) {
 		env  *eventsv1.Envelope
 	}{
 		{"no tenant", &eventsv1.Envelope{Id: id}},
-		{"the nil tenant", &eventsv1.Envelope{Id: id, TenantId: uuid.Nil().String()}},
 		{"a tenant that isn't a UUID", &eventsv1.Envelope{Id: id, TenantId: "acme"}},
 		{"no event ID", &eventsv1.Envelope{TenantId: id}},
 	}

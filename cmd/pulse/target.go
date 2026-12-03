@@ -34,6 +34,25 @@ func target(args []string) error {
 	mux.HandleFunc("GET /broken", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something broke", http.StatusInternalServerError)
 	})
+	// /api/ answers GET and nothing else, like plenty of APIs: any other method
+	// is a 405.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		fmt.Fprintln(w, `{"status": "ok"}`)
+	})
+	// /files/ is a link signed for GET, like a storage bucket's: any other
+	// method doesn't match the signature, and gets a 403.
+	mux.HandleFunc("/files/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "the signature doesn't match", http.StatusForbidden)
+			return
+		}
+		fmt.Fprintln(w, "%PDF-1.7")
+	})
 	// /moved redirects to a page of this site, and /inside to identity's port:
 	// an address that no customer's site should ever send us to.
 	mux.Handle("GET /moved", http.RedirectHandler("/ok", http.StatusFound))

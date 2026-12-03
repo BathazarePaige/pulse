@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package pulse.entitlements.v1;
+
+import "pulse/authz/v1/options.proto";
+
+// Feature flags: whether a code path runs, for whom, right now. They're ours,
+// not any customer's, and they say how we ship, never what anybody paid for.
+service FlagService {
+  // ListFlags is every flag, for a service that's starting. It has nobody's
+  // token yet, so the call is public, and it holds no customer's data.
+  rpc ListFlags(ListFlagsRequest) returns (ListFlagsResponse) {
+    option (pulse.authz.v1.public) = true;
+  }
+  // SetFlag changes one flag. It's for staff: no customer role has the permission.
+  rpc SetFlag(SetFlagRequest) returns (SetFlagResponse) {
+    option (pulse.authz.v1.requires) = "flags:write";
+  }
+}
+
+// Flag is one flag as it is right now. It's also the event on
+// pulse.entitlements.flag.changed.
+message Flag {
+  string key = 1;
+  string description = 2;
+  // Off is off for everybody, whatever the rest says: the kill switch.
+  bool enabled = 3;
+  // The share of organizations it's on for, from 0 to 100.
+  int32 percent = 4;
+  // Organizations it's always on for, and always off for.
+  repeated string always_on = 5;
+  repeated string always_off = 6;
+  // Who takes it out of the code, and by when, like 2027-01-15.
+  string owner = 7;
+  string remove_by = 8;
+  // Goes up with every change to any flag. A newer one wins.
+  int64 version = 9;
+}
+
+message ListFlagsRequest {}
+
+message ListFlagsResponse {
+  repeated Flag flags = 1;
+}
+
+message SetFlagRequest {
+  string key = 1;
+  bool enabled = 2;
+  int32 percent = 3;
+  repeated string always_on = 4;
+  repeated string always_off = 5;
+  // Why, for the record: every change keeps one.
+  string reason = 6;
+}
+
+message SetFlagResponse {
+  Flag flag = 1;
+}

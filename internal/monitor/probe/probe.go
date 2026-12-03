@@ -38,12 +38,14 @@ type Target struct {
 	URL          string
 	Timeout      time.Duration // for the whole visit
 	ExpectStatus int           // the status code that counts as up; 0 means any 2xx
+	Head         bool          // ask with HEAD first, and GET only when HEAD can't say
 }
 
 // A Result is what one visit found. There's always one: a visit that fails is
 // a result too, with Up false and the reason in Error.
 type Result struct {
 	StartedAt  time.Time
+	Method     string // how we asked: GET, HEAD, or HEAD and then GET
 	Up         bool
 	StatusCode int    // 0 when no response came
 	Error      string // why it's down, in words a customer can read
@@ -94,15 +96,31 @@ func New(guard *egress.Guard) *Prober {
 	}}
 }
 
-// Check visits t once, and takes t.Timeout at most.
+// Check visits t, and takes t.Timeout at most.
 func (p *Prober) Check(ctx context.Context, t Target) Result {
 	ctx, cancel := context.WithTimeout(ctx, t.Timeout)
 	defer cancel()
+	if !t.Head {
+		return p.ask(ctx, t, http.MethodGet)
+	}
+	res := p.ask(ctx, t, http.MethodHead)
+	// HEAD may make a check cheaper, and never make it fail: anything but up
+	// is asked again with GET, and GET has the last word.
+	if res.Up {
+		return res
+	}
+	res = p.ask(ctx, t, http.MethodGet)
+	res.Method = "HEAD,GET"
+	return res
+}
+
+// ask makes one request to t's address, with method.
+func (p *Prober) ask(ctx context.Context, t Target, method string) Result {
 	v := &visit{start: time.Now(), step: "the name resolved"}
-	res := Result{StartedAt: v.start.UTC()}
+	res := Result{StartedAt: v.start.UTC(), Method: method}
 
 	ctx = httptrace.WithClientTrace(ctx, v.trace())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, t.URL, nil)
 	if err != nil {
 		res.Error = "the address isn't one we can visit"
 		return res

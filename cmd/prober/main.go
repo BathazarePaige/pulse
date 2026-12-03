@@ -10,13 +10,16 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/internal/monitor"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/flags"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
 
@@ -34,7 +37,8 @@ func main() {
 func run() error {
 	// The monitor service's settings: its database, its NATS, its guard. Only
 	// the health port is the prober's own.
-	cfg, err := config.Load("monitor", ":8092", os.Getenv, config.Database, config.NATS)
+	cfg, err := config.Load("monitor", ":8092", os.Getenv,
+		config.Database, config.NATS, config.Entitlements)
 	if err != nil {
 		return err
 	}
@@ -58,9 +62,11 @@ func run() error {
 	for _, addr := range cfg.EgressAllow {
 		log.Warn("egress: letting through an address that isn't public", "addr", addr.String())
 	}
-	checker := monitor.NewChecker(monitor.NewStore(db), probe.New(egress.New(cfg.EgressAllow...)), log)
-
 	srv := server.New(log)
+	api := rpc.NewClient(entitlementsv1connect.NewFlagServiceClient, cfg.EntitlementsURL, log)
+	set := flags.New(api, log)
+	srv.Go("flags", set.Run(bus))
+	checker := monitor.NewChecker(monitor.NewStore(db), probe.New(egress.New(cfg.EgressAllow...)), set, log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)

@@ -40,6 +40,7 @@ const (
 	Accounts             = "pulse.billing.account.>" // both
 
 	EntitlementsChanged = "pulse.entitlements.organization.changed"
+	FlagChanged         = "pulse.entitlements.flag.changed" // Pulse's own: no tenant
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's
@@ -165,7 +166,8 @@ func encode(e Event) ([]byte, error) {
 }
 
 // decode opens an envelope. One without an ID or without a tenant is refused:
-// no handler should ever have to wonder whose event it's holding.
+// no handler should ever have to wonder whose event it's holding. The nil
+// tenant is Pulse's own, and tenant.InTx keeps it out of every tenant's rows.
 func decode(data []byte) (Event, error) {
 	var env eventsv1.Envelope
 	if err := proto.Unmarshal(data, &env); err != nil {
@@ -176,7 +178,7 @@ func decode(data []byte) (Event, error) {
 		return Event{}, fmt.Errorf("events: event ID: %w", err)
 	}
 	tenant, err := uuid.Parse(env.GetTenantId())
-	if err != nil || tenant == uuid.Nil() {
+	if err != nil {
 		return Event{}, errors.New("events: an event without a tenant")
 	}
 	return Event{

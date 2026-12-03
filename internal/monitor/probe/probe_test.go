@@ -188,3 +188,34 @@ func TestRefused(t *testing.T) {
 		}
 	}
 }
+
+// With Head, a check asks with HEAD, and asks again with GET when HEAD isn't
+// up. A site that won't answer HEAD is still up, and GET has the last word.
+func TestHead(t *testing.T) {
+	tests := []struct {
+		name      string
+		head, get int
+		method    string
+		up        bool
+	}{
+		{"HEAD works", 200, 200, "HEAD", true},
+		{"HEAD isn't allowed", 405, 200, "HEAD,GET", true},
+		{"a link signed for GET", 403, 200, "HEAD,GET", true},
+		{"down either way", 500, 500, "HEAD,GET", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, prober := site(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					w.WriteHeader(tt.head)
+					return
+				}
+				w.WriteHeader(tt.get)
+			})
+			res := prober.Check(t.Context(), Target{URL: srv.URL, Timeout: time.Second, Head: true})
+			if res.Method != tt.method || res.Up != tt.up {
+				t.Fatalf("asked with %s, up %v: want %s, up %v", res.Method, res.Up, tt.method, tt.up)
+			}
+		})
+	}
+}

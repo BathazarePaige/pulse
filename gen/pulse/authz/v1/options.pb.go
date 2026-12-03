@@ -38,6 +38,14 @@ var file_pulse_authz_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50002,opt,name=open",
 		Filename:      "pulse/authz/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
+		ExtensionType: (*bool)(nil),
+		Field:         50003,
+		Name:          "pulse.authz.v1.public",
+		Tag:           "varint,50003,opt,name=public",
+		Filename:      "pulse/authz/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
@@ -50,6 +58,11 @@ var (
 	//
 	// optional bool open = 50002;
 	E_Open = &file_pulse_authz_v1_options_proto_extTypes[1]
+	// True for an RPC that needs no token at all: a service calls it as it starts,
+	// before it has anybody's token. It must never answer with a customer's data.
+	//
+	// optional bool public = 50003;
+	E_Public = &file_pulse_authz_v1_options_proto_extTypes[2]
 )
 
 var File_pulse_authz_v1_options_proto protoreflect.FileDescriptor
@@ -58,7 +71,8 @@ const file_pulse_authz_v1_options_proto_rawDesc = "" +
 	"\n" +
 	"\x1cpulse/authz/v1/options.proto\x12\x0epulse.authz.v1\x1a google/protobuf/descriptor.proto:<\n" +
 	"\brequires\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\tR\brequires:4\n" +
-	"\x04open\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x01(\bR\x04openB\xb4\x01\n" +
+	"\x04open\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x01(\bR\x04open:8\n" +
+	"\x06public\x12\x1e.google.protobuf.MethodOptions\x18ӆ\x03 \x01(\bR\x06publicB\xb4\x01\n" +
 	"\x12com.pulse.authz.v1B\fOptionsProtoP\x01Z6github.com/dev-marker/pulse/gen/pulse/authz/v1;authzv1\xa2\x02\x03PAX\xaa\x02\x0ePulse.Authz.V1\xca\x02\x0ePulse\\Authz\\V1\xe2\x02\x1aPulse\\Authz\\V1\\GPBMetadata\xea\x02\x10Pulse::Authz::V1b\x06proto3"
 
 var file_pulse_authz_v1_options_proto_goTypes = []any{
@@ -67,10 +81,11 @@ var file_pulse_authz_v1_options_proto_goTypes = []any{
 var file_pulse_authz_v1_options_proto_depIdxs = []int32{
 	0, // 0: pulse.authz.v1.requires:extendee -> google.protobuf.MethodOptions
 	0, // 1: pulse.authz.v1.open:extendee -> google.protobuf.MethodOptions
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	0, // [0:2] is the sub-list for extension extendee
+	0, // 2: pulse.authz.v1.public:extendee -> google.protobuf.MethodOptions
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	0, // [0:3] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -86,7 +101,7 @@ func file_pulse_authz_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_authz_v1_options_proto_rawDesc), len(file_pulse_authz_v1_options_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   0,
-			NumExtensions: 2,
+			NumExtensions: 3,
 			NumServices:   0,
 		},
 		GoTypes:           file_pulse_authz_v1_options_proto_goTypes,

@@ -32,6 +32,7 @@ type CheckResult struct {
 	FirstByteUs   int32
 	TotalUs       int32
 	DueAt         *time.Time
+	Method        string
 }
 
 type Chore struct {

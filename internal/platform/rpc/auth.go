@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -23,6 +25,11 @@ const (
 func authenticate(log *slog.Logger, tokens *authn.Verifier) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			// A public call asks for no token, and it gets no tenant either.
+			method, _ := req.Spec().Schema.(protoreflect.MethodDescriptor)
+			if rule, _ := authz.RuleOf(method); rule.Public {
+				return next(ctx, req)
+			}
 			token, ok := strings.CutPrefix(req.Header().Get(headerAuthorization), bearerPrefix)
 			if !ok {
 				return nil, refuse(ctx, log, req, errors.New("no token"))

@@ -12,8 +12,14 @@ import (
 // is handled once. Here every copy hears every event: each one has a consumer
 // of its own, made new at every start, with no name, no acks and no memory.
 func (b *Bus) Watch(ctx context.Context, subject string, hear func(Event)) error {
+	return b.WatchSince(ctx, subject, time.Time{}, hear)
+}
+
+// WatchSince is Watch, starting with the events stored since a moment, or from
+// now on for the zero time. After a break, it hears them again from there.
+func (b *Bus) WatchSince(ctx context.Context, subject string, since time.Time, hear func(Event)) error {
 	for {
-		_ = b.watch(ctx, subject, hear)
+		_ = b.watch(ctx, subject, since, hear)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -24,14 +30,18 @@ func (b *Bus) Watch(ctx context.Context, subject string, hear func(Event)) error
 
 // watch hears events through an ordered consumer: JetStream sends them in
 // order, and the client makes the consumer again when a message goes missing.
-func (b *Bus) watch(ctx context.Context, subject string, hear func(Event)) error {
+func (b *Bus) watch(ctx context.Context, subject string, since time.Time, hear func(Event)) error {
 	if err := b.stream(ctx); err != nil {
 		return err
 	}
-	cons, err := b.js.OrderedConsumer(ctx, streamName, jetstream.OrderedConsumerConfig{
+	cfg := jetstream.OrderedConsumerConfig{
 		FilterSubjects: []string{subject},
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
-	})
+	}
+	if !since.IsZero() {
+		cfg.DeliverPolicy, cfg.OptStartTime = jetstream.DeliverByStartTimePolicy, &since
+	}
+	cons, err := b.js.OrderedConsumer(ctx, streamName, cfg)
 	if err != nil {
 		return err
 	}

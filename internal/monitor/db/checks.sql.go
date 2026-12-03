@@ -14,10 +14,10 @@ import (
 
 const addCheckResult = `-- name: AddCheckResult :one
 INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, status_code, error,
-    remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, method)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
-RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at
+RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method
 `
 
 type AddCheckResultParams struct {
@@ -34,6 +34,7 @@ type AddCheckResultParams struct {
 	TlsUs         int32
 	FirstByteUs   int32
 	TotalUs       int32
+	Method        string
 }
 
 // A turn that has a result already adds nothing, and returns no row.
@@ -52,6 +53,7 @@ func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) 
 		arg.TlsUs,
 		arg.FirstByteUs,
 		arg.TotalUs,
+		arg.Method,
 	)
 	var i CheckResult
 	err := row.Scan(
@@ -69,12 +71,13 @@ func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) 
 		&i.FirstByteUs,
 		&i.TotalUs,
 		&i.DueAt,
+		&i.Method,
 	)
 	return i, err
 }
 
 const listCheckResults = `-- name: ListCheckResults :many
-SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at FROM check_results
+SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method FROM check_results
 WHERE tenant_id = $1 AND monitor_id = $2
 ORDER BY id DESC
 LIMIT $3
@@ -110,6 +113,7 @@ func (q *Queries) ListCheckResults(ctx context.Context, arg ListCheckResultsPara
 			&i.FirstByteUs,
 			&i.TotalUs,
 			&i.DueAt,
+			&i.Method,
 		); err != nil {
 			return nil, err
 		}

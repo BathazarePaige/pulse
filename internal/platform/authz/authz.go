@@ -36,10 +36,13 @@ var All = []string{
 // Staff permissions are for the people who run Pulse. They're in no role, and
 // an organization can't put one in a role of its own, because Known says no.
 // Only a token that staff sign carries them.
-const EntitlementsOverride = "entitlements:override" // give one organization a value of its own
+const (
+	EntitlementsOverride = "entitlements:override" // give one organization a value of its own
+	FlagsWrite           = "flags:write"           // turn a feature flag on or off, for some or for all
+)
 
 // Staff is every staff permission.
-var Staff = []string{EntitlementsOverride}
+var Staff = []string{EntitlementsOverride, FlagsWrite}
 
 // Known reports whether p is a permission Pulse has.
 func Known(p string) bool {
@@ -90,6 +93,7 @@ func without(perms []string, drop ...string) []string {
 type Rule struct {
 	Permission string // the permission the caller's token must carry
 	Open       bool   // no permission, on purpose
+	Public     bool   // no token either: a service asks before it has one
 }
 
 // RuleOf reads the rule a method declares. It's false for a method that
@@ -102,5 +106,12 @@ func RuleOf(method protoreflect.MethodDescriptor) (Rule, bool) {
 	opts := method.Options()
 	rule.Permission, _ = proto.GetExtension(opts, authzv1.E_Requires).(string)
 	rule.Open, _ = proto.GetExtension(opts, authzv1.E_Open).(bool)
-	return rule, (rule.Permission != "") != rule.Open
+	rule.Public, _ = proto.GetExtension(opts, authzv1.E_Public).(bool)
+	declared := 0
+	for _, says := range []bool{rule.Permission != "", rule.Open, rule.Public} {
+		if says {
+			declared++
+		}
+	}
+	return rule, declared == 1
 }

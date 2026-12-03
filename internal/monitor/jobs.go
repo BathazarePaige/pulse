@@ -9,18 +9,27 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/flags"
 )
 
 // A Checker does check jobs: one visit to a monitor's address, for one turn.
 type Checker struct {
 	store  *Store
 	prober *probe.Prober
+	flags  Flags
 	log    *slog.Logger
 }
 
-// NewChecker returns a Checker that keeps its results in store, and visits with prober.
-func NewChecker(store *Store, prober *probe.Prober, log *slog.Logger) *Checker {
-	return &Checker{store: store, prober: prober, log: log}
+// Flags says whether a code path runs for the calling organization.
+// flags.Set is one.
+type Flags interface {
+	Enabled(ctx context.Context, key string) bool
+}
+
+// NewChecker returns a Checker that keeps its results in store, visits with
+// prober, and asks flags how.
+func NewChecker(store *Store, prober *probe.Prober, flags Flags, log *slog.Logger) *Checker {
+	return &Checker{store: store, prober: prober, flags: flags, log: log}
 }
 
 // Do runs one check job. ctx works for the job's tenant, so the monitor is read
@@ -45,7 +54,10 @@ func (c *Checker) Do(ctx context.Context, e events.Event) error {
 	case err != nil:
 		return err
 	}
-	res := c.prober.Check(ctx, probe.Target{URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus})
+	res := c.prober.Check(ctx, probe.Target{
+		URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus,
+		Head: c.flags.Enabled(ctx, flags.HeadChecks),
+	})
 	_, err = c.store.Record(ctx, m.ID, &due, res)
 	switch {
 	case errors.Is(err, ErrRecorded):

@@ -8,6 +8,7 @@ import (
 )
 
 // Mount serves entitlements' whole contract on srv, behind opts.
-func Mount(srv *server.Server, entitlements *Handler, opts connect.HandlerOption) {
+func Mount(srv *server.Server, entitlements *Handler, flags *FlagHandler, opts connect.HandlerOption) {
 	srv.Handle(entitlementsv1connect.NewEntitlementServiceHandler(entitlements, opts))
+	srv.Handle(entitlementsv1connect.NewFlagServiceHandler(flags, opts))
 }

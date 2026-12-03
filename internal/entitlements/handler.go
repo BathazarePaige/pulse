@@ -68,6 +68,8 @@ func coded(err error) error {
 	switch {
 	case errors.Is(err, ErrNotOverridable):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, ErrNoFlag):
+		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, tenant.ErrNoTenant):
 		return connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
 	}

@@ -27,6 +27,12 @@ func AddFor(ctx context.Context, tx pgx.Tx, org uuid.UUID, subject string, msg p
 	return add(ctx, tx, &org, subject, msg)
 }
 
+// AddPlatform is Add for an event about Pulse itself, like a feature flag. It
+// belongs to no tenant, so its envelope carries the nil tenant.
+func AddPlatform(ctx context.Context, tx pgx.Tx, subject string, msg proto.Message) error {
+	return AddFor(ctx, tx, uuid.Nil(), subject, msg)
+}
+
 func add(ctx context.Context, tx pgx.Tx, org *uuid.UUID, subject string, msg proto.Message) error {
 	payload, err := proto.Marshal(msg)
 	if err != nil {

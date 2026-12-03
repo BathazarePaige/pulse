@@ -47,7 +47,7 @@ func (s *Store) Record(
 			TenantID: org, MonitorID: monitorID, DueAt: due, StartedAt: res.StartedAt, Up: res.Up,
 			StatusCode: int32(res.StatusCode), Error: res.Error, RemoteAddress: res.RemoteAddr,
 			DnsUs: micros(res.DNS), ConnectUs: micros(res.Connect), TlsUs: micros(res.TLS),
-			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total),
+			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total), Method: res.Method,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrRecorded
@@ -122,8 +122,8 @@ func (s *Store) Checks(ctx context.Context, monitorID uuid.UUID, limit int) ([]C
 func checkFromRow(row db.CheckResult) Check {
 	us := func(n int32) time.Duration { return time.Duration(n) * time.Microsecond }
 	return Check{ID: row.ID, MonitorID: row.MonitorID, Result: probe.Result{
-		StartedAt: row.StartedAt, Up: row.Up, StatusCode: int(row.StatusCode), Error: row.Error,
-		RemoteAddr: row.RemoteAddress,
+		StartedAt: row.StartedAt, Method: row.Method, Up: row.Up, StatusCode: int(row.StatusCode),
+		Error: row.Error, RemoteAddr: row.RemoteAddress,
 		Timings: probe.Timings{
 			DNS: us(row.DnsUs), Connect: us(row.ConnectUs), TLS: us(row.TlsUs),
 			FirstByte: us(row.FirstByteUs), Total: us(row.TotalUs),

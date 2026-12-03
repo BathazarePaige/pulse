@@ -14,8 +14,8 @@ import (
 func TestEveryCallNeedsAToken(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	srv := server.New(log)
-	Mount(srv, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
-	rpctest.RequireToken(t, srv, "pulse.entitlements.v1")
+	Mount(srv, nil, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
+	rpctest.RequireToken(t, srv, "pulse.entitlements.v1", "/pulse.entitlements.v1.FlagService/ListFlags")
 }
 
 // Every role reads its own organization's set, and none may override it.
@@ -23,6 +23,7 @@ func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	signer := authn.NewSigner(authn.NewKey())
 	srv := server.New(log)
-	Mount(srv, NewHandler(newStore(t)), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
+	store, opts := newStore(t), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()))
+	Mount(srv, NewHandler(store), NewFlagHandler(store), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.entitlements.v1")
 }

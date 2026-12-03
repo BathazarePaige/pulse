@@ -55,6 +55,7 @@ func run() error {
 	srv.Go("subscriptions", events.NewConsumer(
 		bus, db, "entitlements-subscriptions", events.Subscriptions, store.Subscribed, log).Run)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	entitlements.Mount(srv, entitlements.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	opts := rpc.HandlerOptions(log, tokens)
+	entitlements.Mount(srv, entitlements.NewHandler(store), entitlements.NewFlagHandler(store), opts)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

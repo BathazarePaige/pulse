@@ -17,6 +17,7 @@ import (
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/flags"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -30,7 +31,8 @@ func TestCheckJob(t *testing.T) {
 	defer site.Close()
 	h := newHandler(t)
 	guard := egress.New(netip.MustParseAddrPort(site.Listener.Addr().String()))
-	checker := NewChecker(h.store, probe.New(guard), slog.New(slog.DiscardHandler))
+	log := slog.New(slog.DiscardHandler)
+	checker := NewChecker(h.store, probe.New(guard), flags.New(nil, log), log)
 	acme, globex := as(t, h), as(t, h)
 	shop, _ := valid(Settings{Name: "Acme's shop", URL: site.URL})
 	m, err := h.store.Create(acme, shop, plenty)

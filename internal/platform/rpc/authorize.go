@@ -30,7 +30,7 @@ func authorize(log *slog.Logger) connect.UnaryInterceptorFunc {
 				return nil, connect.NewError(connect.CodePermissionDenied, errNoRule)
 			}
 			who, _ := authn.From(ctx)
-			if rule.Open || slices.Contains(who.Permissions, rule.Permission) {
+			if rule.Open || rule.Public || slices.Contains(who.Permissions, rule.Permission) {
 				return next(ctx, req)
 			}
 			log.WarnContext(ctx, "rpc denied", "procedure", req.Spec().Procedure,

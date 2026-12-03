@@ -106,7 +106,8 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 		case !ok:
 			t.Errorf("%s: the contract doesn't say who may call it", name)
 			continue
-		case !rule.Open && !authz.Known(rule.Permission) && !slices.Contains(authz.Staff, rule.Permission):
+		case rule.Permission != "" && !authz.Known(rule.Permission) &&
+			!slices.Contains(authz.Staff, rule.Permission):
 			t.Errorf("%s requires %q, and Pulse has no such permission", name, rule.Permission)
 			continue
 		}
@@ -124,7 +125,7 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 			// handler answers once it runs is its own business.
 			refused := rec.Code == http.StatusForbidden && rule.Permission != "" &&
 				strings.Contains(rec.Body.String(), rule.Permission)
-			may := rule.Open || slices.Contains(perms, rule.Permission)
+			may := rule.Permission == "" || slices.Contains(perms, rule.Permission)
 			if refused == may {
 				t.Errorf("%s as %s: refused is %v (%d %s)", name, caller, refused, rec.Code,
 					strings.TrimSpace(rec.Body.String()))
