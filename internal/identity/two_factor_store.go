@@ -29,7 +29,11 @@ func (s *PostgresStore) User(ctx context.Context, id uuid.UUID) (User, error) {
 // StartTOTP keeps a new secret for a user. Until a first code confirms it, it
 // can be replaced. After that it's ErrTwoFactorOn.
 func (s *PostgresStore) StartTOTP(ctx context.Context, userID uuid.UUID, secret string) error {
-	n, err := s.q.StartTOTP(ctx, db.StartTOTPParams{UserID: userID, Secret: secret})
+	sealed, err := s.keys.Seal(ctx, totpSecretOf(userID), secret)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.StartTOTP(ctx, db.StartTOTPParams{UserID: userID, SecretSealed: sealed})
 	if err == nil && n == 0 {
 		return ErrTwoFactorOn
 	}
@@ -43,7 +47,11 @@ func (s *PostgresStore) TOTP(ctx context.Context, userID uuid.UUID) (secret stri
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
-	return row.Secret, row.ConfirmedAt != nil, err
+	if err != nil {
+		return "", false, err
+	}
+	secret, err = s.keys.Open(ctx, totpSecretOf(userID), row.SecretSealed)
+	return secret, row.ConfirmedAt != nil, err
 }
 
 // UseTOTPStep remembers that a code for this step was accepted. It's

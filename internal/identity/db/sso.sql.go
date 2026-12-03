@@ -96,7 +96,7 @@ func (q *Queries) GetMemberUser(ctx context.Context, arg GetMemberUserParams) (*
 }
 
 const getSSOConnection = `-- name: GetSSOConnection :one
-SELECT c.issuer, c.client_id, c.client_secret, c.enforced, c.default_role_id,
+SELECT c.issuer, c.client_id, c.client_secret_sealed, c.enforced, c.default_role_id,
        coalesce(c.default_role, r.name)::text AS default_role, r.permissions
 FROM sso_connections c
 LEFT JOIN roles r ON r.tenant_id = c.tenant_id AND r.id = c.default_role_id
@@ -104,13 +104,13 @@ WHERE c.tenant_id = $1
 `
 
 type GetSSOConnectionRow struct {
-	Issuer        string
-	ClientID      string
-	ClientSecret  string
-	Enforced      bool
-	DefaultRoleID *uuid.UUID
-	DefaultRole   string
-	Permissions   []string
+	Issuer             string
+	ClientID           string
+	ClientSecretSealed string
+	Enforced           bool
+	DefaultRoleID      *uuid.UUID
+	DefaultRole        string
+	Permissions        []string
 }
 
 func (q *Queries) GetSSOConnection(ctx context.Context, tenantID uuid.UUID) (GetSSOConnectionRow, error) {
@@ -119,7 +119,7 @@ func (q *Queries) GetSSOConnection(ctx context.Context, tenantID uuid.UUID) (Get
 	err := row.Scan(
 		&i.Issuer,
 		&i.ClientID,
-		&i.ClientSecret,
+		&i.ClientSecretSealed,
 		&i.Enforced,
 		&i.DefaultRoleID,
 		&i.DefaultRole,
@@ -147,22 +147,22 @@ func (q *Queries) GetSSOIdentity(ctx context.Context, arg GetSSOIdentityParams) 
 
 const setSSOConnection = `-- name: SetSSOConnection :exec
 INSERT INTO sso_connections
-    (tenant_id, issuer, client_id, client_secret, default_role, default_role_id, enforced)
+    (tenant_id, issuer, client_id, client_secret_sealed, default_role, default_role_id, enforced)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (tenant_id) DO UPDATE
 SET issuer = excluded.issuer, client_id = excluded.client_id,
-    client_secret = excluded.client_secret, default_role = excluded.default_role,
+    client_secret_sealed = excluded.client_secret_sealed, default_role = excluded.default_role,
     default_role_id = excluded.default_role_id, enforced = excluded.enforced
 `
 
 type SetSSOConnectionParams struct {
-	TenantID      uuid.UUID
-	Issuer        string
-	ClientID      string
-	ClientSecret  string
-	DefaultRole   *string
-	DefaultRoleID *uuid.UUID
-	Enforced      bool
+	TenantID           uuid.UUID
+	Issuer             string
+	ClientID           string
+	ClientSecretSealed string
+	DefaultRole        *string
+	DefaultRoleID      *uuid.UUID
+	Enforced           bool
 }
 
 func (q *Queries) SetSSOConnection(ctx context.Context, arg SetSSOConnectionParams) error {
@@ -170,7 +170,7 @@ func (q *Queries) SetSSOConnection(ctx context.Context, arg SetSSOConnectionPara
 		arg.TenantID,
 		arg.Issuer,
 		arg.ClientID,
-		arg.ClientSecret,
+		arg.ClientSecretSealed,
 		arg.DefaultRole,
 		arg.DefaultRoleID,
 		arg.Enforced,

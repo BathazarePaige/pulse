@@ -3,11 +3,13 @@ package entitlements
 import (
 	"context"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/entitlements/db"
+	"github.com/dev-marker/pulse/internal/platform/erasure"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -25,7 +27,21 @@ func NewSteps(store *Store) *Steps {
 
 // Register puts entitlements' steps on its worker, under the names the workflows use.
 func (s *Steps) Register(w worker.Registry) {
-	tenancy.Register(w, map[tenancy.Step]any{tenancy.Grant: s.Grant, tenancy.Revoke: s.Revoke})
+	tenancy.Register(w, map[tenancy.Step]any{
+		tenancy.Grant: s.Grant, tenancy.Revoke: s.Revoke, tenancy.EraseEntitlements: s.Erase,
+	})
+}
+
+// erasing is what entitlements keeps of an organization: its copy of the
+// subscription, and the overrides staff gave it.
+var erasing = erasure.Plan{
+	Step:   tenancy.EraseEntitlements,
+	Tables: []string{"overrides", "subscriptions"},
+}
+
+// Erase deletes what entitlements holds of an organization.
+func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
+	return erasure.Delete(ctx, s.store.db, org, erasing)
 }
 
 // Grant makes the organization resolve to the plan billing just started. Our

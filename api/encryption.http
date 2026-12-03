@@ -1,0 +1,68 @@
+# Requests for the encryption episode. The REST client keeps no cookies, so
+# each one sends the session it needs by hand.
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Acme adds a second endpoint, for another of its systems
+# @name backupHook
+POST {{gateway}}/v1/webhook-endpoints
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "url": "https://hooks.acme.test/backup" }
+
+### Hedy logs in to Globex
+# @name hedy
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Globex adds its endpoint
+# @name globexHook
+POST {{gateway}}/v1/webhook-endpoints
+Content-Type: application/json
+Cookie: {{hedy.response.headers.set-cookie}}
+
+{ "url": "https://hooks.globex.test/pulse" }
+
+### Ada reads the secret of Acme's second endpoint
+# @name backupSecret
+GET {{gateway}}/v1/webhook-endpoints/{{backupHook.response.body.endpoint.id}}/secret
+Cookie: {{ada.response.headers.set-cookie}}
+
+### After Acme's data key rotated, a new endpoint
+# @name newHook
+POST {{gateway}}/v1/webhook-endpoints
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "url": "https://hooks.acme.test/new" }
+
+### Ada closes Acme
+# @name close
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "confirm": "acme" }
+
+### After the grace period, Ada tries to log in
+# @name adaAgain
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery" }
+
+### Grace logs in to Globex
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "globex" }

@@ -2,11 +2,13 @@ package monitor
 
 import (
 	"context"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/monitor/db"
+	"github.com/dev-marker/pulse/internal/platform/erasure"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -26,7 +28,22 @@ func NewSteps(store *Store) *Steps {
 func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.StopMonitors: s.StopMonitors, tenancy.StartMonitors: s.StartMonitors,
+		tenancy.EraseMonitor: s.Erase,
 	})
+}
+
+// erasing is every table where monitor keeps an organization's rows,
+// children first, so every delete is a small batch and no cascade is big.
+var erasing = erasure.Plan{
+	Step: tenancy.EraseMonitor,
+	Tables: []string{
+		"check_results", "schedule", "idempotency_keys", "monitors", "standings", "allowances",
+	},
+}
+
+// Erase deletes an organization's monitors, and every check they ever made.
+func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
+	return erasure.Delete(ctx, s.store.db, org, erasing)
 }
 
 // StopMonitors takes a closing organization's monitors off the schedule. The

@@ -161,8 +161,16 @@ func TestStreamOnAnotherCopy(t *testing.T) {
 	handle(t, db, "notify-uptime", Uptime, down(t, org, "shop", time.Now().UTC()))
 	soon(t, db, org)
 	round(t, NewSender(db, &mailbox{}, discard)) // the first copy sends
-	if _, err := events.NewRelay(db, one, discard).Drain(t.Context()); err != nil {
-		t.Fatal(err)
+	// The outbox goes out a batch at a time, and other tests leave rows in it.
+	relay := events.NewRelay(db, one, discard)
+	for {
+		n, err := relay.Drain(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
 	}
 	select {
 	case it := <-items:

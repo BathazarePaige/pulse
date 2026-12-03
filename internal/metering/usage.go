@@ -14,15 +14,33 @@ import (
 )
 
 // query runs sql for the organization in ctx, and for nobody else. Our tables'
-// row policy reads the tenant from the setting SQL_tenant_id, and this is the
-// only place that sets it. Without a tenant, nothing runs at all.
+// row policy reads the tenant from the setting SQL_tenant_id, and scoped is
+// the only place that sets it. Without a tenant, nothing runs at all.
 func (s *Store) query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	ctx, err := scoped(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.conn.Query(ctx, sql, args...)
+}
+
+// exec is query, for a statement that returns no rows.
+func (s *Store) exec(ctx context.Context, sql string, args ...any) error {
+	ctx, err := scoped(ctx)
+	if err != nil {
+		return err
+	}
+	return s.conn.Exec(ctx, sql, args...)
+}
+
+// scoped is ctx with its organization in the setting the row policy reads.
+func scoped(ctx context.Context) (context.Context, error) {
 	org, ok := tenant.From(ctx)
 	if !ok {
 		return nil, tenant.ErrNoTenant
 	}
 	setting := ch.Settings{"SQL_tenant_id": ch.CustomSetting{Value: org.String()}}
-	return s.conn.Query(ch.Context(ctx, ch.WithSettings(setting)), sql, args...)
+	return ch.Context(ctx, ch.WithSettings(setting)), nil
 }
 
 // ErrGrain is a grain we don't add up by.

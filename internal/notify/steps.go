@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/erasure"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -33,8 +34,24 @@ func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.Learn: s.Learn, tenancy.Welcome: s.Welcome, tenancy.SetupFailed: s.SetupFailed,
 		tenancy.Goodbye: s.Goodbye, tenancy.DisableEndpoints: s.DisableEndpoints,
-		tenancy.EnableEndpoints: s.EnableEndpoints,
+		tenancy.EnableEndpoints: s.EnableEndpoints, tenancy.EraseNotify: s.Erase,
 	})
+}
+
+// erasing is every table where notify keeps an organization's rows, children
+// first: its webhooks, its notifications, and its own copy of who's who.
+var erasing = erasure.Plan{
+	Step: tenancy.EraseNotify,
+	Tables: []string{
+		"webhook_attempts", "webhook_queue", "webhook_deliveries", "webhook_messages",
+		"webhook_endpoints", "sends", "inbox", "deliveries", "notifications", "preferences",
+		"members", "organizations",
+	},
+}
+
+// Erase deletes everything notify holds of an organization.
+func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
+	return erasure.Delete(ctx, s.db, org, erasing)
 }
 
 // Learn keeps a new organization's name and its owner: whatever happens next,

@@ -51,8 +51,8 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 			VALUES ($1, 'grace@acme.test', 'member', '\x00', '%s', now() + interval '1 day')
 			RETURNING id`, ada.GetUserId()),
 		"sso_connections": `INSERT INTO sso_connections
-			(tenant_id, issuer, client_id, client_secret, default_role)
-			VALUES ($1, 'https://idp.acme.test', 'pulse', 'a-secret', 'member') RETURNING id`,
+			(tenant_id, issuer, client_id, client_secret_sealed, default_role)
+			VALUES ($1, 'https://idp.acme.test', 'pulse', 's1:1:c2VhbGVk', 'member') RETURNING id`,
 		"sso_identities": fmt.Sprintf(`INSERT INTO sso_identities (tenant_id, issuer, subject, user_id)
 			VALUES ($1, 'https://idp.acme.test', 'ada', '%s') RETURNING id`, ada.GetUserId()),
 		"api_keys": fmt.Sprintf(`INSERT INTO api_keys
@@ -75,7 +75,7 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 // A token that's valid but carries no tenant can't touch a tenant's data.
 func TestMembersNeedATenant(t *testing.T) {
 	// No database: the call must stop before it needs one.
-	h := NewMemberHandler(NewPostgresStore(nil), nil, slog.New(slog.DiscardHandler), "")
+	h := NewMemberHandler(NewPostgresStore(nil, nil), nil, slog.New(slog.DiscardHandler), "")
 	_, err := h.ListMembers(t.Context(), &identityv1.ListMembersRequest{})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("got %v, want permission_denied", err)

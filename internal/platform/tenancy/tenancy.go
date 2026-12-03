@@ -58,6 +58,64 @@ var (
 	StartMonitors = Step{"monitor.StartMonitors", "monitor"}
 )
 
+// Moving secrets onto each organization's newest data key, in every service
+// that seals any: out of plaintext once, and after every rotation.
+var (
+	Organizations = Step{"identity.Organizations", Queue}
+	SealPeople    = Step{"identity.SealPeople", Queue}
+	SealIdentity  = Step{"identity.Seal", Queue}
+	SealNotify    = Step{"notify.Seal", "notify"}
+)
+
+// Sealers are the services that seal an organization's secrets.
+var Sealers = []Step{SealIdentity, SealNotify}
+
+// A SealRun is one run of the Seal workflow.
+type SealRun struct {
+	Orgs  []uuid.UUID // just these organizations; none means every one
+	After uuid.UUID   // in a run over every organization: the last one done
+	Done  int         // secrets sealed by the runs before this one
+}
+
+// SealID is a run's ID: one at a time over every organization.
+const SealID = "seal/every-organization"
+
+// Erasing an organization for good: keys first, then every service's rows.
+var (
+	DestroyIdentityKeys = Step{"identity.DestroyKeys", Queue}
+	DestroyNotifyKeys   = Step{"notify.DestroyKeys", "notify"}
+
+	EraseIdentity     = Step{"identity.Erase", Queue}
+	EraseNotify       = Step{"notify.Erase", "notify"}
+	EraseMonitor      = Step{"monitor.Erase", "monitor"}
+	EraseBilling      = Step{"billing.Erase", "billing"}
+	EraseEntitlements = Step{"entitlements.Erase", "entitlements"}
+	EraseMetering     = Step{"metering.Erase", "metering"}
+	EraseAudit        = Step{"audit.Erase", "audit"}
+
+	Erased = Step{"identity.Erased", Queue}
+)
+
+// KeyHolders destroy an organization's data keys. Erasers delete its rows.
+var (
+	KeyHolders = []Step{DestroyIdentityKeys, DestroyNotifyKeys}
+	Erasers    = []Step{EraseIdentity, EraseNotify, EraseMonitor, EraseBilling,
+		EraseEntitlements, EraseMetering, EraseAudit}
+)
+
+// Removed is what one step of an erasure did: the rows it deleted, by
+// table, what it kept on purpose and why, and when it finished. Counts and
+// names only, because it's kept as evidence.
+type Removed struct {
+	Step string
+	Rows map[string]int64
+	Kept map[string]string
+	At   time.Time
+}
+
+// ErasureID is an organization's erasure: there's only ever one.
+func ErasureID(org uuid.UUID) string { return "erasure/" + org.String() }
+
 // An Org is what every step is given: the organization, and its owner.
 type Org struct {
 	ID    uuid.UUID

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"time"
+	"uuid"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/billing/pay"
+	"github.com/dev-marker/pulse/internal/platform/erasure"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -31,7 +33,28 @@ func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.StartTrial: s.StartTrial, tenancy.OpenAccount: s.OpenAccount,
 		tenancy.EndSubscription: s.EndSubscription, tenancy.ResumeSubscription: s.ResumeSubscription,
+		tenancy.EraseBilling: s.Erase,
 	})
+}
+
+// erasing is what billing deletes of an organization, and what it keeps.
+// Invoices are tax records: the law makes us keep them for years after the
+// customer has gone, and that's a reason the erasure rules themselves allow.
+// So they stay, with nothing personal in them, and the rows they point at.
+var erasing = erasure.Plan{
+	Step:   tenancy.EraseBilling,
+	Tables: []string{"pending_charges", "customers"},
+	Kept: map[string]string{
+		"invoices":         "tax records, kept for as long as the law says",
+		"invoice_lines":    "the lines of those invoices",
+		"usage_statements": "what an invoice's usage line was worked out from",
+		"subscriptions":    "the plan and the dates those invoices were for",
+	},
+}
+
+// Erase deletes what billing holds of an organization, except its invoices.
+func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
+	return erasure.Delete(ctx, s.store.db, org, erasing)
 }
 
 // StartTrial gives a new organization its trial of Pro.

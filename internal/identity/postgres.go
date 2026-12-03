@@ -10,17 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/crypt"
 )
 
 // PostgresStore keeps organizations and their members in identity's own database.
 type PostgresStore struct {
-	db *pgxpool.Pool
-	q  *db.Queries
+	db   *pgxpool.Pool
+	q    *db.Queries
+	keys *crypt.Keys // identity's data keys: one per organization, and Pulse's own
 }
 
-// NewPostgresStore returns a store that runs its queries on pool.
-func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
-	return &PostgresStore{db: pool, q: db.New(pool)}
+// NewPostgresStore returns a store that runs its queries on pool, and seals
+// secrets with keys.
+func NewPostgresStore(pool *pgxpool.Pool, keys *crypt.Keys) *PostgresStore {
+	return &PostgresStore{db: pool, q: db.New(pool), keys: keys}
 }
 
 // Create adds org, or returns ErrSlugTaken.

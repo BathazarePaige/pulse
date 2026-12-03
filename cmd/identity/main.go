@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/crypt"
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
@@ -35,7 +36,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
 		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements,
-		config.Notify, config.Temporal)
+		config.Notify, config.Temporal, config.Keys)
 	if err != nil {
 		return err
 	}
@@ -49,6 +50,18 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+
+	// The keeper holds the root keys, and the keys database the wrapped data keys.
+	keeper, err := crypt.NewLocal(cfg.RootKeys)
+	if err != nil {
+		return err
+	}
+	keysDB, err := postgres.Open(ctx, cfg.KeysURL, cfg.Service+"-keys")
+	if err != nil {
+		return err
+	}
+	defer keysDB.Close()
+	keys := crypt.NewKeys(keysDB, keeper, cfg.Service)
 
 	rdb, err := redis.Open(ctx, cfg.RedisURL)
 	if err != nil {
@@ -72,7 +85,7 @@ func run() error {
 	srv.AddCheck("postgres", db.Ping)
 	// No check for NATS: identity serves without it, and the outbox waits.
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
-	store := identity.NewPostgresStore(db)
+	store := identity.NewPostgresStore(db, keys)
 	// Four hashes at once is 256 MiB at most, however many people log in.
 	hasher := password.New(password.Default, 4)
 	// The emails with secret links in them go through notify, like every other email.
@@ -87,9 +100,9 @@ func run() error {
 	plan := entitled.New(api, log)
 	srv.Go("entitlements", plan.Watch(bus))
 	sso := identity.NewSSOHandler(auth, cfg.Env == "dev", plan)
-	keys := identity.NewAPIKeyHandler(store)
+	apiKeys := identity.NewAPIKeyHandler(store)
 	life := identity.NewLifecycleHandler(store, flows)
-	identity.Mount(srv, store, members, roles, auth, sso, keys, life, rpc.HandlerOptions(log, tokens))
+	identity.Mount(srv, store, members, roles, auth, sso, apiKeys, life, rpc.HandlerOptions(log, tokens))
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
 	srv.Go("subscriptions", events.NewConsumer(

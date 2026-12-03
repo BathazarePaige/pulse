@@ -57,6 +57,8 @@ type Config struct {
 	GracePeriod     time.Duration    // identity: how long a closed organization is kept, to be brought back
 	VerifyEvery     time.Duration    // audit: how often every trail is walked and checked
 	SignEvery       time.Duration    // audit: how often every trail's newest entry is signed
+	KeysURL         string           // the service's data keys, in a database of their own
+	RootKeys        string           // the local keeper's root keys: "r2:<base64>,r1:<base64>"
 }
 
 // A Need is something a service can't start without in prod.
@@ -82,6 +84,7 @@ const (
 	ClickHouse   // the analytics store
 	Audit        // the audit service: every organization's trail
 	AuditSigning // the private key that signs the trails' checkpoints
+	Keys         // a keys database, and the keeper's root keys
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -120,6 +123,8 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	c.NotifyURL = getenv("NOTIFY_URL")
 	c.AuditURL = getenv("AUDIT_URL")
 	c.AuditKey = getenv("AUDIT_SIGNING_KEY")
+	c.KeysURL = getenv("KEYS_DATABASE_URL")
+	c.RootKeys = getenv("ROOT_KEYS")
 	c.ClickHouseURL = getenv("CLICKHOUSE_URL")
 	c.ClickHouseOwner = getenv("CLICKHOUSE_OWNER_URL")
 	c.TemporalAddr = getenv("TEMPORAL_ADDR")
@@ -222,6 +227,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.MeteringURL = or(c.MeteringURL, "http://localhost:8085")
 		c.NotifyURL = or(c.NotifyURL, "http://localhost:8086")
 		c.AuditURL = or(c.AuditURL, "http://localhost:8087")
+		c.KeysURL = or(c.KeysURL, devURL(service+"_keys", "app"))
+		// A root key for laptops only. It's in the source code, so it protects nothing.
+		c.RootKeys = or(c.RootKeys, "r1:YSByb290IGtleSBmb3IgbGFwdG9wcywgbm90IHByb2Q=")
 		// The service logs in as its own user, and migrations as pulse, which owns the tables.
 		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/pulse")
 		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/pulse")
@@ -269,6 +277,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.ClickHouseURL == "" && slices.Contains(needs, ClickHouse) {
 			errs = append(errs, errors.New("CLICKHOUSE_URL is required in prod"))
+		}
+		if slices.Contains(needs, Keys) && (c.KeysURL == "" || c.RootKeys == "") {
+			errs = append(errs, errors.New("KEYS_DATABASE_URL and ROOT_KEYS are required in prod"))
 		}
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dev-marker/pulse/internal/notify"
+	"github.com/dev-marker/pulse/internal/platform/crypt"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 	"github.com/dev-marker/pulse/internal/platform/webhook"
@@ -45,6 +46,7 @@ type Schedule struct {
 // one, and each claims its own deliveries.
 type Sender struct {
 	db     *pgxpool.Pool
+	keys   *crypt.Keys
 	client *http.Client
 	plan   Schedule
 	log    *slog.Logger
@@ -52,7 +54,9 @@ type Sender struct {
 
 // NewSender returns a Sender that finds what's due in db, and connects only
 // where guard allows.
-func NewSender(db *pgxpool.Pool, guard *egress.Guard, plan Schedule, log *slog.Logger) *Sender {
+func NewSender(
+	db *pgxpool.Pool, keys *crypt.Keys, guard *egress.Guard, plan Schedule, log *slog.Logger,
+) *Sender {
 	transport := &http.Transport{
 		DialContext:            guard.Dialer(5 * time.Second).DialContext,
 		TLSHandshakeTimeout:    5 * time.Second,
@@ -67,7 +71,7 @@ func NewSender(db *pgxpool.Pool, guard *egress.Guard, plan Schedule, log *slog.L
 		// is an answer like any other, and it isn't a 2xx.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &Sender{db: db, client: client, plan: plan, log: log}
+	return &Sender{db: db, keys: keys, client: client, plan: plan, log: log}
 }
 
 // Run sends until ctx is done. Four times a second it claims as many due
@@ -151,7 +155,18 @@ type delivery struct {
 	Attempts              int
 	Body                  []byte
 	URL                   string
-	Secrets               []string
+	Secrets               []string // what it's signed with: opened only now, and never stored
+	FailingSince          *time.Time
+}
+
+// stored is a delivery as its row has it: the secrets still sealed.
+type stored struct {
+	ID, Message, Endpoint uuid.UUID
+	Attempts              int
+	Body                  []byte
+	URL                   string
+	Secret                string
+	Old                   *string // the secret before a rotation, while it still signs
 	FailingSince          *time.Time
 }
 
@@ -177,10 +192,10 @@ func (s *Sender) attempt(ctx context.Context, id uuid.UUID) {
 
 // load reads a delivery that's waiting, with its message and endpoint.
 func (s *Sender) load(ctx context.Context, id uuid.UUID) (delivery, error) {
-	var d delivery
+	var r stored
 	err := tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		const get = `SELECT d.id, d.message_id, d.endpoint_id, d.attempts, m.body, e.url,
-				array_remove(ARRAY[e.secret, CASE WHEN e.old_until > now() THEN e.old_secret END], NULL),
+				e.secret_sealed, CASE WHEN e.old_until > now() THEN e.old_secret_sealed END,
 				e.failing_since
 			FROM webhook_deliveries d
 			JOIN webhook_messages m ON m.id = d.message_id
@@ -188,14 +203,40 @@ func (s *Sender) load(ctx context.Context, id uuid.UUID) (delivery, error) {
 			WHERE d.id = $1 AND d.status = 'pending' AND e.disabled_at IS NULL`
 		rows, _ := tx.Query(ctx, get, id)
 		var err error
-		d, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[delivery])
+		r, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[stored])
 		if errors.Is(err, pgx.ErrNoRows) {
 			_, err = tx.Exec(ctx, "DELETE FROM webhook_queue WHERE delivery_id = $1", id)
 			return errors.Join(errGone, err)
 		}
 		return err
 	})
-	return d, err
+	if err != nil {
+		return delivery{}, err
+	}
+	return s.unseal(ctx, r)
+}
+
+// unseal opens a delivery's secrets just before it's signed. They live in
+// memory for one attempt, and never reach the log.
+func (s *Sender) unseal(ctx context.Context, r stored) (delivery, error) {
+	d := delivery{
+		ID: r.ID, Message: r.Message, Endpoint: r.Endpoint, Attempts: r.Attempts,
+		Body: r.Body, URL: r.URL, FailingSince: r.FailingSince,
+	}
+	org, _ := tenant.From(ctx)
+	secret, err := s.keys.Open(ctx, secretOf(org, r.Endpoint), r.Secret)
+	if err != nil {
+		return d, err
+	}
+	d.Secrets = append(d.Secrets, secret)
+	if r.Old != nil {
+		old, err := s.keys.Open(ctx, oldSecretOf(org, r.Endpoint), *r.Old)
+		if err != nil {
+			return d, err
+		}
+		d.Secrets = append(d.Secrets, old)
+	}
+	return d, nil
 }
 
 // result is how one attempt went.

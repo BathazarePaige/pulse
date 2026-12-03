@@ -22,6 +22,8 @@ import (
 	webhooksv1 "github.com/dev-marker/pulse/gen/pulse/webhooks/v1"
 	"github.com/dev-marker/pulse/internal/notify/migrations"
 	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/crypt"
+	"github.com/dev-marker/pulse/internal/platform/crypt/crypttest"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
@@ -80,11 +82,16 @@ func addEndpoint(
 ) (string, string) {
 	t.Helper()
 	req := &webhooksv1.CreateEndpointRequest{Url: url, Types: types}
-	res, err := NewHandler(db, true, time.Minute).CreateEndpoint(ctx, req)
+	res, err := NewHandler(db, keys(t), true, time.Minute).CreateEndpoint(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return res.GetEndpoint().GetId(), res.GetSecret()
+}
+
+// keys are notify's data keys, in its real keys database.
+func keys(t *testing.T) *crypt.Keys {
+	return crypttest.Keys(t, "notify")
 }
 
 // query is one value, read as org.
@@ -160,7 +167,7 @@ func serve(t *testing.T, db *pgxpool.Pool, rc http.Handler, plan Schedule) (*Sen
 	srv := httptest.NewServer(rc)
 	t.Cleanup(srv.Close)
 	guard := egress.New(netip.MustParseAddrPort(srv.Listener.Addr().String()))
-	return NewSender(db, guard, plan, discard), srv.URL
+	return NewSender(db, keys(t), guard, plan, discard), srv.URL
 }
 
 var plan = Schedule{
@@ -290,7 +297,7 @@ func TestResend(t *testing.T) {
 	round(t, s)
 	msg := query[uuid.UUID](t, ctx, db, "SELECT id FROM webhook_messages WHERE tenant_id = $1", org)
 	req := &webhooksv1.ResendRequest{EndpointId: id, MessageId: msg.String()}
-	if _, err := NewHandler(db, true, time.Minute).Resend(ctx, req); err != nil {
+	if _, err := NewHandler(db, keys(t), true, time.Minute).Resend(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	round(t, s)
@@ -312,7 +319,7 @@ func TestRecover(t *testing.T) {
 	handle(t, db, "notify-webhooks", Handle, down(t, org))
 	handle(t, db, "notify-webhooks", Handle, down(t, org))
 	round(t, s) // a 410: all three fail, and the endpoint is off
-	h := NewHandler(db, true, time.Minute)
+	h := NewHandler(db, keys(t), true, time.Minute)
 	if _, err := h.EnableEndpoint(ctx, &webhooksv1.EnableEndpointRequest{Id: id}); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +337,8 @@ func TestRotationSignsWithBoth(t *testing.T) {
 	rc := &receiver{}
 	s, url := serve(t, db, rc, plan)
 	id, old := addEndpoint(t, ctx, db, url)
-	res, err := NewHandler(db, true, time.Minute).RotateSecret(ctx, &webhooksv1.RotateSecretRequest{Id: id})
+	h := NewHandler(db, keys(t), true, time.Minute)
+	res, err := h.RotateSecret(ctx, &webhooksv1.RotateSecretRequest{Id: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +377,7 @@ func TestInsideAddressIsRefused(t *testing.T) {
 	rc := &receiver{}
 	srv := httptest.NewServer(rc)
 	defer srv.Close()
-	s := NewSender(db, egress.New(), plan, discard)
+	s := NewSender(db, keys(t), egress.New(), plan, discard)
 	addEndpoint(t, ctx, db, srv.URL)
 	handle(t, db, "notify-webhooks", Handle, down(t, org))
 	round(t, s)

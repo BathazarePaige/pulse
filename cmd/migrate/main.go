@@ -20,6 +20,7 @@ import (
 	notify "github.com/dev-marker/pulse/internal/notify/migrations"
 	"github.com/dev-marker/pulse/internal/platform/clickhouse"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	keys "github.com/dev-marker/pulse/internal/platform/crypt/migrations"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 )
 
@@ -32,6 +33,9 @@ var migrations = map[string]fs.FS{
 	"entitlements": entitlements.FS,
 	"metering":     meteringpg.FS,
 	"audit":        audit.FS,
+	// The keys databases of the services that seal secrets: one schema for both.
+	"identity_keys": keys.FS,
+	"notify_keys":   keys.FS,
 }
 
 // analytics is the schema of every service that keeps its data in ClickHouse.

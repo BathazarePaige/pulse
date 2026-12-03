@@ -17,10 +17,11 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// The two workflows a row in workflow_starts can ask for.
+// The workflows a row in workflow_starts can ask for.
 const (
 	onboarding  = "onboarding"
 	offboarding = "offboarding"
+	erase       = "erasure"
 )
 
 // Lifetimes is how long a tenant's workflows give things. It's configuration:
@@ -95,6 +96,19 @@ func (s *Starter) Round(ctx context.Context) error {
 
 // start starts one workflow. One that's running already counts as started.
 func (s *Starter) start(ctx context.Context, row db.WorkflowStart) error {
+	if row.Workflow == erase {
+		// An erasure is given the organization's ID and nothing else. It runs
+		// once, and only a failed one may run again.
+		opts := client.StartWorkflowOptions{
+			ID: tenancy.ErasureID(row.OrganizationID), TaskQueue: tenancy.Queue,
+			WorkflowIDReusePolicy: enums.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY,
+		}
+		_, err := s.flows.ExecuteWorkflow(ctx, opts, Erasure, row.OrganizationID)
+		if started := new(serviceerror.WorkflowExecutionAlreadyStarted); errors.As(err, &started) {
+			return nil
+		}
+		return err
+	}
 	org, err := s.store.Org(ctx, row.OrganizationID)
 	if err != nil {
 		return err

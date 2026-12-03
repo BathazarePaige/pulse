@@ -37,36 +37,37 @@ func (q *Queries) ConfirmTOTP(ctx context.Context, userID uuid.UUID) error {
 }
 
 const getTOTP = `-- name: GetTOTP :one
-SELECT secret, confirmed_at FROM totp_secrets WHERE user_id = $1
+SELECT secret_sealed, confirmed_at FROM totp_secrets WHERE user_id = $1
 `
 
 type GetTOTPRow struct {
-	Secret      string
-	ConfirmedAt *time.Time
+	SecretSealed string
+	ConfirmedAt  *time.Time
 }
 
 func (q *Queries) GetTOTP(ctx context.Context, userID uuid.UUID) (GetTOTPRow, error) {
 	row := q.db.QueryRow(ctx, getTOTP, userID)
 	var i GetTOTPRow
-	err := row.Scan(&i.Secret, &i.ConfirmedAt)
+	err := row.Scan(&i.SecretSealed, &i.ConfirmedAt)
 	return i, err
 }
 
 const startTOTP = `-- name: StartTOTP :execrows
-INSERT INTO totp_secrets (user_id, secret)
+INSERT INTO totp_secrets (user_id, secret_sealed)
 VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, last_step = 0, created_at = now()
+ON CONFLICT (user_id) DO UPDATE
+SET secret_sealed = excluded.secret_sealed, last_step = 0, created_at = now()
 WHERE totp_secrets.confirmed_at IS NULL
 `
 
 type StartTOTPParams struct {
-	UserID uuid.UUID
-	Secret string
+	UserID       uuid.UUID
+	SecretSealed string
 }
 
 // A new secret replaces one that was never confirmed. A confirmed one stays.
 func (q *Queries) StartTOTP(ctx context.Context, arg StartTOTPParams) (int64, error) {
-	result, err := q.db.Exec(ctx, startTOTP, arg.UserID, arg.Secret)
+	result, err := q.db.Exec(ctx, startTOTP, arg.UserID, arg.SecretSealed)
 	if err != nil {
 		return 0, err
 	}

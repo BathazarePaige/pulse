@@ -21,7 +21,7 @@ import (
 func TestEveryCallNeedsAToken(t *testing.T) {
 	srv := server.New(discard)
 	opts := rpc.HandlerOptions(discard, authn.NewVerifier(authn.Keys{}))
-	Mount(srv, NewHandler(nil, false, time.Hour), opts)
+	Mount(srv, NewHandler(nil, nil, false, time.Hour), opts)
 	rpctest.RequireToken(t, srv, "pulse.webhooks.v1")
 }
 
@@ -31,7 +31,7 @@ func TestPermissionMatrix(t *testing.T) {
 	srv := server.New(discard)
 	db := pgtest.Open(t, "notify", migrations.FS)
 	opts := rpc.HandlerOptions(discard, authn.NewVerifier(signer.Keys()))
-	Mount(srv, NewHandler(db, false, time.Hour), opts)
+	Mount(srv, NewHandler(db, keys(t), false, time.Hour), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.webhooks.v1")
 }
 
@@ -52,7 +52,7 @@ func TestEndpointURLs(t *testing.T) {
 	}
 	for _, c := range cases {
 		req := &webhooksv1.CreateEndpointRequest{Url: c.url}
-		_, err := NewHandler(db, c.http, time.Hour).CreateEndpoint(ctx, req)
+		_, err := NewHandler(db, keys(t), c.http, time.Hour).CreateEndpoint(ctx, req)
 		if connect.CodeOf(err) != c.want && !(err == nil && c.want == 0) {
 			t.Errorf("%s: got %v", c.url, err)
 		}
@@ -62,8 +62,8 @@ func TestEndpointURLs(t *testing.T) {
 // Every tenant table keeps tenants apart.
 func TestTablesDoNotLeak(t *testing.T) {
 	db := pgtest.Open(t, "notify", migrations.FS)
-	e := `INSERT INTO webhook_endpoints (tenant_id, url, secret)
-		VALUES ($1, 'https://a.test', 'whsec_') RETURNING id`
+	e := `INSERT INTO webhook_endpoints (tenant_id, url, secret_sealed)
+		VALUES ($1, 'https://a.test', 's1:1:c2VhbGVk') RETURNING id`
 	m := `INSERT INTO webhook_messages (tenant_id, type, body)
 		VALUES ($1, 'monitor.down', '{}') RETURNING id`
 	d := `INSERT INTO webhook_deliveries (tenant_id, message_id, endpoint_id)

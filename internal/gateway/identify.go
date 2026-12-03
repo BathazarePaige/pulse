@@ -153,9 +153,11 @@ var states = map[string]standing{
 	"suspended": {routes(append(bill, "POST /v1/organization/close")...), paymentRequired,
 		"suspended until the open invoice is paid", 0},
 	"closing": {routes(), accountClosed, "it's closing", 0},
-	"closed": {routes(append(bill, "POST /v1/organization/reopen")...), accountClosed,
-		"it's closed: an owner can bring it back while it's kept", 0},
+	// While it's kept, an owner can still bring it back, or take its trail with them.
+	"closed": {routes(append(bill, "POST /v1/organization/reopen", "GET /v1/audit/export")...),
+		accountClosed, "it's closed: an owner can bring it back while it's kept", 0},
 	"expired": {routes(), accountClosed, "it's closed, and no longer kept", 0},
+	"erased":  {routes(), accountClosed, "it's been erased", 0},
 	"failed":  {routes(), accountClosed, "its setup couldn't finish, and was undone", 0},
 }
 

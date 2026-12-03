@@ -38,6 +38,12 @@ type EmailToken struct {
 	ExpiresAt time.Time
 }
 
+type Erasure struct {
+	OrganizationID uuid.UUID
+	FinishedAt     time.Time
+	Report         []byte
+}
+
 type Invitation struct {
 	ID        uuid.UUID
 	TenantID  uuid.UUID
@@ -125,15 +131,15 @@ type Session struct {
 }
 
 type SsoConnection struct {
-	ID            uuid.UUID
-	TenantID      uuid.UUID
-	Issuer        string
-	ClientID      string
-	ClientSecret  string
-	DefaultRole   *string
-	DefaultRoleID *uuid.UUID
-	Enforced      bool
-	CreatedAt     time.Time
+	ID                 uuid.UUID
+	TenantID           uuid.UUID
+	Issuer             string
+	ClientID           string
+	DefaultRole        *string
+	DefaultRoleID      *uuid.UUID
+	Enforced           bool
+	CreatedAt          time.Time
+	ClientSecretSealed string
 }
 
 type SsoIdentity struct {
@@ -146,11 +152,11 @@ type SsoIdentity struct {
 }
 
 type TotpSecret struct {
-	UserID      uuid.UUID
-	Secret      string
-	ConfirmedAt *time.Time
-	LastStep    int64
-	CreatedAt   time.Time
+	UserID       uuid.UUID
+	ConfirmedAt  *time.Time
+	LastStep     int64
+	CreatedAt    time.Time
+	SecretSealed string
 }
 
 type User struct {

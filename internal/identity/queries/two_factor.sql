@@ -1,12 +1,13 @@
 -- name: StartTOTP :execrows
 -- A new secret replaces one that was never confirmed. A confirmed one stays.
-INSERT INTO totp_secrets (user_id, secret)
+INSERT INTO totp_secrets (user_id, secret_sealed)
 VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, last_step = 0, created_at = now()
+ON CONFLICT (user_id) DO UPDATE
+SET secret_sealed = excluded.secret_sealed, last_step = 0, created_at = now()
 WHERE totp_secrets.confirmed_at IS NULL;
 
 -- name: GetTOTP :one
-SELECT secret, confirmed_at FROM totp_secrets WHERE user_id = $1;
+SELECT secret_sealed, confirmed_at FROM totp_secrets WHERE user_id = $1;
 
 -- name: UseTOTPStep :execrows
 -- A step only goes up. The same code again, or an older one, changes no row.

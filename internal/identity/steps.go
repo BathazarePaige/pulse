@@ -29,10 +29,15 @@ func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.Activate: s.Activate, tenancy.Fail: s.Fail, tenancy.Closing: s.Closing,
 		tenancy.SignOut: s.SignOut, tenancy.Close: s.Close, tenancy.Reopen: s.Reopen,
-		tenancy.Expire: s.Expire,
+		tenancy.Expire: s.Expire, tenancy.DestroyIdentityKeys: s.DestroyKeys,
+		tenancy.EraseIdentity: s.Erase, tenancy.Erased: s.Erased,
+		tenancy.Organizations: s.Organizations, tenancy.SealIdentity: s.Seal,
+		tenancy.SealPeople: s.SealPeople,
 	})
 	w.RegisterWorkflow(Onboarding)
 	w.RegisterWorkflow(Offboarding)
+	w.RegisterWorkflow(Erasure)
+	w.RegisterWorkflow(Seal)
 }
 
 // Activate is the last step of a setup: everything is ready.
@@ -67,10 +72,16 @@ func (s *Steps) Reopen(ctx context.Context, org tenancy.Org) error {
 	return s.move(ctx, org, Active, "brought back by an owner", nil)
 }
 
-// Expire is the end of the grace period. Nothing is deleted here: deleting a
-// tenant's data for good is a job of its own, and this is the moment it's due.
+// Expire is the end of the grace period. Nothing is deleted here: the
+// organization's erasure is a workflow of its own, and this step starts it,
+// in the same transaction as the move.
 func (s *Steps) Expire(ctx context.Context, org tenancy.Org) error {
-	return s.move(ctx, org, Expired, "its grace period ended: its data is due for deletion", nil)
+	ctx = audit.AsPulse(ctx, "lifecycle")
+	err := s.store.Expire(ctx, org.ID, "its grace period ended: it's erased now", time.Now())
+	if errors.Is(err, ErrMove) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "move", err)
+	}
+	return err
 }
 
 // move makes a move. One the table doesn't have is final: trying again can't

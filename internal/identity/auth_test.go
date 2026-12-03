@@ -17,6 +17,7 @@ import (
 	notifyv1 "github.com/dev-marker/pulse/gen/pulse/notify/v1"
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/identity/password"
+	"github.com/dev-marker/pulse/internal/platform/crypt/crypttest"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/redis/redistest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -65,7 +66,7 @@ func (o *outbox) messages(n int) []string {
 // the mail it sends.
 func newAuth(t *testing.T) (*AuthHandler, *outbox) {
 	t.Helper()
-	store := NewPostgresStore(pgtest.Open(t, "identity", migrations.FS))
+	store := NewPostgresStore(pgtest.Open(t, "identity", migrations.FS), crypttest.Keys(t, "identity"))
 	stash := NewStash(redistest.Open(t))
 	mail := &outbox{}
 	log := slog.New(slog.DiscardHandler)

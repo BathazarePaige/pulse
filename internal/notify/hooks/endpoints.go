@@ -16,6 +16,7 @@ import (
 	webhooksv1 "github.com/dev-marker/pulse/gen/pulse/webhooks/v1"
 	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
 	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/crypt"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/server"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -25,13 +26,14 @@ import (
 // Handler serves WebhookService, the contract in webhooks.proto.
 type Handler struct {
 	db      *pgxpool.Pool
+	keys    *crypt.Keys   // notify's data keys, which seal every endpoint's secret
 	http    bool          // plain http:// endpoints are allowed: on a laptop only
 	overlap time.Duration // how long a rotated secret still signs
 }
 
 // NewHandler returns a Handler on db. http allows endpoints without TLS.
-func NewHandler(db *pgxpool.Pool, http bool, overlap time.Duration) *Handler {
-	return &Handler{db: db, http: http, overlap: overlap}
+func NewHandler(db *pgxpool.Pool, keys *crypt.Keys, http bool, overlap time.Duration) *Handler {
+	return &Handler{db: db, keys: keys, http: http, overlap: overlap}
 }
 
 // Mount serves the handler on srv, behind the kit's options.
@@ -73,10 +75,14 @@ func (h *Handler) CreateEndpoint(
 	secret := webhook.NewSecret()
 	var e endpoint
 	err := h.inTx(ctx, func(tx pgx.Tx, org uuid.UUID) error {
-		const add = `INSERT INTO webhook_endpoints (tenant_id, url, description, types, secret)
-			VALUES ($1, $2, $3, $4, $5) RETURNING ` + columns
-		var err error
-		e, err = one(tx.Query(ctx, add, org, req.GetUrl(), req.GetDescription(), types(req), secret))
+		id := uuid.NewV7()
+		sealed, err := h.keys.Seal(ctx, secretOf(org, id), secret)
+		if err != nil {
+			return err
+		}
+		const add = `INSERT INTO webhook_endpoints (id, tenant_id, url, description, types, secret_sealed)
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING ` + columns
+		e, err = one(tx.Query(ctx, add, id, org, req.GetUrl(), req.GetDescription(), types(req), sealed))
 		if err != nil {
 			return err
 		}
@@ -157,8 +163,12 @@ func (h *Handler) GetSecret(
 		if err != nil {
 			return err
 		}
-		const get = "SELECT secret FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2"
-		if err := found(tx.QueryRow(ctx, get, org, id).Scan(&secret)); err != nil {
+		var sealed string
+		const get = "SELECT secret_sealed FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2"
+		if err := found(tx.QueryRow(ctx, get, org, id).Scan(&sealed)); err != nil {
+			return err
+		}
+		if secret, err = h.keys.Open(ctx, secretOf(org, id), sealed); err != nil {
 			return err
 		}
 		// Who has seen a secret is worth knowing. The secret itself never is.
@@ -181,11 +191,30 @@ func (h *Handler) RotateSecret(
 		if err != nil {
 			return err
 		}
+		var sealed string
+		const get = "SELECT secret_sealed FROM webhook_endpoints WHERE tenant_id = $1 AND id = $2 FOR UPDATE"
+		if err := found(tx.QueryRow(ctx, get, org, id).Scan(&sealed)); err != nil {
+			return err
+		}
+		// The column is sealed in with the value, so the old secret can't just
+		// be copied across. It's opened, and sealed again as the old one.
+		old, err := h.keys.Open(ctx, secretOf(org, id), sealed)
+		if err != nil {
+			return err
+		}
+		oldSealed, err := h.keys.Seal(ctx, oldSecretOf(org, id), old)
+		if err != nil {
+			return err
+		}
+		newSealed, err := h.keys.Seal(ctx, secretOf(org, id), secret)
+		if err != nil {
+			return err
+		}
 		const rotate = `UPDATE webhook_endpoints
-			SET old_secret = secret, old_until = now() + $3 * interval '1 second', secret = $4,
-				updated_at = now()
+			SET secret_sealed = $3, old_secret_sealed = $4,
+				old_until = now() + $5 * interval '1 second', updated_at = now()
 			WHERE tenant_id = $1 AND id = $2 RETURNING old_until`
-		err = found(tx.QueryRow(ctx, rotate, org, id, h.overlap.Seconds(), secret).Scan(&until))
+		err = tx.QueryRow(ctx, rotate, org, id, newSealed, oldSealed, h.overlap.Seconds()).Scan(&until)
 		if err != nil {
 			return err
 		}
@@ -193,6 +222,15 @@ func (h *Handler) RotateSecret(
 		return audit.Record(ctx, tx, events.NotifyAudit, "webhook_secret.rotated", rotated)
 	})
 	return &webhooksv1.RotateSecretResponse{Secret: secret, OldUntil: timestamppb.New(until)}, err
+}
+
+// secretOf and oldSecretOf are where an endpoint's two secrets are sealed.
+func secretOf(org, id uuid.UUID) crypt.Field {
+	return crypt.Field{Tenant: org, Table: "webhook_endpoints", Column: "secret", Row: id.String()}
+}
+
+func oldSecretOf(org, id uuid.UUID) crypt.Field {
+	return crypt.Field{Tenant: org, Table: "webhook_endpoints", Column: "old_secret", Row: id.String()}
 }
 
 // endpoint is a row of webhook_endpoints, without its secrets.

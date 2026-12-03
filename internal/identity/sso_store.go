@@ -35,9 +35,13 @@ var (
 // Requiring it logs everybody out who isn't an owner.
 func (s *PostgresStore) SetSSO(ctx context.Context, c SSOConnection) error {
 	return s.inTenantTx(ctx, func(tx pgx.Tx, q *db.Queries, org uuid.UUID) error {
+		sealed, err := s.keys.Seal(ctx, clientSecretOf(org), c.ClientSecret)
+		if err != nil {
+			return err
+		}
 		name, roleID := c.DefaultRole.columns()
-		err := q.SetSSOConnection(ctx, db.SetSSOConnectionParams{
-			TenantID: org, Issuer: c.Issuer, ClientID: c.ClientID, ClientSecret: c.ClientSecret,
+		err = q.SetSSOConnection(ctx, db.SetSSOConnectionParams{
+			TenantID: org, Issuer: c.Issuer, ClientID: c.ClientID, ClientSecretSealed: sealed,
 			DefaultRole: name, DefaultRoleID: roleID, Enforced: c.Enforced,
 		})
 		if err != nil {
@@ -60,8 +64,12 @@ func (s *PostgresStore) SSO(ctx context.Context) (SSOConnection, error) {
 	var c SSOConnection
 	err := s.inTenant(ctx, func(q *db.Queries, org uuid.UUID) error {
 		row, err := q.GetSSOConnection(ctx, org)
+		if err != nil {
+			return err
+		}
+		secret, err := s.keys.Open(ctx, clientSecretOf(org), row.ClientSecretSealed)
 		c = SSOConnection{
-			Issuer: row.Issuer, ClientID: row.ClientID, ClientSecret: row.ClientSecret,
+			Issuer: row.Issuer, ClientID: row.ClientID, ClientSecret: secret,
 			Enforced: row.Enforced,
 			DefaultRole: Role{
 				ID: row.DefaultRoleID, Name: row.DefaultRole,

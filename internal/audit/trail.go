@@ -53,6 +53,12 @@ func party(p *auditv1.Party) chain.Party {
 
 // Append adds an entry to the end of its organization's chain, inside tx.
 func Append(ctx context.Context, tx pgx.Tx, org uuid.UUID, e chain.Entry) error {
+	// An entry that arrives after its organization was erased has no trail to join.
+	var erased bool
+	const gone = "SELECT EXISTS (SELECT 1 FROM erased_trails WHERE tenant_id = $1)"
+	if err := tx.QueryRow(ctx, gone, org).Scan(&erased); err != nil || erased {
+		return err
+	}
 	// The first entry of a trail starts its head, after nothing.
 	const start = `INSERT INTO heads (tenant_id, seq, hash) VALUES ($1, 0, $2)
 		ON CONFLICT (tenant_id) DO NOTHING`

@@ -12,6 +12,7 @@ import (
 	"github.com/dev-marker/pulse/internal/audit"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
@@ -28,7 +29,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("audit", ":8087", os.Getenv,
-		config.Database, config.NATS, config.JWKS, config.AuditSigning)
+		config.Database, config.NATS, config.JWKS, config.AuditSigning, config.Temporal)
 	if err != nil {
 		return err
 	}
@@ -70,6 +71,13 @@ func run() error {
 	jobs := audit.NewJobs(store, log)
 	srv.Go("verify", jobs.Verify(cfg.VerifyEvery))
 	srv.Go("checkpoints", jobs.Checkpoints(cfg.SignEvery))
+	// Audit's step of a tenant's erasure.
+	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
+	if err != nil {
+		return err
+	}
+	defer flows.Close()
+	srv.Go("worker", durable.Worker(flows, "audit", audit.NewSteps(store).Register))
 
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	audit.Mount(srv, audit.NewHandler(store), rpc.HandlerOptions(log, tokens))

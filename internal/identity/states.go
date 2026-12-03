@@ -29,6 +29,7 @@ const (
 	Closed    State = "closed"     // closed and kept: an owner can bring it back
 	Expired   State = "expired"    // kept long enough: its data is due for deletion
 	Failed    State = "failed"     // its setup couldn't finish, and was undone
+	Erased    State = "erased"     // deleted for good: a tombstone, and the report of what went
 )
 
 // moves is every move an organization can make. Anything else is a bug, or
@@ -39,6 +40,7 @@ var moves = map[State][]State{
 	Suspended: {Active, Closing},
 	Closing:   {Closed},
 	Closed:    {Active, Expired},
+	Expired:   {Erased},
 }
 
 // ErrMove is a move that isn't in the table.
@@ -114,6 +116,20 @@ func (s *PostgresStore) move(
 var became = map[State]string{
 	Active: "activated", Suspended: "suspended", Closing: "closing", Closed: "closed",
 	Expired: "expired", Failed: "setup_failed",
+}
+
+// Expire moves an organization to expired, and writes down that its erasure
+// must start, in the same transaction.
+func (s *PostgresStore) Expire(ctx context.Context, org uuid.UUID, why string, at time.Time) error {
+	return tenant.InTx(tenant.With(ctx, org), s.db, func(tx pgx.Tx) error {
+		moved, err := s.move(ctx, tx, org, Expired, why, at, nil)
+		if err != nil || !moved {
+			return err
+		}
+		return s.q.WithTx(tx).AddWorkflowStart(ctx, db.AddWorkflowStartParams{
+			OrganizationID: org, Workflow: erase, Reason: why,
+		})
+	})
 }
 
 // Standing is the handler for billing's word on an organization: suspended for

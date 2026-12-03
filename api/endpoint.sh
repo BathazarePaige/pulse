@@ -1,6 +1,5 @@
 #!/bin/sh
-# Gives the organization with the ID $1 a webhook endpoint at $2, written
-# straight into notify's database, with a secret of its own.
-secret="whsec_$(openssl rand -base64 24)"
-docker compose exec -T postgres psql -q -U pulse -d notify -c \
-    "INSERT INTO webhook_endpoints (tenant_id, url, secret) VALUES ('$1', '$2', '$secret')"
+# Gives the organization with the slug $1 a webhook endpoint at $2, through
+# the API, as whoever logged in to it last with login.sh. It prints the
+# endpoint's ID: the secret is sealed on its way in.
+curl -sf -b "tmp/$1.jar" --json "{\"url\": \"$2\"}" localhost:8080/v1/webhook-endpoints | jq -r .endpoint.id
