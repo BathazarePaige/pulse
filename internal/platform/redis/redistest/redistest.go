@@ -12,7 +12,7 @@ import (
 
 // Open returns a client for the Redis that Compose runs. Without Redis it skips
 // the test, and says why.
-func Open(t *testing.T) *goredis.Client {
+func Open(t testing.TB) *goredis.Client {
 	t.Helper()
 	cfg, err := config.Load("test", "", func(string) string { return "" })
 	if err != nil {

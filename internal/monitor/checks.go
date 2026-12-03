@@ -22,6 +22,7 @@ import (
 type Check struct {
 	ID        uuid.UUID
 	MonitorID uuid.UUID
+	Skipped   bool // the turn wasn't checked: the Error says why
 	probe.Result
 }
 
@@ -91,6 +92,21 @@ func (s *Store) Record(
 	return check, err
 }
 
+// Skip records a turn we didn't check, and why. It's in the list of checks,
+// and it changes nothing else: not the status, and not the usage.
+func (s *Store) Skip(ctx context.Context, monitorID uuid.UUID, due time.Time, why string) error {
+	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
+		org, _ := tenant.From(ctx)
+		q := s.q.WithTx(tx)
+		turn := db.SkipTurnParams{TenantID: org, MonitorID: monitorID, DueAt: &due, Error: why}
+		if err := q.SkipTurn(ctx, turn); err != nil {
+			return err
+		}
+		// Skipped is done: the turn no longer counts as in flight.
+		return q.TurnDone(ctx, db.TurnDoneParams{MonitorID: monitorID, ClaimedTurn: &due})
+	})
+}
+
 // announce adds an event when a check changed what we know about a monitor:
 // down, when it wasn't down before, and up, when it was down. A first check
 // that finds everything fine is no news.
@@ -126,7 +142,7 @@ func (s *Store) Checks(ctx context.Context, monitorID uuid.UUID, limit int) ([]C
 
 func checkFromRow(row db.CheckResult) Check {
 	us := func(n int32) time.Duration { return time.Duration(n) * time.Microsecond }
-	return Check{ID: row.ID, MonitorID: row.MonitorID, Result: probe.Result{
+	return Check{ID: row.ID, MonitorID: row.MonitorID, Skipped: row.Skipped, Result: probe.Result{
 		StartedAt: row.StartedAt, Method: row.Method, Up: row.Up, StatusCode: int(row.StatusCode),
 		Error: row.Error, RemoteAddr: row.RemoteAddress,
 		Timings: probe.Timings{
@@ -196,6 +212,6 @@ func checkToProto(c Check) *monitorv1.Check {
 		Id: c.ID.String(), MonitorId: c.MonitorID.String(), StartedAt: timestamppb.New(c.StartedAt),
 		Up: c.Up, StatusCode: int32(c.StatusCode), Error: c.Error, RemoteAddress: c.RemoteAddr,
 		Dns: durationpb.New(c.DNS), Connect: durationpb.New(c.Connect), Tls: durationpb.New(c.TLS),
-		FirstByte: durationpb.New(c.FirstByte), Total: durationpb.New(c.Total),
+		FirstByte: durationpb.New(c.FirstByte), Total: durationpb.New(c.Total), Skipped: c.Skipped,
 	}
 }

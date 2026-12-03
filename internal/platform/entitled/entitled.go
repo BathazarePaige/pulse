@@ -27,6 +27,9 @@ const (
 	Members        = "members"              // how many people on the team
 	ChecksInFlight = "checks_in_flight"     // how many of its checks may run at once
 	SSO            = "sso"                  // single sign-on
+
+	ChecksPerPeriod = "checks_per_period" // checks a billing period includes
+	ChecksOverage   = "checks_overage"    // past them, checks run and are billed
 )
 
 const (

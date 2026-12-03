@@ -14,6 +14,7 @@ import (
 	entitlements "github.com/dev-marker/pulse/internal/entitlements/migrations"
 	identity "github.com/dev-marker/pulse/internal/identity/migrations"
 	metering "github.com/dev-marker/pulse/internal/metering/migrations"
+	meteringpg "github.com/dev-marker/pulse/internal/metering/pgmigrations"
 	monitor "github.com/dev-marker/pulse/internal/monitor/migrations"
 	notify "github.com/dev-marker/pulse/internal/notify/migrations"
 	"github.com/dev-marker/pulse/internal/platform/clickhouse"
@@ -28,6 +29,7 @@ var migrations = map[string]fs.FS{
 	"monitor":      monitor.FS,
 	"billing":      billing.FS,
 	"entitlements": entitlements.FS,
+	"metering":     meteringpg.FS,
 }
 
 // analytics is the schema of every service that keeps its data in ClickHouse.
@@ -51,13 +53,20 @@ func run(services []string) error {
 		if err != nil {
 			return err
 		}
-		var applied []string
-		if fsys, ok := migrations[service]; ok {
-			applied, err = postgres.Migrate(ctx, cfg.MigrateURL, fsys)
-		} else if fsys, ok := analytics[service]; ok {
-			applied, err = clickhouse.Migrate(ctx, cfg.ClickHouseOwner, fsys)
-		} else {
+		pg, inPostgres := migrations[service]
+		ch, inClickHouse := analytics[service]
+		if !inPostgres && !inClickHouse {
 			return fmt.Errorf("no migrations for %q", service)
+		}
+		// A service can keep tables in both stores: Postgres goes first.
+		var applied []string
+		if inPostgres {
+			applied, err = postgres.Migrate(ctx, cfg.MigrateURL, pg)
+		}
+		if inClickHouse && err == nil {
+			var more []string
+			more, err = clickhouse.Migrate(ctx, cfg.ClickHouseOwner, ch)
+			applied = append(applied, more...)
 		}
 		for _, name := range applied {
 			fmt.Println(service, "applied", name)

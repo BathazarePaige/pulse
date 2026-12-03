@@ -39,6 +39,9 @@ type Config struct {
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
+	PeriodLength    time.Duration    // billing: a period's length, when it isn't its price's interval
+	QuotaEvery      time.Duration    // metering: how often quota counters are checked against the meter
+	QuotaCloseAfter time.Duration    // metering: how long an ended period waits for late usage
 	Retries         []time.Duration  // billing: after a failed payment, how long until each next try
 	Grace           time.Duration    // billing: from a failed payment until the organization is suspended
 	GiveUp          time.Duration    // billing: from the suspension until the invoice is written off
@@ -107,6 +110,17 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	// Two weeks, unless a demo needs a trial it can watch end.
 	if c.TrialLength, err = time.ParseDuration(or(getenv("TRIAL_LENGTH"), "336h")); err != nil {
 		errs = append(errs, fmt.Errorf("TRIAL_LENGTH: %w", err))
+	}
+	// A period lasts its price's interval: a month, or a year. Only a demo sets this.
+	if c.PeriodLength, err = time.ParseDuration(or(getenv("PERIOD_LENGTH"), "0s")); err != nil {
+		errs = append(errs, fmt.Errorf("PERIOD_LENGTH: %w", err))
+	}
+	// Counters are checked every minute, and a period is billed an hour after it ends.
+	if c.QuotaEvery, err = time.ParseDuration(or(getenv("QUOTA_EVERY"), "1m")); err != nil {
+		errs = append(errs, fmt.Errorf("QUOTA_EVERY: %w", err))
+	}
+	if c.QuotaCloseAfter, err = time.ParseDuration(or(getenv("QUOTA_CLOSE_AFTER"), "1h")); err != nil {
+		errs = append(errs, fmt.Errorf("QUOTA_CLOSE_AFTER: %w", err))
 	}
 	// Try again after three days, four more and a week more. Suspend after three
 	// weeks, and give up a month after that.

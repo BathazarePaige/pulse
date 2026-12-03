@@ -80,6 +80,8 @@ message Check {
   // From the request sent to the first byte of the answer.
   google.protobuf.Duration first_byte = 11;
   google.protobuf.Duration total = 12;
+  // The turn wasn't checked, and error says why.
+  bool skipped = 13;
 }
 
 message CreateMonitorRequest {

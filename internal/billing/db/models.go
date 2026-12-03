@@ -60,6 +60,17 @@ type InvoiceNumber struct {
 	Last int64
 }
 
+type MeterPrice struct {
+	ID        string
+	PlanID    string
+	Meter     string
+	Per       int64
+	Amount    int64
+	Currency  string
+	Active    bool
+	CreatedAt time.Time
+}
+
 type Outbox struct {
 	ID          uuid.UUID
 	TenantID    uuid.UUID
@@ -120,4 +131,17 @@ type Subscription struct {
 	UpdatedAt          time.Time
 	TrialRemindedAt    *time.Time
 	SuspendedAt        *time.Time
+}
+
+type UsageStatement struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Meter       string
+	PeriodStart time.Time
+	PeriodEnd   time.Time
+	Used        int64
+	Included    int64
+	Amount      int64
+	Currency    string
+	CreatedAt   time.Time
 }

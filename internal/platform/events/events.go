@@ -45,6 +45,8 @@ const (
 	MonitorUsage = "pulse.monitor.usage.recorded"
 	NotifyUsage  = "pulse.notify.usage.recorded"
 	Usage        = "pulse.*.usage.recorded" // every service's
+	QuotaReached = "pulse.metering.quota.reached"
+	PeriodClosed = "pulse.metering.period.closed"
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

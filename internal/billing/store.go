@@ -24,15 +24,25 @@ const trialPlan = "pro"
 
 // Store keeps the catalog and the subscriptions in billing's own database.
 type Store struct {
-	db    *pgxpool.Pool
-	q     *db.Queries
-	trial time.Duration
+	db     *pgxpool.Pool
+	q      *db.Queries
+	trial  time.Duration
+	period time.Duration
 }
 
 // NewStore returns a store that runs its queries on pool, and gives every new
-// organization a trial that lasts trial.
-func NewStore(pool *pgxpool.Pool, trial time.Duration) *Store {
-	return &Store{db: pool, q: db.New(pool), trial: trial}
+// organization a trial that lasts trial. A period lasts its price's interval,
+// or period, when that isn't zero: a demo can't wait a month.
+func NewStore(pool *pgxpool.Pool, trial, period time.Duration) *Store {
+	return &Store{db: pool, q: db.New(pool), trial: trial, period: period}
+}
+
+// periodEnd is when a period of price p that starts at t ends.
+func (s *Store) periodEnd(p Price, t time.Time) time.Time {
+	if s.period > 0 {
+		return t.Add(s.period)
+	}
+	return p.Interval.After(t)
 }
 
 // Prices returns every price on offer, cheapest plan first. The catalog is
@@ -104,13 +114,13 @@ func (s *Store) StartTrial(ctx context.Context, tx pgx.Tx, e events.Event) error
 // state, what it owes, and the event that says so commit together.
 func (s *Store) Apply(ctx context.Context, e Event, at time.Time) (Subscription, error) {
 	return s.change(ctx, func(q *db.Queries, sub *Subscription) error {
-		return move(ctx, q, sub, e, at)
+		return s.move(ctx, q, sub, e, at)
 	})
 }
 
 // move moves sub with e, at the moment at. A trial that converts starts its
 // first paid period then, and owes its price.
-func move(ctx context.Context, q *db.Queries, sub *Subscription, e Event, at time.Time) error {
+func (s *Store) move(ctx context.Context, q *db.Queries, sub *Subscription, e Event, at time.Time) error {
 	next, err := Next(sub.State, e)
 	if err != nil {
 		return err
@@ -119,7 +129,7 @@ func move(ctx context.Context, q *db.Queries, sub *Subscription, e Event, at tim
 	if e != TrialConverted || next.Status != Active {
 		return nil
 	}
-	sub.Start, sub.End, sub.TrialEnd = at, sub.Price.Interval.After(at), &at
+	sub.Start, sub.End, sub.TrialEnd = at, s.periodEnd(sub.Price, at), &at
 	what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
 	return owe(ctx, q, *sub, what, sub.Price.Amount)
 }
@@ -227,12 +237,12 @@ func (s *Store) EndTrial(ctx context.Context, at time.Time) (Subscription, error
 		org, _ := tenant.From(ctx)
 		_, err := q.GetCustomer(ctx, org)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return move(ctx, q, sub, TrialExpired, at)
+			return s.move(ctx, q, sub, TrialExpired, at)
 		}
 		if err != nil {
 			return err
 		}
-		return move(ctx, q, sub, TrialConverted, sub.End)
+		return s.move(ctx, q, sub, TrialConverted, sub.End)
 	})
 }
 
@@ -335,7 +345,7 @@ func (s *Store) Renew(ctx context.Context, at time.Time) (Subscription, error) {
 			}
 			sub.Price, sub.NextPriceID = priceFromRow(next), nil
 		}
-		sub.Start, sub.End = sub.End, sub.Price.Interval.After(sub.End)
+		sub.Start, sub.End = sub.End, s.periodEnd(sub.Price, sub.End)
 		what := fmt.Sprintf("%s, %s to %s", sub.Price.PlanName, day(sub.Start), day(sub.End))
 		return owe(ctx, q, *sub, what, sub.Price.Amount)
 	})
@@ -405,5 +415,6 @@ func announce(row db.Subscription, plan string) *billingv1.SubscriptionChanged {
 	return &billingv1.SubscriptionChanged{
 		SubscriptionId: row.ID.String(), PlanId: plan, PriceId: row.PriceID, Status: row.Status,
 		CancelAtPeriodEnd: row.CancelAtPeriodEnd, CurrentPeriodEnd: timestamppb.New(row.CurrentPeriodEnd),
+		CurrentPeriodStart: timestamppb.New(row.CurrentPeriodStart),
 	}
 }

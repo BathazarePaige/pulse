@@ -108,6 +108,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/invoices/{id}", a.identify(a.getInvoice))
 	mux.HandleFunc("GET /v1/entitlements", a.identify(a.getEntitlements))
 	mux.HandleFunc("GET /v1/usage", a.identify(a.getUsage))
+	mux.HandleFunc("GET /v1/quota", a.identify(a.getQuota))
 	mux.HandleFunc("POST /v1/webhooks/payfake", a.anonymous(a.paymentEvent))
 
 	// A request that changes something, and comes from another site, stops here.

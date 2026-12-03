@@ -26,15 +26,16 @@ const (
 // and .canceled. Each one carries the subscription as it is now, so nobody
 // has to call back and ask. No amounts, and nothing about how anybody pays.
 type SubscriptionChanged struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	SubscriptionId    string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
-	PlanId            string                 `protobuf:"bytes,2,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
-	PriceId           string                 `protobuf:"bytes,3,opt,name=price_id,json=priceId,proto3" json:"price_id,omitempty"`
-	Status            string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
-	CancelAtPeriodEnd bool                   `protobuf:"varint,5,opt,name=cancel_at_period_end,json=cancelAtPeriodEnd,proto3" json:"cancel_at_period_end,omitempty"`
-	CurrentPeriodEnd  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=current_period_end,json=currentPeriodEnd,proto3" json:"current_period_end,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	SubscriptionId     string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	PlanId             string                 `protobuf:"bytes,2,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	PriceId            string                 `protobuf:"bytes,3,opt,name=price_id,json=priceId,proto3" json:"price_id,omitempty"`
+	Status             string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	CancelAtPeriodEnd  bool                   `protobuf:"varint,5,opt,name=cancel_at_period_end,json=cancelAtPeriodEnd,proto3" json:"cancel_at_period_end,omitempty"`
+	CurrentPeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=current_period_end,json=currentPeriodEnd,proto3" json:"current_period_end,omitempty"`
+	CurrentPeriodStart *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=current_period_start,json=currentPeriodStart,proto3" json:"current_period_start,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SubscriptionChanged) Reset() {
@@ -105,6 +106,13 @@ func (x *SubscriptionChanged) GetCancelAtPeriodEnd() bool {
 func (x *SubscriptionChanged) GetCurrentPeriodEnd() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CurrentPeriodEnd
+	}
+	return nil
+}
+
+func (x *SubscriptionChanged) GetCurrentPeriodStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CurrentPeriodStart
 	}
 	return nil
 }
@@ -311,14 +319,15 @@ var File_pulse_billing_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_billing_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpulse/billing/v1/events.proto\x12\x10pulse.billing.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x85\x02\n" +
+	"\x1dpulse/billing/v1/events.proto\x12\x10pulse.billing.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd3\x02\n" +
 	"\x13SubscriptionChanged\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x19\n" +
 	"\bprice_id\x18\x03 \x01(\tR\apriceId\x12\x16\n" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12/\n" +
 	"\x14cancel_at_period_end\x18\x05 \x01(\bR\x11cancelAtPeriodEnd\x12H\n" +
-	"\x12current_period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEnd\"\x88\x01\n" +
+	"\x12current_period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEnd\x12L\n" +
+	"\x14current_period_start\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x12currentPeriodStart\"\x88\x01\n" +
 	"\x0eInvoicePayment\x12\x1d\n" +
 	"\n" +
 	"invoice_id\x18\x01 \x01(\tR\tinvoiceId\x12'\n" +
@@ -359,13 +368,14 @@ var file_pulse_billing_v1_events_proto_goTypes = []any{
 }
 var file_pulse_billing_v1_events_proto_depIdxs = []int32{
 	4, // 0: pulse.billing.v1.SubscriptionChanged.current_period_end:type_name -> google.protobuf.Timestamp
-	4, // 1: pulse.billing.v1.AttemptFailed.next_attempt_at:type_name -> google.protobuf.Timestamp
-	4, // 2: pulse.billing.v1.AttemptFailed.suspend_at:type_name -> google.protobuf.Timestamp
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 1: pulse.billing.v1.SubscriptionChanged.current_period_start:type_name -> google.protobuf.Timestamp
+	4, // 2: pulse.billing.v1.AttemptFailed.next_attempt_at:type_name -> google.protobuf.Timestamp
+	4, // 3: pulse.billing.v1.AttemptFailed.suspend_at:type_name -> google.protobuf.Timestamp
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_pulse_billing_v1_events_proto_init() }

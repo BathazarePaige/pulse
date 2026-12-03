@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package pulse.metering.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // Usage is one small fact: a tenant used something we count. Any service
 // publishes it on pulse.<service>.usage.recorded, in the same transaction as
 // the thing it counts. Who and when are on the envelope. Never an amount of
@@ -11,4 +13,29 @@ message Usage {
   string meter = 1;
   // How many, never zero.
   int64 quantity = 2;
+}
+
+// QuotaReached says an organization has used a share of what its period
+// includes, on pulse.metering.quota.reached: once a period for 80, and once
+// for 100.
+message QuotaReached {
+  string meter = 1;
+  int32 percent = 2;
+  int64 used = 3;
+  int64 included = 4;
+  // Past what's included, nothing more runs this period.
+  bool hard = 5;
+  google.protobuf.Timestamp period_end = 6;
+}
+
+// Statement is what one billing period used, on pulse.metering.period.closed.
+// It's counted in ClickHouse once the period is over, and late events have
+// had time to arrive. Counts, never money.
+message Statement {
+  string meter = 1;
+  google.protobuf.Timestamp period_start = 2;
+  google.protobuf.Timestamp period_end = 3;
+  string plan_id = 4;
+  int64 used = 5;
+  int64 included = 6;
 }

@@ -19,6 +19,8 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/flags"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/quota"
+	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -38,7 +40,7 @@ func run() error {
 	// The monitor service's settings: its database, its NATS, its guard. Only
 	// the health port is the prober's own.
 	cfg, err := config.Load("monitor", ":8092", os.Getenv,
-		config.Database, config.NATS, config.Entitlements)
+		config.Database, config.NATS, config.Entitlements, config.Redis)
 	if err != nil {
 		return err
 	}
@@ -53,6 +55,12 @@ func run() error {
 	}
 	defer db.Close()
 
+	rdb, err := redis.Open(ctx, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
 	bus, err := events.Connect(cfg.NATSURL, "prober", log)
 	if err != nil {
 		return err
@@ -66,7 +74,8 @@ func run() error {
 	api := rpc.NewClient(entitlementsv1connect.NewFlagServiceClient, cfg.EntitlementsURL, log)
 	set := flags.New(api, log)
 	srv.Go("flags", set.Run(bus))
-	checker := monitor.NewChecker(monitor.NewStore(db), probe.New(egress.New(cfg.EgressAllow...)), set, log)
+	prober := probe.New(egress.New(cfg.EgressAllow...))
+	checker := monitor.NewChecker(monitor.NewStore(db), prober, set, quota.New(rdb), log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)

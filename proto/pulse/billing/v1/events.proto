@@ -14,6 +14,7 @@ message SubscriptionChanged {
   string status = 4;
   bool cancel_at_period_end = 5;
   google.protobuf.Timestamp current_period_end = 6;
+  google.protobuf.Timestamp current_period_start = 7;
 }
 
 // How an invoice's payment went, on pulse.billing.invoice.paid and

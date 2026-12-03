@@ -93,6 +93,20 @@ func (w *Workflows) Attached(ctx context.Context, _ pgx.Tx, e events.Event) erro
 	return w.signal(ctx, Snapshot{Tenant: e.Tenant, ID: sub}, SignalMethod, nil)
 }
 
+// Usage returns the handler for metering's statements. A statement becomes a
+// charge, and the subscription's workflow hears that the period is counted.
+// The signal goes before the commit: if the commit fails, the statement comes
+// again, and its charge waits for the next invoice.
+func (w *Workflows) Usage(store *Store) events.Handler {
+	return func(ctx context.Context, tx pgx.Tx, e events.Event) error {
+		sub, end, err := store.Stated(ctx, tx, e)
+		if err != nil {
+			return err
+		}
+		return w.signal(ctx, Snapshot{Tenant: e.Tenant, ID: sub.ID}, SignalUsage, end)
+	}
+}
+
 // signal sends a running workflow a signal, and arg with it.
 func (w *Workflows) signal(ctx context.Context, sub Snapshot, name string, arg any) error {
 	err := w.client.SignalWorkflow(ctx, WorkflowID(sub), "", name, arg)

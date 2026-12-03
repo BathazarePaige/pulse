@@ -17,6 +17,8 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
+	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -35,7 +37,8 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("metering", ":8085", os.Getenv, config.ClickHouse, config.JWKS, config.NATS)
+	cfg, err := config.Load("metering", ":8085", os.Getenv,
+		config.Database, config.ClickHouse, config.Redis, config.JWKS, config.NATS)
 	if err != nil {
 		return err
 	}
@@ -50,6 +53,18 @@ func run() error {
 	}
 	defer conn.Close()
 
+	db, err := postgres.Open(ctx, cfg.DatabaseURL, cfg.Service)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	rdb, err := redis.Open(ctx, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
 	bus, err := events.Connect(cfg.NATSURL, cfg.Service, log)
 	if err != nil {
 		return err
@@ -58,11 +73,19 @@ func run() error {
 
 	srv := server.New(log)
 	srv.AddCheck("clickhouse", conn.Ping)
+	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	store := metering.NewStore(conn, log)
-	srv.Go("usage", events.NewBatcher(
-		bus, "metering-usage", events.Usage, batchSize, batchWait, store.Record, log).Run)
+	meter := events.NewBatcher(bus, "metering-usage", events.Usage, batchSize, batchWait, store.Record, log)
+	srv.Go("usage", meter.Run)
+	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
+	quotas := metering.NewQuotas(db, store, rdb, meter, cfg.QuotaEvery, cfg.QuotaCloseAfter, log)
+	srv.Go("periods", events.NewConsumer(
+		bus, db, "metering-periods", events.Subscriptions, quotas.Period, log).Run)
+	srv.Go("allowances", events.NewConsumer(
+		bus, db, "metering-allowances", events.EntitlementsChanged, quotas.Allowance, log).Run)
+	srv.Go("quotas", quotas.Run)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	metering.Mount(srv, metering.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	metering.Mount(srv, metering.NewHandler(store, quotas), rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

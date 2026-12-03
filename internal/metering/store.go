@@ -124,3 +124,16 @@ func (s *Store) seen(ctx context.Context, facts []fact) (map[uuid.UUID]bool, err
 	}
 	return seen, rows.Err()
 }
+
+// Counted is how much of meter org used from from until to, from every event
+// stored: what a bill is made from.
+func (s *Store) Counted(
+	ctx context.Context, org uuid.UUID, meter string, from, to time.Time,
+) (int64, error) {
+	const count = `SELECT sum(quantity) FROM usage_events
+		WHERE tenant_id = ? AND meter = ? AND at >= ? AND at < ?`
+	var n uint64
+	from, to = from.Truncate(time.Second), to.Truncate(time.Second)
+	err := s.conn.QueryRow(ctx, count, org.String(), meter, from, to).Scan(&n)
+	return int64(n), err
+}

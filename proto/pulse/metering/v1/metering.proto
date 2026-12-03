@@ -12,6 +12,12 @@ service MeteringService {
   rpc GetUsage(GetUsageRequest) returns (GetUsageResponse) {
     option (pulse.authz.v1.requires) = "usage:read";
   }
+
+  // GetQuota is where the calling organization stands against what its
+  // billing period includes, as the gate sees it right now.
+  rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse) {
+    option (pulse.authz.v1.requires) = "usage:read";
+  }
 }
 
 // How much time one point covers. Days and months start at midnight UTC.
@@ -44,4 +50,20 @@ message Meter {
 message Point {
   google.protobuf.Timestamp start = 1;
   int64 quantity = 2;
+}
+
+message GetQuotaRequest {}
+
+message GetQuotaResponse {
+  repeated Quota quotas = 1;
+}
+
+// Quota is one meter's allowance for the period, and how much of it is used.
+message Quota {
+  string meter = 1;
+  int64 used = 2;
+  int64 included = 3;
+  // Past what's included, nothing more runs until the period resets.
+  bool hard = 4;
+  google.protobuf.Timestamp resets_at = 5;
 }

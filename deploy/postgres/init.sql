@@ -59,3 +59,14 @@ GRANT CONNECT ON DATABASE entitlements TO entitlements_app;
 \connect entitlements
 ALTER DEFAULT PRIVILEGES FOR ROLE entitlements_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO entitlements_app;
+
+-- And metering: what it must remember about each period. Its usage is in ClickHouse.
+\connect postgres
+CREATE ROLE metering_owner LOGIN PASSWORD 'metering_owner';
+CREATE ROLE metering_app LOGIN PASSWORD 'metering_app';
+CREATE DATABASE metering OWNER metering_owner;
+REVOKE ALL ON DATABASE metering FROM PUBLIC;
+GRANT CONNECT ON DATABASE metering TO metering_app;
+\connect metering
+ALTER DEFAULT PRIVILEGES FOR ROLE metering_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO metering_app;

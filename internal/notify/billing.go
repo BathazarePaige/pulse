@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
+	meteringv1 "github.com/dev-marker/pulse/gen/pulse/metering/v1"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/usage"
 )
@@ -43,6 +44,12 @@ func (b *Billing) Handle(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		subject, body = suspendedEmail(org)
 	case events.AccountRestored:
 		subject, body = restoredEmail(org)
+	case events.QuotaReached:
+		var reached meteringv1.QuotaReached
+		if err := e.Decode(&reached); err != nil {
+			return err
+		}
+		subject, body = quotaEmail(org, &reached)
 	default:
 		return nil // nothing to say about it
 	}

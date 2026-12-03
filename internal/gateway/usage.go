@@ -65,3 +65,35 @@ func (a *API) getUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, http.StatusOK, meters)
 }
+
+// quota is the public JSON for one meter's allowance this period: what's
+// used, what's included, and when it starts again.
+type quota struct {
+	Meter    string    `json:"meter"`
+	Used     int64     `json:"used"`
+	Included int64     `json:"included"`
+	Percent  int64     `json:"percent"`
+	Hard     bool      `json:"hard"`
+	ResetsAt time.Time `json:"resets_at"`
+}
+
+// getQuota answers GET /v1/quota: where the organization stands this period.
+func (a *API) getQuota(w http.ResponseWriter, r *http.Request) {
+	res, err := a.usage.GetQuota(r.Context(), &meteringv1.GetQuotaRequest{})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	quotas := []quota{}
+	for _, q := range res.GetQuotas() {
+		out := quota{
+			Meter: q.GetMeter(), Used: q.GetUsed(), Included: q.GetIncluded(), Hard: q.GetHard(),
+			ResetsAt: q.GetResetsAt().AsTime(),
+		}
+		if out.Included > 0 {
+			out.Percent = out.Used * 100 / out.Included
+		}
+		quotas = append(quotas, out)
+	}
+	respond(w, http.StatusOK, quotas)
+}

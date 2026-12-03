@@ -23,6 +23,6 @@ func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	signer := authn.NewSigner(authn.NewKey())
 	srv := server.New(log)
-	Mount(srv, NewHandler(newStore(t)), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
+	Mount(srv, NewHandler(newStore(t), nil), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
 	rpctest.Matrix(t, srv, signer, "pulse.metering.v1")
 }

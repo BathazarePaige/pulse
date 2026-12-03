@@ -33,6 +33,7 @@ type CheckResult struct {
 	TotalUs       int32
 	DueAt         *time.Time
 	Method        string
+	Skipped       bool
 }
 
 type Chore struct {

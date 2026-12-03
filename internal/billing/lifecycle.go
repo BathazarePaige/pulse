@@ -15,6 +15,7 @@ const (
 	QueryStory    = "story"   // where the subscription is in its story
 	SignalPayment = "payment" // how an invoice's payment went
 	SignalMethod  = "method"  // a new way to pay, while an invoice is unpaid
+	SignalUsage   = "usage"   // a period's usage is counted, and charged
 )
 
 // An Outcome is the news of how an invoice's payment went.
@@ -27,6 +28,11 @@ type Outcome struct {
 // paymentWait is how long we wait to hear how a charge went. A card answers
 // in seconds: an hour of silence means something is wrong.
 const paymentWait = time.Hour
+
+// usageWait is how long an invoice waits for the usage of the period that has
+// just ended. Metering counts it an hour after the end: two hours of silence
+// means something is wrong, and the usage rides on the next invoice instead.
+const usageWait = 2 * time.Hour
 
 // A Snapshot is a subscription as its workflow knows it: whose it is, where
 // it is in its life, and when its trial or its period ends.
@@ -70,6 +76,7 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 	changed := workflow.GetSignalChannel(ctx, SignalChanged)
 	payments := workflow.GetSignalChannel(ctx, SignalPayment)
 	methods := workflow.GetSignalChannel(ctx, SignalMethod)
+	usage := workflow.GetSignalChannel(ctx, SignalUsage)
 	ctx = workflow.WithActivityOptions(ctx, tries)
 	var a *Activities
 	// Version 1 reminds a trial three days before it ends. A workflow that
@@ -102,12 +109,19 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		if !ended {
 			continue
 		}
+		was := sub.End
 		if err := workflow.ExecuteActivity(ctx, step, sub, workflow.Now(ctx)).Get(ctx, &sub); err != nil {
 			return err
 		}
 		if reminding {
 			remind = false // once is enough
 			continue
+		}
+		// Version 1 waits for the usage of the period that has just ended, so
+		// what went over its allowance is on this period's invoice.
+		if what == "period end" && sub.Status != Canceled &&
+			workflow.GetVersion(ctx, "usage", workflow.DefaultVersion, 1) == 1 {
+			awaitUsage(ctx, usage, was)
 		}
 		// Version 1 bills every period that starts, and waits to hear how it went.
 		if sub.Status != Canceled && workflow.GetVersion(ctx, "payments", workflow.DefaultVersion, 1) == 1 {
@@ -122,6 +136,24 @@ func Lifecycle(ctx workflow.Context, sub Snapshot) error {
 		}
 	}
 	return nil
+}
+
+// awaitUsage waits for the news that the period that ended at end is counted,
+// or for usageWait, whichever comes first. News of another period is old news.
+func awaitUsage(ctx workflow.Context, usage workflow.ReceiveChannel, end time.Time) {
+	wait, stop := workflow.WithCancel(ctx)
+	deadline := workflow.NewTimerWithOptions(wait, usageWait, workflow.TimerOptions{Summary: "usage"})
+	for heard := false; !heard; {
+		workflow.NewSelector(ctx).
+			AddFuture(deadline, func(workflow.Future) { heard = true }).
+			AddReceive(usage, func(c workflow.ReceiveChannel, _ bool) {
+				var counted time.Time
+				c.Receive(ctx, &counted)
+				heard = counted.Equal(end)
+			}).
+			Select(ctx)
+	}
+	stop() // a deadline we no longer wait for is canceled
 }
 
 // collect bills the period that has just started: an invoice, a charge for it,

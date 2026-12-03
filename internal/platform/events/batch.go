@@ -53,6 +53,19 @@ func (b *Batcher) Run(ctx context.Context) error {
 	}
 }
 
+// Waiting is how many events wait for this batcher: how far behind it is.
+func (b *Batcher) Waiting(ctx context.Context) (int, error) {
+	cons, err := b.bus.js.Consumer(ctx, streamName, b.name)
+	if err != nil {
+		return 0, err
+	}
+	info, err := cons.Info(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return int(info.NumPending), nil
+}
+
 // consume asks for a batch, hands it on, and asks for the next one.
 func (b *Batcher) consume(ctx context.Context) error {
 	if err := b.bus.stream(ctx); err != nil {

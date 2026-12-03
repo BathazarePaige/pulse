@@ -19,3 +19,9 @@ SELECT * FROM check_results
 WHERE tenant_id = $1 AND monitor_id = $2
 ORDER BY id DESC
 LIMIT $3;
+
+-- name: SkipTurn :exec
+-- A turn we didn't check, and why. A turn that has a row already gets no second one.
+INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, error, skipped)
+VALUES ($1, $2, $3, now(), false, $4, true)
+ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING;

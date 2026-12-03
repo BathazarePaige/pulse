@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	meteringv1 "github.com/dev-marker/pulse/gen/pulse/metering/v1"
 	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/internal/platform/server"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
+	"github.com/dev-marker/pulse/internal/platform/usage"
 )
 
 // The longest range one call may ask for.
@@ -18,12 +20,14 @@ const maxRange = 400 * 24 * time.Hour
 
 // Handler serves MeteringService, the contract in metering.proto.
 type Handler struct {
-	store *Store
+	store  *Store
+	quotas *Quotas
 }
 
-// NewHandler returns a Handler that reads through store.
-func NewHandler(store *Store) *Handler {
-	return &Handler{store: store}
+// NewHandler returns a Handler that reads usage through store, and the
+// quotas through quotas.
+func NewHandler(store *Store, quotas *Quotas) *Handler {
+	return &Handler{store: store, quotas: quotas}
 }
 
 // Mount serves metering's contract on srv, behind opts.
@@ -53,6 +57,25 @@ func (h *Handler) GetUsage(
 		return nil, err
 	}
 	return &meteringv1.GetUsageResponse{Meters: meters}, nil
+}
+
+// GetQuota returns where the calling organization stands against its period.
+// A period we don't know yet is no quota at all.
+func (h *Handler) GetQuota(
+	ctx context.Context, _ *meteringv1.GetQuotaRequest,
+) (*meteringv1.GetQuotaResponse, error) {
+	org, ok := tenant.From(ctx)
+	if !ok {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this call needs a tenant"))
+	}
+	state, known, err := h.quotas.Quota(ctx, org, usage.Checks)
+	if err != nil || !known {
+		return &meteringv1.GetQuotaResponse{}, err
+	}
+	return &meteringv1.GetQuotaResponse{Quotas: []*meteringv1.Quota{{
+		Meter: usage.Checks, Used: state.Used, Included: state.Included, Hard: state.Hard,
+		ResetsAt: timestamppb.New(time.Unix(state.Ends, 0)),
+	}}}, nil
 }
 
 func invalid(msg string) error {

@@ -5,6 +5,7 @@ package money
 import (
 	"errors"
 	"fmt"
+	"math"
 )
 
 // A Currency is an ISO 4217 code, like USD.
@@ -38,6 +39,18 @@ func (m Money) Add(o Money) (Money, error) {
 // Sub returns m minus o.
 func (m Money) Sub(o Money) (Money, error) {
 	return m.Add(New(-o.Amount, o.Currency))
+}
+
+// ErrOverflow is an amount too big to hold.
+var ErrOverflow = errors.New("money: too big to hold")
+
+// Times returns m, n times over. It's exact: an amount too big to hold is an
+// error, and never a number that wrapped around.
+func (m Money) Times(n int64) (Money, error) {
+	if n < 0 || n > 0 && (m.Amount > math.MaxInt64/n || m.Amount < math.MinInt64/n) {
+		return Money{}, fmt.Errorf("%w: %d times %d", ErrOverflow, m.Amount, n)
+	}
+	return New(m.Amount*n, m.Currency), nil
 }
 
 // Allocate splits m into parts in proportion to weights, and it's the only

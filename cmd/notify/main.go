@@ -62,5 +62,7 @@ func run() error {
 		bus, db, "notify-dunning", events.AttemptFailed, billing.Handle, log).Run)
 	srv.Go("accounts", events.NewConsumer(
 		bus, db, "notify-accounts", events.Accounts, billing.Handle, log).Run)
+	srv.Go("quotas", events.NewConsumer(
+		bus, db, "notify-quotas", events.QuotaReached, billing.Handle, log).Run)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

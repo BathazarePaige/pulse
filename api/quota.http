@@ -1,0 +1,45 @@
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Where Acme stands this period
+# @name adaQuota
+GET {{gateway}}/v1/quota
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Acme's monitors
+# @name adaMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The latest checks of Acme's first monitor
+# @name adaChecks
+GET {{gateway}}/v1/monitors/{{adaMonitors.response.body.monitors[0].id}}/checks
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Hank logs in to Globex
+# @name hank
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hank@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Where Globex stands this period
+# @name hankQuota
+GET {{gateway}}/v1/quota
+Cookie: {{hank.response.headers.set-cookie}}
+
+### Globex's invoices, newest first
+# @name hankInvoices
+GET {{gateway}}/v1/invoices
+Cookie: {{hank.response.headers.set-cookie}}
+
+### The newest one, with its lines
+# @name hankInvoice
+GET {{gateway}}/v1/invoices/{{hankInvoices.response.body.invoices[0].id}}
+Cookie: {{hank.response.headers.set-cookie}}

@@ -3,13 +3,18 @@ package monitor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 	"uuid"
 
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/flags"
+	"github.com/dev-marker/pulse/internal/platform/quota"
+	"github.com/dev-marker/pulse/internal/platform/tenant"
+	"github.com/dev-marker/pulse/internal/platform/usage"
 )
 
 // A Checker does check jobs: one visit to a monitor's address, for one turn.
@@ -17,6 +22,7 @@ type Checker struct {
 	store  *Store
 	prober *probe.Prober
 	flags  Flags
+	quota  Quota
 	log    *slog.Logger
 }
 
@@ -26,10 +32,15 @@ type Flags interface {
 	Enabled(ctx context.Context, key string) bool
 }
 
+// A Quota takes one unit of an organization's quota. quota.Quota is one.
+type Quota interface {
+	Take(ctx context.Context, org uuid.UUID, meter string) (quota.Answer, error)
+}
+
 // NewChecker returns a Checker that keeps its results in store, visits with
-// prober, and asks flags how.
-func NewChecker(store *Store, prober *probe.Prober, flags Flags, log *slog.Logger) *Checker {
-	return &Checker{store: store, prober: prober, flags: flags, log: log}
+// prober, asks flags how, and takes each check from the organization's quota.
+func NewChecker(store *Store, prober *probe.Prober, flags Flags, quota Quota, log *slog.Logger) *Checker {
+	return &Checker{store: store, prober: prober, flags: flags, quota: quota, log: log}
 }
 
 // Do runs one check job. ctx works for the job's tenant, so the monitor is read
@@ -54,6 +65,10 @@ func (c *Checker) Do(ctx context.Context, e events.Event) error {
 	case err != nil:
 		return err
 	}
+	// Every scheduled check is one of the organization's checks, taken first.
+	if ok, err := c.take(ctx, m.ID, due); !ok || err != nil {
+		return err
+	}
 	res := c.prober.Check(ctx, probe.Target{
 		URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus,
 		Head: c.flags.Enabled(ctx, flags.HeadChecks),
@@ -68,4 +83,21 @@ func (c *Checker) Do(ctx context.Context, e events.Event) error {
 		return nil
 	}
 	return err
+}
+
+// take takes one of the organization's checks for this turn. When the period's
+// checks are used up, the turn is recorded as skipped, and take says no.
+func (c *Checker) take(ctx context.Context, monitorID uuid.UUID, due time.Time) (bool, error) {
+	org, _ := tenant.From(ctx)
+	got, err := c.quota.Take(ctx, org, usage.Checks)
+	switch {
+	case err != nil:
+		// Without Redis we check anyway: our outage isn't the customer's.
+		c.log.WarnContext(ctx, "quota: can't take a check, checking anyway", "err", err)
+		return true, nil
+	case !got.Known || got.Taken:
+		return true, nil
+	}
+	why := fmt.Sprintf("skipped: all %d checks are used", got.Included)
+	return false, c.store.Skip(ctx, monitorID, due, why)
 }

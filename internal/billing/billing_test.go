@@ -146,6 +146,9 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 			SELECT $1, id, 'Pro', 2900, 'USD' FROM i RETURNING id`,
 		"customers": `INSERT INTO customers (tenant_id, customer_id, method_id)
 			VALUES ($1, 'cus_test', 'pm_test') RETURNING id`,
+		"usage_statements": `INSERT INTO usage_statements
+				(tenant_id, meter, period_start, period_end, used, included, amount, currency)
+			VALUES ($1, 'checks', now(), now(), 61, 0, 20, 'USD') RETURNING id`,
 	}
 	for table, insert := range tables {
 		t.Run(table, func(t *testing.T) {

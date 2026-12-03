@@ -17,6 +17,7 @@ type check struct {
 	Up            bool      `json:"up"`
 	StatusCode    int32     `json:"status_code"`
 	Error         string    `json:"error,omitempty"`
+	Skipped       bool      `json:"skipped,omitempty"`
 	RemoteAddress string    `json:"remote_address,omitempty"`
 	Timings       timings   `json:"timings_ms"`
 }
@@ -34,7 +35,7 @@ func publicCheck(c *monitorv1.Check) check {
 	ms := func(d *durationpb.Duration) float64 { return float64(d.AsDuration().Microseconds()) / 1000 }
 	return check{
 		ID: c.GetId(), StartedAt: c.GetStartedAt().AsTime(), Up: c.GetUp(), StatusCode: c.GetStatusCode(),
-		Error: c.GetError(), RemoteAddress: c.GetRemoteAddress(),
+		Error: c.GetError(), Skipped: c.GetSkipped(), RemoteAddress: c.GetRemoteAddress(),
 		Timings: timings{
 			DNS: ms(c.GetDns()), Connect: ms(c.GetConnect()), TLS: ms(c.GetTls()),
 			FirstByte: ms(c.GetFirstByte()), Total: ms(c.GetTotal()),

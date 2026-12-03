@@ -9,6 +9,7 @@ package meteringv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -79,14 +80,205 @@ func (x *Usage) GetQuantity() int64 {
 	return 0
 }
 
+// QuotaReached says an organization has used a share of what its period
+// includes, on pulse.metering.quota.reached: once a period for 80, and once
+// for 100.
+type QuotaReached struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Meter    string                 `protobuf:"bytes,1,opt,name=meter,proto3" json:"meter,omitempty"`
+	Percent  int32                  `protobuf:"varint,2,opt,name=percent,proto3" json:"percent,omitempty"`
+	Used     int64                  `protobuf:"varint,3,opt,name=used,proto3" json:"used,omitempty"`
+	Included int64                  `protobuf:"varint,4,opt,name=included,proto3" json:"included,omitempty"`
+	// Past what's included, nothing more runs this period.
+	Hard          bool                   `protobuf:"varint,5,opt,name=hard,proto3" json:"hard,omitempty"`
+	PeriodEnd     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=period_end,json=periodEnd,proto3" json:"period_end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuotaReached) Reset() {
+	*x = QuotaReached{}
+	mi := &file_pulse_metering_v1_events_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuotaReached) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuotaReached) ProtoMessage() {}
+
+func (x *QuotaReached) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_metering_v1_events_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuotaReached.ProtoReflect.Descriptor instead.
+func (*QuotaReached) Descriptor() ([]byte, []int) {
+	return file_pulse_metering_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *QuotaReached) GetMeter() string {
+	if x != nil {
+		return x.Meter
+	}
+	return ""
+}
+
+func (x *QuotaReached) GetPercent() int32 {
+	if x != nil {
+		return x.Percent
+	}
+	return 0
+}
+
+func (x *QuotaReached) GetUsed() int64 {
+	if x != nil {
+		return x.Used
+	}
+	return 0
+}
+
+func (x *QuotaReached) GetIncluded() int64 {
+	if x != nil {
+		return x.Included
+	}
+	return 0
+}
+
+func (x *QuotaReached) GetHard() bool {
+	if x != nil {
+		return x.Hard
+	}
+	return false
+}
+
+func (x *QuotaReached) GetPeriodEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodEnd
+	}
+	return nil
+}
+
+// Statement is what one billing period used, on pulse.metering.period.closed.
+// It's counted in ClickHouse once the period is over, and late events have
+// had time to arrive. Counts, never money.
+type Statement struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Meter         string                 `protobuf:"bytes,1,opt,name=meter,proto3" json:"meter,omitempty"`
+	PeriodStart   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart,proto3" json:"period_start,omitempty"`
+	PeriodEnd     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd,proto3" json:"period_end,omitempty"`
+	PlanId        string                 `protobuf:"bytes,4,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	Used          int64                  `protobuf:"varint,5,opt,name=used,proto3" json:"used,omitempty"`
+	Included      int64                  `protobuf:"varint,6,opt,name=included,proto3" json:"included,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Statement) Reset() {
+	*x = Statement{}
+	mi := &file_pulse_metering_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Statement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Statement) ProtoMessage() {}
+
+func (x *Statement) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_metering_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Statement.ProtoReflect.Descriptor instead.
+func (*Statement) Descriptor() ([]byte, []int) {
+	return file_pulse_metering_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Statement) GetMeter() string {
+	if x != nil {
+		return x.Meter
+	}
+	return ""
+}
+
+func (x *Statement) GetPeriodStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodStart
+	}
+	return nil
+}
+
+func (x *Statement) GetPeriodEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodEnd
+	}
+	return nil
+}
+
+func (x *Statement) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *Statement) GetUsed() int64 {
+	if x != nil {
+		return x.Used
+	}
+	return 0
+}
+
+func (x *Statement) GetIncluded() int64 {
+	if x != nil {
+		return x.Included
+	}
+	return 0
+}
+
 var File_pulse_metering_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_metering_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1epulse/metering/v1/events.proto\x12\x11pulse.metering.v1\"9\n" +
+	"\x1epulse/metering/v1/events.proto\x12\x11pulse.metering.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"9\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05meter\x18\x01 \x01(\tR\x05meter\x12\x1a\n" +
-	"\bquantity\x18\x02 \x01(\x03R\bquantityB\xc8\x01\n" +
+	"\bquantity\x18\x02 \x01(\x03R\bquantity\"\xbd\x01\n" +
+	"\fQuotaReached\x12\x14\n" +
+	"\x05meter\x18\x01 \x01(\tR\x05meter\x12\x18\n" +
+	"\apercent\x18\x02 \x01(\x05R\apercent\x12\x12\n" +
+	"\x04used\x18\x03 \x01(\x03R\x04used\x12\x1a\n" +
+	"\bincluded\x18\x04 \x01(\x03R\bincluded\x12\x12\n" +
+	"\x04hard\x18\x05 \x01(\bR\x04hard\x129\n" +
+	"\n" +
+	"period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\"\xe4\x01\n" +
+	"\tStatement\x12\x14\n" +
+	"\x05meter\x18\x01 \x01(\tR\x05meter\x12=\n" +
+	"\fperiod_start\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vperiodStart\x129\n" +
+	"\n" +
+	"period_end\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12\x17\n" +
+	"\aplan_id\x18\x04 \x01(\tR\x06planId\x12\x12\n" +
+	"\x04used\x18\x05 \x01(\x03R\x04used\x12\x1a\n" +
+	"\bincluded\x18\x06 \x01(\x03R\bincludedB\xc8\x01\n" +
 	"\x15com.pulse.metering.v1B\vEventsProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/metering/v1;meteringv1\xa2\x02\x03PMX\xaa\x02\x11Pulse.Metering.V1\xca\x02\x11Pulse\\Metering\\V1\xe2\x02\x1dPulse\\Metering\\V1\\GPBMetadata\xea\x02\x13Pulse::Metering::V1b\x06proto3"
 
 var (
@@ -101,16 +293,22 @@ func file_pulse_metering_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_metering_v1_events_proto_rawDescData
 }
 
-var file_pulse_metering_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_pulse_metering_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_pulse_metering_v1_events_proto_goTypes = []any{
-	(*Usage)(nil), // 0: pulse.metering.v1.Usage
+	(*Usage)(nil),                 // 0: pulse.metering.v1.Usage
+	(*QuotaReached)(nil),          // 1: pulse.metering.v1.QuotaReached
+	(*Statement)(nil),             // 2: pulse.metering.v1.Statement
+	(*timestamppb.Timestamp)(nil), // 3: google.protobuf.Timestamp
 }
 var file_pulse_metering_v1_events_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: pulse.metering.v1.QuotaReached.period_end:type_name -> google.protobuf.Timestamp
+	3, // 1: pulse.metering.v1.Statement.period_start:type_name -> google.protobuf.Timestamp
+	3, // 2: pulse.metering.v1.Statement.period_end:type_name -> google.protobuf.Timestamp
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_pulse_metering_v1_events_proto_init() }
@@ -124,7 +322,7 @@ func file_pulse_metering_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_metering_v1_events_proto_rawDesc), len(file_pulse_metering_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -295,6 +295,164 @@ func (x *Point) GetQuantity() int64 {
 	return 0
 }
 
+type GetQuotaRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetQuotaRequest) Reset() {
+	*x = GetQuotaRequest{}
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetQuotaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetQuotaRequest) ProtoMessage() {}
+
+func (x *GetQuotaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetQuotaRequest.ProtoReflect.Descriptor instead.
+func (*GetQuotaRequest) Descriptor() ([]byte, []int) {
+	return file_pulse_metering_v1_metering_proto_rawDescGZIP(), []int{4}
+}
+
+type GetQuotaResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Quotas        []*Quota               `protobuf:"bytes,1,rep,name=quotas,proto3" json:"quotas,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetQuotaResponse) Reset() {
+	*x = GetQuotaResponse{}
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetQuotaResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetQuotaResponse) ProtoMessage() {}
+
+func (x *GetQuotaResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetQuotaResponse.ProtoReflect.Descriptor instead.
+func (*GetQuotaResponse) Descriptor() ([]byte, []int) {
+	return file_pulse_metering_v1_metering_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetQuotaResponse) GetQuotas() []*Quota {
+	if x != nil {
+		return x.Quotas
+	}
+	return nil
+}
+
+// Quota is one meter's allowance for the period, and how much of it is used.
+type Quota struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Meter    string                 `protobuf:"bytes,1,opt,name=meter,proto3" json:"meter,omitempty"`
+	Used     int64                  `protobuf:"varint,2,opt,name=used,proto3" json:"used,omitempty"`
+	Included int64                  `protobuf:"varint,3,opt,name=included,proto3" json:"included,omitempty"`
+	// Past what's included, nothing more runs until the period resets.
+	Hard          bool                   `protobuf:"varint,4,opt,name=hard,proto3" json:"hard,omitempty"`
+	ResetsAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=resets_at,json=resetsAt,proto3" json:"resets_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Quota) Reset() {
+	*x = Quota{}
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Quota) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Quota) ProtoMessage() {}
+
+func (x *Quota) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_metering_v1_metering_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Quota.ProtoReflect.Descriptor instead.
+func (*Quota) Descriptor() ([]byte, []int) {
+	return file_pulse_metering_v1_metering_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Quota) GetMeter() string {
+	if x != nil {
+		return x.Meter
+	}
+	return ""
+}
+
+func (x *Quota) GetUsed() int64 {
+	if x != nil {
+		return x.Used
+	}
+	return 0
+}
+
+func (x *Quota) GetIncluded() int64 {
+	if x != nil {
+		return x.Included
+	}
+	return 0
+}
+
+func (x *Quota) GetHard() bool {
+	if x != nil {
+		return x.Hard
+	}
+	return false
+}
+
+func (x *Quota) GetResetsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResetsAt
+	}
+	return nil
+}
+
 var File_pulse_metering_v1_metering_proto protoreflect.FileDescriptor
 
 const file_pulse_metering_v1_metering_proto_rawDesc = "" +
@@ -312,15 +470,26 @@ const file_pulse_metering_v1_metering_proto_rawDesc = "" +
 	"\x06points\x18\x03 \x03(\v2\x18.pulse.metering.v1.PointR\x06points\"U\n" +
 	"\x05Point\x120\n" +
 	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12\x1a\n" +
-	"\bquantity\x18\x02 \x01(\x03R\bquantity*N\n" +
+	"\bquantity\x18\x02 \x01(\x03R\bquantity\"\x11\n" +
+	"\x0fGetQuotaRequest\"D\n" +
+	"\x10GetQuotaResponse\x120\n" +
+	"\x06quotas\x18\x01 \x03(\v2\x18.pulse.metering.v1.QuotaR\x06quotas\"\x9a\x01\n" +
+	"\x05Quota\x12\x14\n" +
+	"\x05meter\x18\x01 \x01(\tR\x05meter\x12\x12\n" +
+	"\x04used\x18\x02 \x01(\x03R\x04used\x12\x1a\n" +
+	"\bincluded\x18\x03 \x01(\x03R\bincluded\x12\x12\n" +
+	"\x04hard\x18\x04 \x01(\bR\x04hard\x127\n" +
+	"\tresets_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bresetsAt*N\n" +
 	"\x05Grain\x12\x15\n" +
 	"\x11GRAIN_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"GRAIN_HOUR\x10\x01\x12\r\n" +
 	"\tGRAIN_DAY\x10\x02\x12\x0f\n" +
-	"\vGRAIN_MONTH\x10\x032v\n" +
+	"\vGRAIN_MONTH\x10\x032\xdb\x01\n" +
 	"\x0fMeteringService\x12c\n" +
 	"\bGetUsage\x12\".pulse.metering.v1.GetUsageRequest\x1a#.pulse.metering.v1.GetUsageResponse\"\x0e\x8a\xb5\x18\n" +
+	"usage:read\x12c\n" +
+	"\bGetQuota\x12\".pulse.metering.v1.GetQuotaRequest\x1a#.pulse.metering.v1.GetQuotaResponse\"\x0e\x8a\xb5\x18\n" +
 	"usage:readB\xca\x01\n" +
 	"\x15com.pulse.metering.v1B\rMeteringProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/metering/v1;meteringv1\xa2\x02\x03PMX\xaa\x02\x11Pulse.Metering.V1\xca\x02\x11Pulse\\Metering\\V1\xe2\x02\x1dPulse\\Metering\\V1\\GPBMetadata\xea\x02\x13Pulse::Metering::V1b\x06proto3"
 
@@ -337,29 +506,36 @@ func file_pulse_metering_v1_metering_proto_rawDescGZIP() []byte {
 }
 
 var file_pulse_metering_v1_metering_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pulse_metering_v1_metering_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_pulse_metering_v1_metering_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_pulse_metering_v1_metering_proto_goTypes = []any{
 	(Grain)(0),                    // 0: pulse.metering.v1.Grain
 	(*GetUsageRequest)(nil),       // 1: pulse.metering.v1.GetUsageRequest
 	(*GetUsageResponse)(nil),      // 2: pulse.metering.v1.GetUsageResponse
 	(*Meter)(nil),                 // 3: pulse.metering.v1.Meter
 	(*Point)(nil),                 // 4: pulse.metering.v1.Point
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*GetQuotaRequest)(nil),       // 5: pulse.metering.v1.GetQuotaRequest
+	(*GetQuotaResponse)(nil),      // 6: pulse.metering.v1.GetQuotaResponse
+	(*Quota)(nil),                 // 7: pulse.metering.v1.Quota
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_pulse_metering_v1_metering_proto_depIdxs = []int32{
-	5, // 0: pulse.metering.v1.GetUsageRequest.from:type_name -> google.protobuf.Timestamp
-	5, // 1: pulse.metering.v1.GetUsageRequest.to:type_name -> google.protobuf.Timestamp
-	0, // 2: pulse.metering.v1.GetUsageRequest.grain:type_name -> pulse.metering.v1.Grain
-	3, // 3: pulse.metering.v1.GetUsageResponse.meters:type_name -> pulse.metering.v1.Meter
-	4, // 4: pulse.metering.v1.Meter.points:type_name -> pulse.metering.v1.Point
-	5, // 5: pulse.metering.v1.Point.start:type_name -> google.protobuf.Timestamp
-	1, // 6: pulse.metering.v1.MeteringService.GetUsage:input_type -> pulse.metering.v1.GetUsageRequest
-	2, // 7: pulse.metering.v1.MeteringService.GetUsage:output_type -> pulse.metering.v1.GetUsageResponse
-	7, // [7:8] is the sub-list for method output_type
-	6, // [6:7] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	8,  // 0: pulse.metering.v1.GetUsageRequest.from:type_name -> google.protobuf.Timestamp
+	8,  // 1: pulse.metering.v1.GetUsageRequest.to:type_name -> google.protobuf.Timestamp
+	0,  // 2: pulse.metering.v1.GetUsageRequest.grain:type_name -> pulse.metering.v1.Grain
+	3,  // 3: pulse.metering.v1.GetUsageResponse.meters:type_name -> pulse.metering.v1.Meter
+	4,  // 4: pulse.metering.v1.Meter.points:type_name -> pulse.metering.v1.Point
+	8,  // 5: pulse.metering.v1.Point.start:type_name -> google.protobuf.Timestamp
+	7,  // 6: pulse.metering.v1.GetQuotaResponse.quotas:type_name -> pulse.metering.v1.Quota
+	8,  // 7: pulse.metering.v1.Quota.resets_at:type_name -> google.protobuf.Timestamp
+	1,  // 8: pulse.metering.v1.MeteringService.GetUsage:input_type -> pulse.metering.v1.GetUsageRequest
+	5,  // 9: pulse.metering.v1.MeteringService.GetQuota:input_type -> pulse.metering.v1.GetQuotaRequest
+	2,  // 10: pulse.metering.v1.MeteringService.GetUsage:output_type -> pulse.metering.v1.GetUsageResponse
+	6,  // 11: pulse.metering.v1.MeteringService.GetQuota:output_type -> pulse.metering.v1.GetQuotaResponse
+	10, // [10:12] is the sub-list for method output_type
+	8,  // [8:10] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_pulse_metering_v1_metering_proto_init() }
@@ -373,7 +549,7 @@ func file_pulse_metering_v1_metering_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_metering_v1_metering_proto_rawDesc), len(file_pulse_metering_v1_metering_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

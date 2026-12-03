@@ -61,7 +61,7 @@ func run() error {
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.AddCheck("temporal", durable.Ping(flows))
-	store := billing.NewStore(db, cfg.TrialLength)
+	store := billing.NewStore(db, cfg.TrialLength, cfg.PeriodLength)
 	provider := pay.NewPayfake(cfg.PaymentsURL, cfg.PaymentsKey)
 	workflows := billing.NewWorkflows(flows)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
@@ -73,6 +73,8 @@ func run() error {
 		bus, db, "billing-payments", events.Invoices, workflows.Paid, log).Run)
 	srv.Go("methods", events.NewConsumer(
 		bus, db, "billing-methods", events.MethodAttached, workflows.Attached, log).Run)
+	srv.Go("usage", events.NewConsumer(
+		bus, db, "billing-usage", events.PeriodClosed, workflows.Usage(store), log).Run)
 	schedule := billing.Schedule{Retries: cfg.Retries, Grace: cfg.Grace, GiveUp: cfg.GiveUp}
 	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))

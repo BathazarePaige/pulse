@@ -20,7 +20,7 @@ import (
 // newStore returns a store on the Compose database.
 func newStore(t *testing.T) *Store {
 	t.Helper()
-	return NewStore(pgtest.Open(t, "billing", migrations.FS), 14*24*time.Hour)
+	return NewStore(pgtest.Open(t, "billing", migrations.FS), 14*24*time.Hour, 0)
 }
 
 // signUp is the event a new organization's sign-up sends, delivered to

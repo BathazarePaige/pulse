@@ -161,8 +161,10 @@ type Check struct {
 	Connect       *durationpb.Duration `protobuf:"bytes,9,opt,name=connect,proto3" json:"connect,omitempty"`
 	Tls           *durationpb.Duration `protobuf:"bytes,10,opt,name=tls,proto3" json:"tls,omitempty"`
 	// From the request sent to the first byte of the answer.
-	FirstByte     *durationpb.Duration `protobuf:"bytes,11,opt,name=first_byte,json=firstByte,proto3" json:"first_byte,omitempty"`
-	Total         *durationpb.Duration `protobuf:"bytes,12,opt,name=total,proto3" json:"total,omitempty"`
+	FirstByte *durationpb.Duration `protobuf:"bytes,11,opt,name=first_byte,json=firstByte,proto3" json:"first_byte,omitempty"`
+	Total     *durationpb.Duration `protobuf:"bytes,12,opt,name=total,proto3" json:"total,omitempty"`
+	// The turn wasn't checked, and error says why.
+	Skipped       bool `protobuf:"varint,13,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -279,6 +281,13 @@ func (x *Check) GetTotal() *durationpb.Duration {
 		return x.Total
 	}
 	return nil
+}
+
+func (x *Check) GetSkipped() bool {
+	if x != nil {
+		return x.Skipped
+	}
+	return false
 }
 
 type CreateMonitorRequest struct {
@@ -1157,7 +1166,7 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	"checked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x129\n" +
 	"\n" +
 	"created_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xd9\x03\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xf3\x03\n" +
 	"\x05Check\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1175,7 +1184,8 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	" \x01(\v2\x19.google.protobuf.DurationR\x03tls\x128\n" +
 	"\n" +
 	"first_byte\x18\v \x01(\v2\x19.google.protobuf.DurationR\tfirstByte\x12/\n" +
-	"\x05total\x18\f \x01(\v2\x19.google.protobuf.DurationR\x05total\"\xb9\x01\n" +
+	"\x05total\x18\f \x01(\v2\x19.google.protobuf.DurationR\x05total\x12\x18\n" +
+	"\askipped\x18\r \x01(\bR\askipped\"\xb9\x01\n" +
 	"\x14CreateMonitorRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12)\n" +

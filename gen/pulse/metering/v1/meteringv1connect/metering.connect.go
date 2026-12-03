@@ -36,6 +36,9 @@ const (
 	// MeteringServiceGetUsageProcedure is the fully-qualified name of the MeteringService's GetUsage
 	// RPC.
 	MeteringServiceGetUsageProcedure = "/pulse.metering.v1.MeteringService/GetUsage"
+	// MeteringServiceGetQuotaProcedure is the fully-qualified name of the MeteringService's GetQuota
+	// RPC.
+	MeteringServiceGetQuotaProcedure = "/pulse.metering.v1.MeteringService/GetQuota"
 )
 
 // MeteringServiceClient is a client for the pulse.metering.v1.MeteringService service.
@@ -43,6 +46,9 @@ type MeteringServiceClient interface {
 	// GetUsage is the calling organization's usage, per meter, over a range of
 	// time, added up per hour, day or month.
 	GetUsage(context.Context, *v1.GetUsageRequest) (*v1.GetUsageResponse, error)
+	// GetQuota is where the calling organization stands against what its
+	// billing period includes, as the gate sees it right now.
+	GetQuota(context.Context, *v1.GetQuotaRequest) (*v1.GetQuotaResponse, error)
 }
 
 // NewMeteringServiceClient constructs a client for the pulse.metering.v1.MeteringService service.
@@ -62,12 +68,19 @@ func NewMeteringServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(meteringServiceMethods.ByName("GetUsage")),
 			connect.WithClientOptions(opts...),
 		),
+		getQuota: connect.NewClient[v1.GetQuotaRequest, v1.GetQuotaResponse](
+			httpClient,
+			baseURL+MeteringServiceGetQuotaProcedure,
+			connect.WithSchema(meteringServiceMethods.ByName("GetQuota")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // meteringServiceClient implements MeteringServiceClient.
 type meteringServiceClient struct {
 	getUsage *connect.Client[v1.GetUsageRequest, v1.GetUsageResponse]
+	getQuota *connect.Client[v1.GetQuotaRequest, v1.GetQuotaResponse]
 }
 
 // GetUsage calls pulse.metering.v1.MeteringService.GetUsage.
@@ -79,11 +92,23 @@ func (c *meteringServiceClient) GetUsage(ctx context.Context, req *v1.GetUsageRe
 	return nil, err
 }
 
+// GetQuota calls pulse.metering.v1.MeteringService.GetQuota.
+func (c *meteringServiceClient) GetQuota(ctx context.Context, req *v1.GetQuotaRequest) (*v1.GetQuotaResponse, error) {
+	response, err := c.getQuota.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MeteringServiceHandler is an implementation of the pulse.metering.v1.MeteringService service.
 type MeteringServiceHandler interface {
 	// GetUsage is the calling organization's usage, per meter, over a range of
 	// time, added up per hour, day or month.
 	GetUsage(context.Context, *v1.GetUsageRequest) (*v1.GetUsageResponse, error)
+	// GetQuota is where the calling organization stands against what its
+	// billing period includes, as the gate sees it right now.
+	GetQuota(context.Context, *v1.GetQuotaRequest) (*v1.GetQuotaResponse, error)
 }
 
 // NewMeteringServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -99,10 +124,18 @@ func NewMeteringServiceHandler(svc MeteringServiceHandler, opts ...connect.Handl
 		connect.WithSchema(meteringServiceMethods.ByName("GetUsage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	meteringServiceGetQuotaHandler := connect.NewUnaryHandlerSimple(
+		MeteringServiceGetQuotaProcedure,
+		svc.GetQuota,
+		connect.WithSchema(meteringServiceMethods.ByName("GetQuota")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/pulse.metering.v1.MeteringService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MeteringServiceGetUsageProcedure:
 			meteringServiceGetUsageHandler.ServeHTTP(w, r)
+		case MeteringServiceGetQuotaProcedure:
+			meteringServiceGetQuotaHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -114,4 +147,8 @@ type UnimplementedMeteringServiceHandler struct{}
 
 func (UnimplementedMeteringServiceHandler) GetUsage(context.Context, *v1.GetUsageRequest) (*v1.GetUsageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.metering.v1.MeteringService.GetUsage is not implemented"))
+}
+
+func (UnimplementedMeteringServiceHandler) GetQuota(context.Context, *v1.GetQuotaRequest) (*v1.GetQuotaResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("pulse.metering.v1.MeteringService.GetQuota is not implemented"))
 }

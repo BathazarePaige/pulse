@@ -17,7 +17,7 @@ INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, status
     remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, method)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
-RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method
+RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method, skipped
 `
 
 type AddCheckResultParams struct {
@@ -72,12 +72,13 @@ func (q *Queries) AddCheckResult(ctx context.Context, arg AddCheckResultParams) 
 		&i.TotalUs,
 		&i.DueAt,
 		&i.Method,
+		&i.Skipped,
 	)
 	return i, err
 }
 
 const listCheckResults = `-- name: ListCheckResults :many
-SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method FROM check_results
+SELECT id, tenant_id, monitor_id, started_at, up, status_code, error, remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us, due_at, method, skipped FROM check_results
 WHERE tenant_id = $1 AND monitor_id = $2
 ORDER BY id DESC
 LIMIT $3
@@ -114,6 +115,7 @@ func (q *Queries) ListCheckResults(ctx context.Context, arg ListCheckResultsPara
 			&i.TotalUs,
 			&i.DueAt,
 			&i.Method,
+			&i.Skipped,
 		); err != nil {
 			return nil, err
 		}
@@ -172,6 +174,30 @@ func (q *Queries) SetMonitorStatus(ctx context.Context, arg SetMonitorStatusPara
 		arg.ID,
 		arg.Status,
 		arg.CheckedAt,
+	)
+	return err
+}
+
+const skipTurn = `-- name: SkipTurn :exec
+INSERT INTO check_results (tenant_id, monitor_id, due_at, started_at, up, error, skipped)
+VALUES ($1, $2, $3, now(), false, $4, true)
+ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
+`
+
+type SkipTurnParams struct {
+	TenantID  uuid.UUID
+	MonitorID uuid.UUID
+	DueAt     *time.Time
+	Error     string
+}
+
+// A turn we didn't check, and why. A turn that has a row already gets no second one.
+func (q *Queries) SkipTurn(ctx context.Context, arg SkipTurnParams) error {
+	_, err := q.db.Exec(ctx, skipTurn,
+		arg.TenantID,
+		arg.MonitorID,
+		arg.DueAt,
+		arg.Error,
 	)
 	return err
 }
