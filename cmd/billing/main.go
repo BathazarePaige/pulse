@@ -15,8 +15,10 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -30,7 +32,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("billing", ":8083", os.Getenv,
-		config.Database, config.JWKS, config.NATS, config.Temporal, config.Payments)
+		config.Database, config.JWKS, config.NATS, config.Temporal, config.Payments, config.Files)
 	if err != nil {
 		return err
 	}
@@ -74,9 +76,15 @@ func run() error {
 	srv.Go("usage", events.NewConsumer(
 		bus, db, "billing-usage", events.PeriodClosed, workflows.Usage(store), log).Run)
 	schedule := billing.Schedule{Retries: cfg.Retries, Grace: cfg.Grace, GiveUp: cfg.GiveUp}
-	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule))
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule, copies))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	handler := billing.NewHandler(store, provider, cfg.WebhookSecret)
 	billing.Mount(srv, handler, rpc.HandlerOptions(log, tokens))
+	// What billing's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, billing.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

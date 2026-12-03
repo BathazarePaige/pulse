@@ -13,7 +13,7 @@ import (
 // subject, the plain text, and the HTML, which goes inside one layout.
 //
 //go:embed templates/*.tmpl
-var files embed.FS
+var pages embed.FS
 
 // A Message is what we send somebody: a subject, and the same words as HTML
 // and as plain text.
@@ -30,11 +30,11 @@ var funcs = map[string]any{
 // render fills the template called name with data.
 func render(name string, data any) (Message, error) {
 	file := "templates/" + name + ".tmpl"
-	text, err := texttemplate.New(name).Funcs(funcs).ParseFS(files, file)
+	text, err := texttemplate.New(name).Funcs(funcs).ParseFS(pages, file)
 	if err != nil {
 		return Message{}, err
 	}
-	html, err := htmltemplate.New(name).Funcs(funcs).ParseFS(files, "templates/layout.tmpl", file)
+	html, err := htmltemplate.New(name).Funcs(funcs).ParseFS(pages, "templates/layout.tmpl", file)
 	if err != nil {
 		return Message{}, err
 	}

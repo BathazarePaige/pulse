@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/signal"
@@ -22,6 +23,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/ratelimit"
 	"github.com/dev-marker/pulse/internal/platform/redis"
@@ -39,7 +41,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("gateway", ":8080", os.Getenv,
 		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
-		config.Metering, config.Notify, config.Audit, config.Redis, config.NATS)
+		config.Metering, config.Notify, config.Audit, config.Redis, config.NATS, config.Files, config.Links)
 	if err != nil {
 		return err
 	}
@@ -61,6 +63,17 @@ func run() error {
 	keys := rpc.NewClient(identityv1connect.NewAPIKeyServiceClient, cfg.IdentityURL, log)
 	life := rpc.NewClient(identityv1connect.NewLifecycleServiceClient, cfg.IdentityURL, log)
 	trails := rpc.NewClient(auditv1connect.NewAuditServiceClient, cfg.AuditURL, log)
+	exports := rpc.NewClient(identityv1connect.NewExportServiceClient, cfg.IdentityURL, log)
+
+	// Customers' copies are read from the file store, through links signed with this key.
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	linkKey, err := base64.StdEncoding.DecodeString(cfg.LinkKey)
+	if err != nil {
+		return fmt.Errorf("LINK_SIGNING_KEY: %w", err)
+	}
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -92,6 +105,7 @@ func run() error {
 		Auth: auth, Members: members, Roles: roles, SSO: sso, Keys: keys, Monitors: monitors,
 		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
 		Lifecycle: life, Audit: trails, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
+		Exports: exports, Files: copies, LinkKey: linkKey,
 	}, cfg.Env == "prod").Behind(cfg.TrustedProxies)
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

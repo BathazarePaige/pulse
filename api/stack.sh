@@ -3,17 +3,21 @@
 # billing, notify, audit, metering, and the target site. Payfake runs on its
 # own, because it keeps its customers in memory, and a restart of the stack
 # would lose them. A closed organization is kept two minutes here, not thirty
-# days, and an unpaid invoice suspends in fifteen seconds. Audit signs every
-# trail every ten seconds, and walks them all every fifteen. Each logs to
-# tmp/. Ctrl-C stops them all.
+# days, a copy's link works three minutes, not a week, and an unpaid invoice
+# suspends in fifteen seconds. Audit signs every trail every ten seconds, and
+# walks them all every fifteen. Each logs to tmp/. Ctrl-C stops them all.
 mkdir -p tmp
-export GRACE_PERIOD=2m DUNNING_RETRIES=5s DUNNING_GRACE=15s AUDIT_SIGN_EVERY=10s AUDIT_VERIFY_EVERY=15s
+export GRACE_PERIOD=2m EXPORT_LIFE=3m DUNNING_RETRIES=5s DUNNING_GRACE=15s
+export AUDIT_SIGN_EVERY=10s AUDIT_VERIFY_EVERY=15s
 # The keys are made once and kept outside every database, the way production
-# secrets would be: the gateway's, and audit's. The keeper's root keys are the
-# development one, until tmp/root.keys says otherwise.
+# secrets would be: the gateway's, audit's, and the one that signs the links
+# to customers' copies. The keeper's root keys are the development one, until
+# tmp/root.keys says otherwise.
 [ -s tmp/signing.key ] || head -c 32 /dev/urandom | base64 > tmp/signing.key
 [ -s tmp/audit.key ] || head -c 32 /dev/urandom | base64 > tmp/audit.key
+[ -s tmp/link.key ] || head -c 32 /dev/urandom | base64 > tmp/link.key
 export TOKEN_SIGNING_KEY=$(cat tmp/signing.key) AUDIT_SIGNING_KEY=$(cat tmp/audit.key)
+export LINK_SIGNING_KEY=$(cat tmp/link.key)
 [ -s tmp/root.keys ] && export ROOT_KEYS=$(cat tmp/root.keys)
 services="identity gateway monitor entitlements billing notify audit metering pulse"
 for s in $services; do

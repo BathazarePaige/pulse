@@ -18,8 +18,10 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -33,7 +35,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("monitor", ":8082", os.Getenv,
-		config.Database, config.JWKS, config.NATS, config.Entitlements, config.Temporal)
+		config.Database, config.JWKS, config.NATS, config.Entitlements, config.Temporal, config.Files)
 	if err != nil {
 		return err
 	}
@@ -79,7 +81,13 @@ func run() error {
 	srv.Go("entitlements", limits.Watch(bus))
 	monitors := monitor.NewHandler(store, probe.New(guard), limits)
 	monitor.Mount(srv, monitors, rpc.HandlerOptions(log, tokens))
-	// Monitor's steps of every tenant's onboarding and offboarding.
-	srv.Go("worker", durable.Worker(flows, "monitor", monitor.NewSteps(store).Register))
+	// Monitor's steps of every tenant's life, and its part of every copy.
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	srv.Go("worker", durable.Worker(flows, "monitor", monitor.NewSteps(store, copies).Register))
+	// What monitor's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, monitor.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

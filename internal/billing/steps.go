@@ -11,6 +11,8 @@ import (
 
 	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/erasure"
+	"github.com/dev-marker/pulse/internal/platform/export"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -21,11 +23,12 @@ import (
 type Steps struct {
 	store    *Store
 	provider pay.Provider
+	files    files.Store
 }
 
-// NewSteps returns billing's steps, for its worker.
-func NewSteps(store *Store, provider pay.Provider) *Steps {
-	return &Steps{store: store, provider: provider}
+// NewSteps returns billing's steps, for its worker. Its part of a copy goes into files.
+func NewSteps(store *Store, provider pay.Provider, files files.Store) *Steps {
+	return &Steps{store: store, provider: provider, files: files}
 }
 
 // Register puts billing's steps on its worker, under the names the workflows use.
@@ -33,7 +36,7 @@ func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.StartTrial: s.StartTrial, tenancy.OpenAccount: s.OpenAccount,
 		tenancy.EndSubscription: s.EndSubscription, tenancy.ResumeSubscription: s.ResumeSubscription,
-		tenancy.EraseBilling: s.Erase,
+		tenancy.EraseBilling: s.Erase, tenancy.ExportBilling: s.Export,
 	})
 }
 
@@ -55,6 +58,25 @@ var erasing = erasure.Plan{
 // Erase deletes what billing holds of an organization, except its invoices.
 func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
 	return erasure.Delete(ctx, s.store.db, org, erasing)
+}
+
+// exporting is what billing puts in an organization's copy: its
+// subscriptions, every invoice and every line, and what it was charged.
+var exporting = export.Plan{
+	Step: tenancy.ExportBilling,
+	Tables: []export.Table{
+		{Name: "subscriptions", Key: "id"},
+		{Name: "pending_charges", Key: "id"},
+		{Name: "invoices", Key: "id"},
+		{Name: "invoice_lines", Key: "id"},
+		{Name: "usage_statements", Key: "id"},
+		{Name: "customers", Key: "id"},
+	},
+}
+
+// Export writes billing's part of a copy.
+func (s *Steps) Export(ctx context.Context, x tenancy.Export) (tenancy.Part, error) {
+	return export.Write(ctx, s.store.db, s.files, x.Dir+"/billing", x.Org, exporting)
 }
 
 // StartTrial gives a new organization its trial of Pro.

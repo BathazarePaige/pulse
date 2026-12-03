@@ -140,6 +140,11 @@ func routes(more ...string) map[string]bool {
 	return set
 }
 
+// A copy of everything: asking for one, seeing where it stands, and taking it.
+var copies = []string{
+	"POST /v1/exports", "GET /v1/exports", "GET /v1/exports/{id}", "GET /v1/exports/{id}/download",
+}
+
 // The bill: what's owed, and a way to pay it.
 var bill = []string{
 	"GET /v1/subscription", "GET /v1/invoices", "GET /v1/invoices/{id}", "PUT /v1/payment-method",
@@ -150,11 +155,12 @@ var bill = []string{
 // listed answers with the state's problem, so a new route is closed by default.
 var states = map[string]standing{
 	"setting_up": {routes(), notReady, "it's being set up, and will be ready in a moment", 2},
-	"suspended": {routes(append(bill, "POST /v1/organization/close")...), paymentRequired,
+	"suspended": {routes(append(append(bill, copies...), "POST /v1/organization/close")...), paymentRequired,
 		"suspended until the open invoice is paid", 0},
 	"closing": {routes(), accountClosed, "it's closing", 0},
-	// While it's kept, an owner can still bring it back, or take its trail with them.
-	"closed": {routes(append(bill, "POST /v1/organization/reopen", "GET /v1/audit/export")...),
+	// While it's kept, an owner can still bring it back, or take its trail and a copy with them.
+	"closed": {routes(append(append(bill, copies...),
+		"POST /v1/organization/reopen", "GET /v1/audit/export")...),
 		accountClosed, "it's closed: an owner can bring it back while it's kept", 0},
 	"expired": {routes(), accountClosed, "it's closed, and no longer kept", 0},
 	"erased":  {routes(), accountClosed, "it's been erased", 0},

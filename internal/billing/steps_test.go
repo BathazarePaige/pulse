@@ -20,7 +20,7 @@ func TestStepsTwice(t *testing.T) {
 	s := newStore(t)
 	acme, _ := signUp(t, s)
 	org, _ := tenant.From(acme)
-	steps := NewSteps(s, &fakeProvider{store: s})
+	steps := NewSteps(s, &fakeProvider{store: s}, nil)
 	o := tenancy.Org{ID: org, Name: "Acme Inc", Email: "ada@acme.test"}
 
 	var trial tenancy.Subscription
@@ -70,7 +70,7 @@ func TestOpenAccountRefused(t *testing.T) {
 	s := newStore(t)
 	acme, _ := signUp(t, s)
 	org, _ := tenant.From(acme)
-	steps := NewSteps(s, refusing{&fakeProvider{}})
+	steps := NewSteps(s, refusing{&fakeProvider{}}, nil)
 	err := steps.OpenAccount(t.Context(), tenancy.Org{ID: org, Email: "art@throwaway.test"})
 	var final *temporal.ApplicationError
 	if !errors.As(err, &final) || !final.NonRetryable() {

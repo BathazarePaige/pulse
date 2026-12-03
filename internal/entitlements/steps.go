@@ -10,6 +10,8 @@ import (
 
 	"github.com/dev-marker/pulse/internal/entitlements/db"
 	"github.com/dev-marker/pulse/internal/platform/erasure"
+	"github.com/dev-marker/pulse/internal/platform/export"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -18,17 +20,19 @@ import (
 // the first second it exists, not from whenever billing's event arrives.
 type Steps struct {
 	store *Store
+	files files.Store
 }
 
-// NewSteps returns entitlements' steps, for its worker.
-func NewSteps(store *Store) *Steps {
-	return &Steps{store: store}
+// NewSteps returns entitlements' steps, for its worker. Its part of a copy goes into files.
+func NewSteps(store *Store, files files.Store) *Steps {
+	return &Steps{store: store, files: files}
 }
 
 // Register puts entitlements' steps on its worker, under the names the workflows use.
 func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.Grant: s.Grant, tenancy.Revoke: s.Revoke, tenancy.EraseEntitlements: s.Erase,
+		tenancy.ExportEntitlements: s.Export,
 	})
 }
 
@@ -42,6 +46,21 @@ var erasing = erasure.Plan{
 // Erase deletes what entitlements holds of an organization.
 func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
 	return erasure.Delete(ctx, s.store.db, org, erasing)
+}
+
+// exporting is what entitlements puts in an organization's copy: its plan,
+// as we know it, and every value staff gave it on top.
+var exporting = export.Plan{
+	Step: tenancy.ExportEntitlements,
+	Tables: []export.Table{
+		{Name: "subscriptions", Key: "id"},
+		{Name: "overrides", Key: "id"},
+	},
+}
+
+// Export writes entitlements' part of a copy.
+func (s *Steps) Export(ctx context.Context, x tenancy.Export) (tenancy.Part, error) {
+	return export.Write(ctx, s.store.db, s.files, x.Dir+"/entitlements", x.Org, exporting)
 }
 
 // Grant makes the organization resolve to the plan billing just started. Our

@@ -25,6 +25,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/ratelimit"
 )
 
@@ -49,6 +50,10 @@ type API struct {
 	life   identityv1connect.LifecycleServiceClient
 	audit  auditv1connect.AuditServiceClient // who did what, for the organization to read
 	secure bool                              // cookies are for HTTPS only: everywhere but on a laptop
+	// customers' copies of their data: who asks for one, the files, and the key that signs their links
+	exports identityv1connect.ExportServiceClient
+	files   files.Store
+	linkKey []byte
 	// every caller's buckets, and what each organization's plan allows
 	limits  ratelimit.Limiter
 	allowed *entitled.Client
@@ -71,9 +76,12 @@ type Clients struct {
 	Notifications notifyv1connect.NotificationServiceClient
 	Webhooks      webhooksv1connect.WebhookServiceClient
 	Lifecycle     identityv1connect.LifecycleServiceClient
-	Audit         auditv1connect.AuditServiceClient // every organization's trail
-	Limits        ratelimit.Limiter                 // every caller's bucket: none, and nobody is limited
-	Allowed       *entitled.Client                  // what each organization's plan allows
+	Audit         auditv1connect.AuditServiceClient     // every organization's trail
+	Exports       identityv1connect.ExportServiceClient // customers' copies of their data
+	Files         files.Store                           // where those copies are
+	LinkKey       []byte                                // what signs the links to them
+	Limits        ratelimit.Limiter                     // every caller's bucket: none, and nobody is limited
+	Allowed       *entitled.Client                      // what each organization's plan allows
 }
 
 // New returns the API. It signs internal tokens with tokens, and calls the
@@ -83,7 +91,7 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 		log: log, tokens: tokens, auth: c.Auth, members: c.Members, roles: c.Roles, sso: c.SSO,
 		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
 		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, audit: c.Audit,
-		secure: secure,
+		exports: c.Exports, files: c.Files, linkKey: c.LinkKey, secure: secure,
 		limits: c.Limits, allowed: c.Allowed,
 	}
 }
@@ -163,6 +171,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/api-keys/{id}", a.identify(a.revokeKey))
 	mux.HandleFunc("GET /v1/audit/verify", a.identify(a.verifyTrail))
 	mux.HandleFunc("GET /v1/audit/keys", a.anonymous(a.auditKeys))
+	mux.HandleFunc("POST /v1/exports", a.identify(a.requestExport))
+	mux.HandleFunc("GET /v1/exports", a.identify(a.listExports))
+	mux.HandleFunc("GET /v1/exports/{id}", a.identify(a.getExport))
+	mux.HandleFunc("GET /v1/exports/{id}/download", a.signedLink(a.identify(a.download)))
 	mux.HandleFunc("GET /v1/openapi.yaml", a.contract)
 	mux.Handle("GET /v1/reference/", docs())
 

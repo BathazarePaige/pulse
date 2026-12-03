@@ -34,7 +34,7 @@ func TestEveryTenantTableIsErased(t *testing.T) {
 	erasuretest.Seed(t, db, acme, seed...)
 	erasuretest.Seed(t, db, globex, seed...)
 	before := erasuretest.Count(t, db, globex)
-	steps := NewSteps(NewStore(db))
+	steps := NewSteps(NewStore(db), nil)
 	for range 2 {
 		r, err := steps.Erase(t.Context(), acme)
 		if err != nil {

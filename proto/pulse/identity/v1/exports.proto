@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// A copy of everything Pulse holds about an organization, for its owners:
+// asking for one, seeing where it stands, and opening it to download.
+service ExportService {
+  // RequestExport asks for a new copy. One is made at a time, and a few a day.
+  rpc RequestExport(RequestExportRequest) returns (RequestExportResponse) {
+    option (pulse.authz.v1.requires) = "data:export";
+  }
+  // ListExports is the organization's copies, newest first.
+  rpc ListExports(ListExportsRequest) returns (ListExportsResponse) {
+    option (pulse.authz.v1.requires) = "data:export";
+  }
+  // GetExport is where one copy stands.
+  rpc GetExport(GetExportRequest) returns (GetExportResponse) {
+    option (pulse.authz.v1.requires) = "data:export";
+  }
+  // OpenExport is a download starting: the copy must be ready, and the
+  // caller allowed to have it. It's recorded in the audit trail.
+  rpc OpenExport(OpenExportRequest) returns (OpenExportResponse) {
+    option (pulse.authz.v1.requires) = "data:export";
+  }
+}
+
+// Export is one copy, and where it stands.
+message Export {
+  string id = 1;
+  // requested, running, ready, expired or failed.
+  string status = 2;
+  string requested_by = 3;
+  google.protobuf.Timestamp requested_at = 4;
+  google.protobuf.Timestamp ready_at = 5;
+  // When its link stops working, and the copy is deleted.
+  google.protobuf.Timestamp expires_at = 6;
+  int64 bytes = 7;
+  string sha256 = 8;
+  string error = 9;
+}
+
+message RequestExportRequest {}
+
+message RequestExportResponse {
+  Export export = 1;
+}
+
+message ListExportsRequest {}
+
+message ListExportsResponse {
+  repeated Export exports = 1;
+}
+
+message GetExportRequest {
+  string id = 1;
+}
+
+message GetExportResponse {
+  Export export = 1;
+}
+
+message OpenExportRequest {
+  string id = 1;
+}
+
+message OpenExportResponse {
+  // Where it is in the file store, its size, and its SHA-256.
+  string file = 1;
+  int64 bytes = 2;
+  string sha256 = 3;
+  // A name for the download.
+  string name = 4;
+}

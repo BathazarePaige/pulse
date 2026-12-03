@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -12,6 +13,8 @@ import (
 
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/erasure"
+	"github.com/dev-marker/pulse/internal/platform/export"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -21,12 +24,13 @@ import (
 // down once, with the same record our consumers keep of the events they've
 // handled: a step that runs twice sends one.
 type Steps struct {
-	db *pgxpool.Pool
+	db    *pgxpool.Pool
+	files files.Store
 }
 
-// NewSteps returns notify's steps, for its worker.
-func NewSteps(db *pgxpool.Pool) *Steps {
-	return &Steps{db: db}
+// NewSteps returns notify's steps, for its worker. Its part of a copy goes into files.
+func NewSteps(db *pgxpool.Pool, files files.Store) *Steps {
+	return &Steps{db: db, files: files}
 }
 
 // Register puts notify's steps on its worker, under the names the workflows use.
@@ -35,6 +39,7 @@ func (s *Steps) Register(w worker.Registry) {
 		tenancy.Learn: s.Learn, tenancy.Welcome: s.Welcome, tenancy.SetupFailed: s.SetupFailed,
 		tenancy.Goodbye: s.Goodbye, tenancy.DisableEndpoints: s.DisableEndpoints,
 		tenancy.EnableEndpoints: s.EnableEndpoints, tenancy.EraseNotify: s.Erase,
+		tenancy.ExportNotify: s.Export, tenancy.MailExport: s.MailExport,
 	})
 }
 
@@ -52,6 +57,55 @@ var erasing = erasure.Plan{
 // Erase deletes everything notify holds of an organization.
 func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
 	return erasure.Delete(ctx, s.db, org, erasing)
+}
+
+// exporting is what notify puts in an organization's copy: everything we
+// told its people, and every webhook we sent, with every attempt.
+var exporting = export.Plan{
+	Step: tenancy.ExportNotify,
+	Tables: []export.Table{
+		{Name: "notifications", Key: "id"},
+		{Name: "deliveries", Key: "id"},
+		{Name: "inbox", Key: "id"},
+		{Name: "preferences", Key: "id"},
+		{Name: "webhook_endpoints", Key: "id"},
+		{Name: "webhook_messages", Key: "id"},
+		{Name: "webhook_deliveries", Key: "id"},
+		{Name: "webhook_attempts", Key: "id"},
+	},
+	Left: map[string]string{
+		"organizations": "our copy of the organization's name: it's in identity's part",
+		"members":       "our copy of the team: it's in identity's part",
+		"sends":         "emails waiting to go: our own queue",
+		"webhook_queue": "webhooks waiting to go: our own queue",
+	},
+}
+
+// Export writes notify's part of a copy.
+func (s *Steps) Export(ctx context.Context, x tenancy.Export) (tenancy.Part, error) {
+	return export.Write(ctx, s.db, s.files, x.Dir+"/notify", x.Org, exporting)
+}
+
+// MailExport sends whoever asked for a copy the link to it, once. It's an
+// account email: the link is kept until it's sent, and then it's gone.
+func (s *Steps) MailExport(ctx context.Context, x tenancy.Export, a tenancy.Archive) error {
+	size := fmt.Sprintf("%.1f MB", float64(a.Bytes)/1e6)
+	msg, err := render("export_ready", Ready{Org: x.Name, Link: a.Link, Size: size, Expires: a.Expires})
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		const record = `INSERT INTO processed_events (consumer, event_id) VALUES ('step:export-ready', $1)
+			ON CONFLICT DO NOTHING`
+		tag, err := tx.Exec(ctx, record, x.ID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		const queue = `INSERT INTO account_emails (kind, address, subject, html, body, expires_at)
+			VALUES ('export_ready', $1, $2, $3, $4, $5)`
+		_, err = tx.Exec(ctx, queue, x.By, msg.Subject, msg.HTML, msg.Text, a.Expires)
+		return err
+	})
 }
 
 // Learn keeps a new organization's name and its owner: whatever happens next,

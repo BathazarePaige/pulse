@@ -1,19 +1,23 @@
 package identity
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/platform/crypt/crypttest"
 	"github.com/dev-marker/pulse/internal/platform/erasure/erasuretest"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 )
 
 // What an organization leaves in identity: an owner who's only here, a
 // custom role, an invitation, single sign-on with a person who came through
-// it, an API key, a session, its moves, a start that's due, and an event.
+// it, an API key, a session, its moves, a start that's due, an event, and a
+// copy it asked for.
 var seed = []string{
 	`INSERT INTO organizations (id, name, slug, created_at, state)
 		VALUES ($1::uuid, 'Org', $1::uuid::text, now(), 'expired')`,
@@ -42,6 +46,9 @@ var seed = []string{
 		VALUES ($1, 'closed', 'expired', 'its grace period ended')`,
 	`INSERT INTO workflow_starts (organization_id, workflow) VALUES ($1, 'erasure')`,
 	`INSERT INTO outbox (tenant_id, type, payload, published_at) VALUES ($1, 'test', '\x00', now())`,
+	`INSERT INTO exports (tenant_id, requested_by, email, status, file)
+		SELECT $1, user_id, email, 'ready', 'exports/' || $1::uuid::text || '/copy.zip'
+		FROM members WHERE tenant_id = $1`,
 }
 
 // Every table is erased but the report. Acme's owner goes for good, and a
@@ -62,7 +69,17 @@ func TestEveryTenantTableIsErased(t *testing.T) {
 			VALUES ($1, '`+consultant.String()+`', 'grace@consulting.test', 'admin')`)
 	}
 	before := erasuretest.Count(t, db, globex)
-	steps := NewSteps(NewPostgresStore(db, crypttest.Keys(t, "identity")))
+	store, err := files.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, org := range []uuid.UUID{acme, globex} {
+		copy := "exports/" + org.String() + "/copy.zip"
+		if _, err := store.Write(t.Context(), copy, strings.NewReader("a copy")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := NewSteps(NewPostgresStore(db, crypttest.Keys(t, "identity")), store, Links{})
 	var report []tenancy.Removed
 	for range 2 {
 		r, err := steps.Erase(t.Context(), acme)
@@ -74,6 +91,11 @@ func TestEveryTenantTableIsErased(t *testing.T) {
 	erasuretest.Erased(t, db, erasing, acme, globex, before)
 	if report[0].Rows["users"] != 1 {
 		t.Errorf("deleted %d accounts, not Acme's owner alone", report[0].Rows["users"])
+	}
+	left, _ := store.List(t.Context(), "exports/")
+	kept := []string{"exports/" + globex.String() + "/copy.zip"}
+	if report[0].Rows["export files"] != 1 || !slices.Equal(left, kept) {
+		t.Errorf("deleted %d copies, and these are left: %v", report[0].Rows["export files"], left)
 	}
 	var people int
 	query := "SELECT count(*) FROM users WHERE id = $1 OR email = 'owner@' || $2::text"

@@ -22,6 +22,7 @@ const (
 	onboarding  = "onboarding"
 	offboarding = "offboarding"
 	erase       = "erasure"
+	copies      = "export"
 )
 
 // Lifetimes is how long a tenant's workflows give things. It's configuration:
@@ -29,6 +30,7 @@ const (
 type Lifetimes struct {
 	Deadline time.Duration // how long each step of a setup may take, retries and all
 	Grace    time.Duration // how long a closed organization is kept
+	Export   time.Duration // how long the link to a copy works
 }
 
 // Starter starts the workflows identity has decided on. A decision is a row,
@@ -104,6 +106,22 @@ func (s *Starter) start(ctx context.Context, row db.WorkflowStart) error {
 			WorkflowIDReusePolicy: enums.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY,
 		}
 		_, err := s.flows.ExecuteWorkflow(ctx, opts, Erasure, row.OrganizationID)
+		if started := new(serviceerror.WorkflowExecutionAlreadyStarted); errors.As(err, &started) {
+			return nil
+		}
+		return err
+	}
+	if row.Workflow == copies {
+		// A copy is given where its files go, and who asked: never a row of data.
+		x, err := s.store.exportOf(ctx, row.OrganizationID, s.life.Export)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // it's running already
+		}
+		if err != nil {
+			return err
+		}
+		opts := client.StartWorkflowOptions{ID: tenancy.ExportID(x.Org, x.ID), TaskQueue: tenancy.Queue}
+		_, err = s.flows.ExecuteWorkflow(ctx, opts, Export, x)
 		if started := new(serviceerror.WorkflowExecutionAlreadyStarted); errors.As(err, &started) {
 			return nil
 		}

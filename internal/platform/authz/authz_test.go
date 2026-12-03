@@ -27,6 +27,7 @@ func TestBuiltInRoles(t *testing.T) {
 		{UsageRead, true, true, true},
 		{WebhooksManage, true, true, false},
 		{AccountClose, true, false, false},
+		{DataExport, true, false, false},
 	}
 	if len(matrix) != len(All) {
 		t.Fatalf("the matrix has %d permissions, and Pulse has %d", len(matrix), len(All))

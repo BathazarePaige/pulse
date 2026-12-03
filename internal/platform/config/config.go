@@ -59,6 +59,10 @@ type Config struct {
 	SignEvery       time.Duration    // audit: how often every trail's newest entry is signed
 	KeysURL         string           // the service's data keys, in a database of their own
 	RootKeys        string           // the local keeper's root keys: "r2:<base64>,r1:<base64>"
+	FilesDir        string           // where the file store keeps its files: a folder, on a laptop
+	LinkKey         string           // what signs the links to a customer's copy: base64
+	ExportLife      time.Duration    // identity: how long the link to a customer's copy works
+	RetentionEvery  time.Duration    // how often a service deletes what it no longer keeps
 }
 
 // A Need is something a service can't start without in prod.
@@ -85,6 +89,8 @@ const (
 	Audit        // the audit service: every organization's trail
 	AuditSigning // the private key that signs the trails' checkpoints
 	Keys         // a keys database, and the keeper's root keys
+	Files        // the file store
+	Links        // the key that signs download links
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -125,6 +131,8 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	c.AuditKey = getenv("AUDIT_SIGNING_KEY")
 	c.KeysURL = getenv("KEYS_DATABASE_URL")
 	c.RootKeys = getenv("ROOT_KEYS")
+	c.FilesDir = getenv("FILES_DIR")
+	c.LinkKey = getenv("LINK_SIGNING_KEY")
 	c.ClickHouseURL = getenv("CLICKHOUSE_URL")
 	c.ClickHouseOwner = getenv("CLICKHOUSE_OWNER_URL")
 	c.TemporalAddr = getenv("TEMPORAL_ADDR")
@@ -216,6 +224,13 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	if c.SignEvery, err = time.ParseDuration(or(getenv("AUDIT_SIGN_EVERY"), "1h")); err != nil {
 		errs = append(errs, fmt.Errorf("AUDIT_SIGN_EVERY: %w", err))
 	}
+	// A copy's link works for a week. Every service prunes once an hour.
+	if c.ExportLife, err = time.ParseDuration(or(getenv("EXPORT_LIFE"), "168h")); err != nil {
+		errs = append(errs, fmt.Errorf("EXPORT_LIFE: %w", err))
+	}
+	if c.RetentionEvery, err = time.ParseDuration(or(getenv("RETENTION_EVERY"), "1h")); err != nil {
+		errs = append(errs, fmt.Errorf("RETENTION_EVERY: %w", err))
+	}
 	switch c.Env {
 	case "dev":
 		c.DatabaseURL = or(c.DatabaseURL, devURL(service, "app"))
@@ -230,6 +245,10 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.KeysURL = or(c.KeysURL, devURL(service+"_keys", "app"))
 		// A root key for laptops only. It's in the source code, so it protects nothing.
 		c.RootKeys = or(c.RootKeys, "r1:YSByb290IGtleSBmb3IgbGFwdG9wcywgbm90IHByb2Q=")
+		// Files go in the project's tmp folder, and links are signed with a key
+		// that's in the source code: like the root key, it protects nothing.
+		c.FilesDir = or(c.FilesDir, "tmp/files")
+		c.LinkKey = or(c.LinkKey, "YSBsaW5rIGtleSBmb3IgbGFwdG9wcywgbm90IHByb2Q=")
 		// The service logs in as its own user, and migrations as pulse, which owns the tables.
 		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/pulse")
 		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/pulse")
@@ -280,6 +299,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if slices.Contains(needs, Keys) && (c.KeysURL == "" || c.RootKeys == "") {
 			errs = append(errs, errors.New("KEYS_DATABASE_URL and ROOT_KEYS are required in prod"))
+		}
+		if c.FilesDir == "" && slices.Contains(needs, Files) {
+			errs = append(errs, errors.New("FILES_DIR is required in prod"))
+		}
+		if c.LinkKey == "" && slices.Contains(needs, Links) {
+			errs = append(errs, errors.New("LINK_SIGNING_KEY is required in prod"))
 		}
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))

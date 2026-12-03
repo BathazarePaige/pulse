@@ -95,6 +95,11 @@ type (
 		Org, By, Link string
 		Expires       time.Time
 	}
+	// Ready is a copy of an organization that's ready, and its link.
+	Ready struct {
+		Org, Link, Size string
+		Expires         time.Time
+	}
 	// Endpoint is a webhook endpoint we stopped sending to, and why.
 	Endpoint struct {
 		Org, URL, Why string

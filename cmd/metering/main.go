@@ -17,9 +17,11 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 	"github.com/dev-marker/pulse/internal/platform/redis"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -39,7 +41,8 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("metering", ":8085", os.Getenv,
-		config.Database, config.ClickHouse, config.Redis, config.JWKS, config.NATS, config.Temporal)
+		config.Database, config.ClickHouse, config.Redis, config.JWKS, config.NATS, config.Temporal,
+		config.Files)
 	if err != nil {
 		return err
 	}
@@ -86,14 +89,20 @@ func run() error {
 	srv.Go("allowances", events.NewConsumer(
 		bus, db, "metering-allowances", events.EntitlementsChanged, quotas.Allowance, log).Run)
 	srv.Go("quotas", quotas.Run)
-	// Metering's step of a tenant's erasure.
+	// Metering's steps of a tenant's erasure, and of every copy.
 	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
 	if err != nil {
 		return err
 	}
 	defer flows.Close()
-	srv.Go("worker", durable.Worker(flows, "metering", metering.NewSteps(db, store).Register))
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	srv.Go("worker", durable.Worker(flows, "metering", metering.NewSteps(db, store, copies).Register))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	metering.Mount(srv, metering.NewHandler(store, quotas), rpc.HandlerOptions(log, tokens))
+	// What metering's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, metering.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

@@ -155,7 +155,7 @@ func TestNoLeaks(t *testing.T) {
 // whether the step runs once or twice, and taking it back leaves nothing.
 func TestGrantAndRevoke(t *testing.T) {
 	s := newStore(t)
-	steps, org := NewSteps(s), tenancy.Org{ID: uuid.NewV7()}
+	steps, org := NewSteps(s, nil), tenancy.Org{ID: uuid.NewV7()}
 	ctx := tenant.With(t.Context(), org.ID)
 	for range 2 {
 		trial := tenancy.Subscription{Plan: "pro", Status: "trialing"}

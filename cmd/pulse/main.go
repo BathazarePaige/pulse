@@ -52,6 +52,13 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "audit" {
 		return trail(context.Background(), args[1:])
 	}
+	// How long every service keeps each kind of data, and why.
+	if len(args) > 0 && args[0] == "retention" {
+		return retained(args[1:])
+	}
+	if len(args) > 1 && args[0] == "prune" {
+		return prune(context.Background(), args[1], args[2:])
+	}
 	// What the people who run Pulse do with a service's data keys.
 	if len(args) > 0 && args[0] == "keys" {
 		return keys(context.Background(), args[1:])

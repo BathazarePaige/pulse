@@ -14,6 +14,7 @@ import (
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	"github.com/dev-marker/pulse/internal/billing/pay"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 )
 
 // Workflows tells each subscription's workflow what happened to it, from
@@ -118,14 +119,14 @@ func (w *Workflows) signal(ctx context.Context, sub Snapshot, name string, arg a
 // RunWorker returns billing's worker, for server.Go. It runs the subscription
 // workflows and their activities from the billing task queue, until ctx ends.
 func RunWorker(
-	c client.Client, store *Store, provider pay.Provider, schedule Schedule,
+	c client.Client, store *Store, provider pay.Provider, schedule Schedule, files files.Store,
 ) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		w := worker.New(c, TaskQueue, worker.Options{})
 		w.RegisterWorkflow(Lifecycle)
 		w.RegisterActivity(&Activities{store: store, provider: provider, schedule: schedule})
 		// And billing's steps of every tenant's onboarding and offboarding.
-		NewSteps(store, provider).Register(w)
+		NewSteps(store, provider, files).Register(w)
 		if err := w.Start(); err != nil {
 			return err
 		}

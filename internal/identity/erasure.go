@@ -57,22 +57,30 @@ func (s *Steps) DestroyKeys(ctx context.Context, org uuid.UUID) (tenancy.Removed
 var erasing = erasure.Plan{
 	Step: tenancy.EraseIdentity,
 	Tables: []string{
-		"invitations", "api_key_prefixes", "api_keys", "sso_identities", "sso_connections",
+		"exports", "invitations", "api_key_prefixes", "api_keys", "sso_identities", "sso_connections",
 		"organization_moves", "sessions.organization_id", "workflow_starts.organization_id",
 		"members", "memberships", "roles",
 	},
 	Kept: map[string]string{"erasures": "the report of the erasure itself, beside the tombstone"},
 }
 
-// Erase deletes the organization's people who belong nowhere else, then
-// every row identity keeps of it.
+// Erase deletes the organization's people who belong nowhere else, every
+// copy of it that's still in the file store, then every row identity keeps of it.
 func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
 	people, err := s.store.ErasePeople(ctx, org)
 	if err != nil {
 		return tenancy.Removed{}, err
 	}
+	dir := "exports/" + org.String() + "/"
+	copies, err := s.files.List(ctx, dir)
+	if err != nil {
+		return tenancy.Removed{}, err
+	}
+	if err := s.files.Delete(ctx, dir); err != nil {
+		return tenancy.Removed{}, err
+	}
 	r, err := erasure.Delete(ctx, s.store.db, org, erasing)
-	r.Rows["users"] = people
+	r.Rows["users"], r.Rows["export files"] = people, int64(len(copies))
 	return r, err
 }
 

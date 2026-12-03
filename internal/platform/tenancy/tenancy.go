@@ -116,6 +116,66 @@ type Removed struct {
 // ErasureID is an organization's erasure: there's only ever one.
 func ErasureID(org uuid.UUID) string { return "erasure/" + org.String() }
 
+// A copy of everything an organization has, for its owners. Every service
+// writes its own part into the file store, and the workflow carries where
+// the files are, never what's in them.
+var (
+	ExportIdentity     = Step{"identity.Export", Queue}
+	ExportNotify       = Step{"notify.Export", "notify"}
+	ExportMonitor      = Step{"monitor.Export", "monitor"}
+	ExportBilling      = Step{"billing.Export", "billing"}
+	ExportEntitlements = Step{"entitlements.Export", "entitlements"}
+	ExportMetering     = Step{"metering.Export", "metering"}
+	ExportAudit        = Step{"audit.Export", "audit"}
+
+	StartExport  = Step{"identity.StartExport", Queue}
+	PackExport   = Step{"identity.PackExport", Queue}
+	MailExport   = Step{"notify.MailExport", "notify"}
+	ExpireExport = Step{"identity.ExpireExport", Queue}
+	FailExport   = Step{"identity.FailExport", Queue}
+)
+
+// Exporters write every service's part of the copy, all at once.
+var Exporters = []Step{ExportIdentity, ExportNotify, ExportMonitor, ExportBilling,
+	ExportEntitlements, ExportMetering, ExportAudit}
+
+// An Export is what every step of one export is given.
+type Export struct {
+	ID   uuid.UUID
+	Org  uuid.UUID
+	Name string        // the organization's name
+	Dir  string        // where its files go in the store
+	By   string        // who asked for it
+	At   time.Time     // when they asked
+	Life time.Duration // how long its link works, from when it's ready
+}
+
+// ExportID is one export's workflow: the organization, and the export.
+func ExportID(org, id uuid.UUID) string { return "export/" + org.String() + "/" + id.String() }
+
+// A File is one finished file in the store: its name, how many rows are in
+// it, its size and its SHA-256. Never what's in it.
+type File struct {
+	Name   string `json:"name"`
+	Rows   int64  `json:"rows"`
+	Bytes  int64  `json:"bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// A Part is what one service wrote, and what it left out on purpose, and why.
+type Part struct {
+	Step  string
+	Files []File
+	Left  map[string]string
+}
+
+// An Archive is the one file an owner downloads, and the link to it.
+type Archive struct {
+	File
+	Link    string
+	Expires time.Time
+}
+
 // An Org is what every step is given: the organization, and its owner.
 type Org struct {
 	ID    uuid.UUID

@@ -82,7 +82,7 @@ func TestExpiryStartsTheErasure(t *testing.T) {
 	if _, err := h.store.db.Exec(t.Context(), closed, org); err != nil {
 		t.Fatal(err)
 	}
-	steps := NewSteps(h.store)
+	steps := NewSteps(h.store, nil, Links{})
 	for range 2 {
 		if err := steps.Expire(t.Context(), tenancy.Org{ID: org}); err != nil {
 			t.Fatal(err)

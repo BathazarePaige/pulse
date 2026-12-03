@@ -9,6 +9,8 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/platform/erasure"
+	"github.com/dev-marker/pulse/internal/platform/export"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -16,16 +18,43 @@ import (
 // Steps is audit's part of a tenant's life: so far, only its end.
 type Steps struct {
 	store *Store
+	files files.Store
 }
 
-// NewSteps returns audit's steps, for its worker.
-func NewSteps(store *Store) *Steps {
-	return &Steps{store: store}
+// NewSteps returns audit's steps, for its worker. Its part of a copy goes into files.
+func NewSteps(store *Store, files files.Store) *Steps {
+	return &Steps{store: store, files: files}
 }
 
 // Register puts audit's steps on its worker, under the names the workflows use.
 func (s *Steps) Register(w worker.Registry) {
-	tenancy.Register(w, map[tenancy.Step]any{tenancy.EraseAudit: s.Erase})
+	tenancy.Register(w, map[tenancy.Step]any{
+		tenancy.EraseAudit: s.Erase, tenancy.ExportAudit: s.Export,
+	})
+}
+
+// exporting is audit's part of a copy: the whole trail, in the format the
+// export route already uses, so pulse audit verify checks it offline.
+var exporting = export.Plan{
+	Step:   tenancy.ExportAudit,
+	Tables: []export.Table{{Name: "entries"}}, // through Export, and not page by page
+	Left: map[string]string{
+		"heads":         "where each trail ends: it's the trail's last line",
+		"checkpoints":   "the newest one is the trail's last line",
+		"erased_trails": "an erased organization has nothing left to copy",
+	},
+}
+
+// Export writes the organization's whole trail into one file, in a single
+// snapshot: a chain of hashes has to be read whole, or it doesn't verify.
+func (s *Steps) Export(ctx context.Context, x tenancy.Export) (tenancy.Part, error) {
+	ctx = tenant.With(ctx, x.Org)
+	name := x.Dir + "/audit/trail.001.jsonl.gz"
+	f, err := export.Lines(ctx, s.files, name, func(emit func([]byte) error) error {
+		return s.store.Export(ctx, time.Time{}, time.Now().Add(time.Hour), emit)
+	})
+	p := tenancy.Part{Step: exporting.Step.Name, Files: []tenancy.File{f}, Left: exporting.Left}
+	return p, err
 }
 
 // kept is what audit keeps of an erased organization, and why.

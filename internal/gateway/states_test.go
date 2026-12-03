@@ -101,7 +101,7 @@ func TestWhatEachStateAllows(t *testing.T) {
 		{"closed", map[string]int{
 			"GET /v1/organization": 200, "POST /v1/organization/reopen": 202, "GET /v1/invoices": 200,
 			"PUT /v1/payment-method": 204, "GET /v1/monitors": 403, "GET /v1/members": 403,
-			"POST /v1/organization/close": 403,
+			"POST /v1/organization/close": 403, "POST /v1/exports": 202, "GET /v1/exports": 200,
 		}},
 		{"expired", map[string]int{
 			"GET /v1/me": 200, "POST /v1/organization/reopen": 403, "GET /v1/monitors": 403,
@@ -114,7 +114,8 @@ func TestWhatEachStateAllows(t *testing.T) {
 		t.Run(tt.state, func(t *testing.T) {
 			session := ada(true)
 			session.State = tt.state
-			c := Clients{Auth: &fakeAuth{session: session}, Billing: owing{}, Lifecycle: lifecycle{}}
+			c := Clients{Auth: &fakeAuth{session: session}, Billing: owing{}, Lifecycle: lifecycle{},
+				Exports: shelf{}}
 			api := New(quiet, signer, c, false).Handler()
 			for route, want := range tt.routes {
 				method, path, _ := strings.Cut(route, " ")

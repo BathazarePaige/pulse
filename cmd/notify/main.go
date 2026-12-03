@@ -17,8 +17,10 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 	"go.temporal.io/sdk/worker"
@@ -33,7 +35,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("notify", ":8086", os.Getenv,
-		config.Database, config.NATS, config.Mail, config.JWKS, config.Temporal, config.Keys)
+		config.Database, config.NATS, config.Mail, config.JWKS, config.Temporal, config.Keys, config.Files)
 	if err != nil {
 		return err
 	}
@@ -105,12 +107,18 @@ func run() error {
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	opts := rpc.HandlerOptions(log, tokens)
 	notify.Mount(srv, notify.NewHandler(db, hub), opts)
-	// Notify's steps of every tenant's onboarding and offboarding.
-	steps, hookSteps := notify.NewSteps(db), hooks.NewSteps(db, keys)
+	// Notify's steps of every tenant's life, and its part of every copy.
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	steps, hookSteps := notify.NewSteps(db, copies), hooks.NewSteps(db, keys)
 	srv.Go("worker", durable.Worker(flows, "notify", func(w worker.Registry) {
 		steps.Register(w)
 		hookSteps.Register(w)
 	}))
 	hooks.Mount(srv, hooks.NewHandler(db, keys, cfg.Env == "dev", cfg.WebhookOverlap), opts)
+	// What notify's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, notify.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

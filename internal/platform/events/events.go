@@ -76,12 +76,16 @@ const (
 	deadStream = "DEAD"
 )
 
+// Kept is how long PULSE keeps an event: long enough to replay a bad week.
+// For all that time a consumer may be handed an event again.
+const Kept = 30 * 24 * time.Hour
+
 var streams = []jetstream.StreamConfig{{
 	Name:     streamName,
 	Subjects: []string{"pulse.>"},
 	Storage:  jetstream.FileStorage,
-	// Long enough to replay a bad week. The stream isn't anybody's database.
-	MaxAge: 30 * 24 * time.Hour,
+	// The stream isn't anybody's database.
+	MaxAge: Kept,
 	// A message with a Nats-Msg-Id the stream saw this recently is dropped.
 	Duplicates: 2 * time.Minute,
 }, {

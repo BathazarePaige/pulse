@@ -30,6 +30,7 @@ var (
 // costs is what an operation takes from a bucket, when it isn't one token.
 var costs = map[string]int64{
 	"POST /v1/monitors/{monitor_id}/checks": 10, // we visit their site, now
+	"POST /v1/exports":                      50, // we read everything they have, everywhere
 }
 
 // A policy is one bucket a request takes from: its name in the headers, its

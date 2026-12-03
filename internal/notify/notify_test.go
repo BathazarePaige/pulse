@@ -54,7 +54,8 @@ func acme(t *testing.T, db *pgxpool.Pool) (org, ada, grace uuid.UUID) {
 	})
 	now := time.Now().UTC()
 	// Onboarding's first step for notify: the organization, and its owner.
-	steps, acme := NewSteps(db), tenancy.Org{ID: org, Name: "Acme Inc", Owner: ada, Email: "ada@acme.test"}
+	steps := NewSteps(db, nil)
+	acme := tenancy.Org{ID: org, Name: "Acme Inc", Owner: ada, Email: "ada@acme.test"}
 	if err := steps.Learn(t.Context(), acme); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestAlertsWaitAtMostMost(t *testing.T) {
 func TestStepsWriteOnce(t *testing.T) {
 	db := pgtest.Open(t, "notify", migrations.FS)
 	org, ada, _ := acme(t, db) // its welcome is written once already
-	steps := NewSteps(db)
+	steps := NewSteps(db, nil)
 	o := tenancy.Org{ID: org, Name: "Acme Inc", Owner: ada, Email: "ada@acme.test"}
 	for range 2 {
 		if err := steps.Welcome(t.Context(), o); err != nil {

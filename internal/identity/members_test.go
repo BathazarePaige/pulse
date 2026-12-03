@@ -63,6 +63,8 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 			VALUES ($1, 'setting_up', 'active', 'set up') RETURNING id`,
 		"memberships": fmt.Sprintf(`INSERT INTO memberships (user_id, tenant_id, role)
 			VALUES ('%s', $1, 'owner') RETURNING id`, ada.GetUserId()),
+		"exports": fmt.Sprintf(`INSERT INTO exports (tenant_id, requested_by, email)
+			VALUES ($1, '%s', 'ada@acme.test') RETURNING id`, ada.GetUserId()),
 	}
 	for table, insert := range tables {
 		t.Run(table, func(t *testing.T) {

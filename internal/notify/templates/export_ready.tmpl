@@ -1,0 +1,22 @@
+{{define "subject"}}Your copy of {{.Org}} is ready{{end}}
+
+{{define "text" -}}
+The copy you asked for of everything Pulse holds about {{.Org}} is ready. It's
+{{.Size}}, in one zip file, with a manifest that lists every file in it.
+
+Download it here, signed in to Pulse as an owner of {{.Org}}:
+
+{{.Link}}
+
+The link works until {{when .Expires}}. Then the copy is deleted, and you can
+ask for a new one.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Your copy of {{.Org}} is ready</h2>
+<p>The copy you asked for of everything Pulse holds about {{.Org}} is ready. It's
+{{.Size}}, in one zip file, with a manifest that lists every file in it.</p>
+<p><a href="{{.Link}}">Download it</a>, signed in to Pulse as an owner of {{.Org}}.</p>
+<p>The link works until {{when .Expires}}. Then the copy is deleted, and you can ask
+for a new one.</p>
+{{- end}}

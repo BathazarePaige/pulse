@@ -9,6 +9,8 @@ import (
 
 	"github.com/dev-marker/pulse/internal/monitor/db"
 	"github.com/dev-marker/pulse/internal/platform/erasure"
+	"github.com/dev-marker/pulse/internal/platform/export"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -17,18 +19,19 @@ import (
 // off it, or putting them back, twice, leaves it as once does.
 type Steps struct {
 	store *Store
+	files files.Store
 }
 
-// NewSteps returns monitor's steps, for its worker.
-func NewSteps(store *Store) *Steps {
-	return &Steps{store: store}
+// NewSteps returns monitor's steps, for its worker. Its part of a copy goes into files.
+func NewSteps(store *Store, files files.Store) *Steps {
+	return &Steps{store: store, files: files}
 }
 
 // Register puts monitor's steps on its worker, under the names the workflows use.
 func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.StopMonitors: s.StopMonitors, tenancy.StartMonitors: s.StartMonitors,
-		tenancy.EraseMonitor: s.Erase,
+		tenancy.EraseMonitor: s.Erase, tenancy.ExportMonitor: s.Export,
 	})
 }
 
@@ -44,6 +47,28 @@ var erasing = erasure.Plan{
 // Erase deletes an organization's monitors, and every check they ever made.
 func (s *Steps) Erase(ctx context.Context, org uuid.UUID) (tenancy.Removed, error) {
 	return erasure.Delete(ctx, s.store.db, org, erasing)
+}
+
+// exporting is what monitor puts in an organization's copy: every monitor,
+// and every check it ever made. What it leaves out is ours, not theirs.
+var exporting = export.Plan{
+	Step: tenancy.ExportMonitor,
+	Tables: []export.Table{
+		{Name: "monitors", Key: "id"},
+		{Name: "check_results", Key: "id"},
+	},
+	Left: map[string]string{
+		"schedule":         "when we check each monitor next: our own queue",
+		"idempotency_keys": "a day's record of requests we already answered",
+		"standings":        "our copy of billing's news: it's in billing's part",
+		"allowances":       "our copy of the plan: it's in entitlements' part",
+	},
+}
+
+// Export writes the organization's monitors and checks into the file store,
+// and hands back only where they are.
+func (s *Steps) Export(ctx context.Context, x tenancy.Export) (tenancy.Part, error) {
+	return export.Write(ctx, s.store.db, s.files, x.Dir+"/monitor", x.Org, exporting)
 }
 
 // StopMonitors takes a closing organization's monitors off the schedule. The

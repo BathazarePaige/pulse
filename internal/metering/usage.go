@@ -2,6 +2,7 @@ package metering
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -88,4 +89,33 @@ func (s *Store) Usage(
 		m.Points = append(m.Points, &meteringv1.Point{Start: timestamppb.New(at), Quantity: int64(quantity)})
 	}
 	return meters, rows.Err()
+}
+
+// Hourly emits the organization's usage, one meter and one hour to a line,
+// oldest first, for its copy. The row policy keeps it to that organization.
+func (s *Store) Hourly(ctx context.Context, emit func([]byte) error) error {
+	rows, err := s.query(ctx, `SELECT meter, hour, sum(quantity) FROM usage_hourly
+		GROUP BY meter, hour ORDER BY hour, meter`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var line struct {
+			Meter    string    `json:"meter"`
+			Hour     time.Time `json:"hour"`
+			Quantity uint64    `json:"quantity"`
+		}
+		if err := rows.Scan(&line.Meter, &line.Hour, &line.Quantity); err != nil {
+			return err
+		}
+		b, err := json.Marshal(line)
+		if err != nil {
+			return err
+		}
+		if err := emit(b); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }

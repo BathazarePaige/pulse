@@ -14,8 +14,10 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 )
@@ -29,7 +31,7 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("audit", ":8087", os.Getenv,
-		config.Database, config.NATS, config.JWKS, config.AuditSigning, config.Temporal)
+		config.Database, config.NATS, config.JWKS, config.AuditSigning, config.Temporal, config.Files)
 	if err != nil {
 		return err
 	}
@@ -71,15 +73,21 @@ func run() error {
 	jobs := audit.NewJobs(store, log)
 	srv.Go("verify", jobs.Verify(cfg.VerifyEvery))
 	srv.Go("checkpoints", jobs.Checkpoints(cfg.SignEvery))
-	// Audit's step of a tenant's erasure.
+	// Audit's steps of a tenant's erasure, and of every copy.
 	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
 	if err != nil {
 		return err
 	}
 	defer flows.Close()
-	srv.Go("worker", durable.Worker(flows, "audit", audit.NewSteps(store).Register))
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	srv.Go("worker", durable.Worker(flows, "audit", audit.NewSteps(store, copies).Register))
 
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	audit.Mount(srv, audit.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	// What audit's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, audit.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

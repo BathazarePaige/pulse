@@ -35,6 +35,7 @@ var (
 	notFound         = kind{http.StatusNotFound, "not-found", "Not found"}
 	methodNotAllowed = kind{http.StatusMethodNotAllowed, "method-not-allowed", "Method not allowed"}
 	conflict         = kind{http.StatusConflict, "conflict", "Conflict"}
+	gone             = kind{http.StatusGone, "gone", "Gone"}
 	tooMany          = kind{http.StatusTooManyRequests, "too-many-requests", "Too many requests"}
 	internal         = kind{http.StatusInternalServerError, "internal", "Internal error"}
 	unavailable      = kind{http.StatusServiceUnavailable, "unavailable", "Unavailable"}

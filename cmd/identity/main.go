@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/signal"
@@ -18,9 +19,11 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/durable"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 	"github.com/dev-marker/pulse/internal/platform/redis"
+	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
@@ -36,7 +39,7 @@ func main() {
 func run() error {
 	cfg, err := config.Load("identity", ":8081", os.Getenv,
 		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements,
-		config.Notify, config.Temporal, config.Keys)
+		config.Notify, config.Temporal, config.Keys, config.Files, config.Links)
 	if err != nil {
 		return err
 	}
@@ -102,14 +105,30 @@ func run() error {
 	sso := identity.NewSSOHandler(auth, cfg.Env == "dev", plan)
 	apiKeys := identity.NewAPIKeyHandler(store)
 	life := identity.NewLifecycleHandler(store, flows)
-	identity.Mount(srv, store, members, roles, auth, sso, apiKeys, life, rpc.HandlerOptions(log, tokens))
+	exports := identity.NewExportHandler(store)
+	opts := rpc.HandlerOptions(log, tokens)
+	identity.Mount(srv, store, members, roles, auth, sso, apiKeys, life, exports, opts)
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
 	srv.Go("subscriptions", events.NewConsumer(
 		bus, db, "identity-subscriptions", events.SubscriptionCanceled, store.Ended, log).Run)
 	// A tenant's life: the workflows start from rows, and run on identity's worker.
-	lifetimes := identity.Lifetimes{Deadline: cfg.SetupDeadline, Grace: cfg.GracePeriod}
+	lifetimes := identity.Lifetimes{
+		Deadline: cfg.SetupDeadline, Grace: cfg.GracePeriod, Export: cfg.ExportLife,
+	}
 	srv.Go("starter", identity.NewStarter(store, flows, lifetimes, log).Run)
-	srv.Go("worker", durable.Worker(flows, tenancy.Queue, identity.NewSteps(store).Register))
+	// Copies go into the file store, and their links are signed with the gateway's key.
+	copies, err := files.NewLocal(cfg.FilesDir)
+	if err != nil {
+		return err
+	}
+	key, err := base64.StdEncoding.DecodeString(cfg.LinkKey)
+	if err != nil {
+		return fmt.Errorf("LINK_SIGNING_KEY: %w", err)
+	}
+	links := identity.Links{Base: cfg.PublicURL, Key: key}
+	srv.Go("worker", durable.Worker(flows, tenancy.Queue, identity.NewSteps(store, copies, links).Register))
+	// What identity's policy no longer keeps goes, once an hour, from one copy at a time.
+	srv.Go("retention", retention.Run(db, identity.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

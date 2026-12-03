@@ -31,7 +31,7 @@ func TestTrailErasedThroughItsPath(t *testing.T) {
 		t.Fatal("a trail was erased with no record kept")
 	}
 	before := erasuretest.Count(t, s.db, other)
-	steps := NewSteps(s)
+	steps := NewSteps(s, nil)
 	for range 2 {
 		r, err := steps.Erase(t.Context(), org)
 		if err != nil {

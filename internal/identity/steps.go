@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/dev-marker/pulse/internal/platform/audit"
+	"github.com/dev-marker/pulse/internal/platform/files"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 )
 
@@ -17,11 +18,14 @@ import (
 // so a step that runs twice does what it did once.
 type Steps struct {
 	store *PostgresStore
+	files files.Store
+	links Links
 }
 
-// NewSteps returns identity's steps, for its worker.
-func NewSteps(store *PostgresStore) *Steps {
-	return &Steps{store: store}
+// NewSteps returns identity's steps, for its worker. Copies go into files,
+// and their links are made with links.
+func NewSteps(store *PostgresStore, files files.Store, links Links) *Steps {
+	return &Steps{store: store, files: files, links: links}
 }
 
 // Register puts identity's steps on its worker, under the names the workflows use.
@@ -32,12 +36,15 @@ func (s *Steps) Register(w worker.Registry) {
 		tenancy.Expire: s.Expire, tenancy.DestroyIdentityKeys: s.DestroyKeys,
 		tenancy.EraseIdentity: s.Erase, tenancy.Erased: s.Erased,
 		tenancy.Organizations: s.Organizations, tenancy.SealIdentity: s.Seal,
-		tenancy.SealPeople: s.SealPeople,
+		tenancy.SealPeople: s.SealPeople, tenancy.ExportIdentity: s.Export,
+		tenancy.StartExport: s.StartExport, tenancy.PackExport: s.PackExport,
+		tenancy.ExpireExport: s.ExpireExport, tenancy.FailExport: s.FailExport,
 	})
 	w.RegisterWorkflow(Onboarding)
 	w.RegisterWorkflow(Offboarding)
 	w.RegisterWorkflow(Erasure)
 	w.RegisterWorkflow(Seal)
+	w.RegisterWorkflow(Export)
 }
 
 // Activate is the last step of a setup: everything is ready.

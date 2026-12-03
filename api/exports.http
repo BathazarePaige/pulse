@@ -1,0 +1,52 @@
+# Requests for the episode about copies. The REST client keeps no cookies, so
+# each one sends the session it needs by hand.
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Ada asks for a copy of everything Pulse holds about Acme
+# @name ask
+POST {{gateway}}/v1/exports
+Cookie: {{ada.response.headers.set-cookie}}
+
+### And asks again, while it's being made
+# @name again
+POST {{gateway}}/v1/exports
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Where Acme's copy stands
+# @name copy
+GET {{gateway}}/v1/exports/{{ask.response.body.id}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Hedy logs in to Globex
+# @name hedy
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Hedy closes Globex
+# @name close
+POST {{gateway}}/v1/organization/close
+Content-Type: application/json
+Cookie: {{hedy.response.headers.set-cookie}}
+
+{ "confirm": "globex" }
+
+### Closing signed everybody out, so Hedy logs in again
+# @name hedyAgain
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### And asks for Globex's copy while it's kept
+# @name globexCopy
+POST {{gateway}}/v1/exports
+Cookie: {{hedyAgain.response.headers.set-cookie}}
