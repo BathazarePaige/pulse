@@ -46,7 +46,7 @@ func TestSuspendedOrganization(t *testing.T) {
 	session := ada(true)
 	session.Suspended = true
 	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, nil, owing{}, nil, nil,
-		nil, false).Handler()
+		nil, nil, false).Handler()
 	tests := []struct {
 		route string
 		want  int

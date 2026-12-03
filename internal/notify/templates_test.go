@@ -42,6 +42,8 @@ func TestEveryTemplateRenders(t *testing.T) {
 		{"reset_password", link, "Reset your Pulse password"},
 		{"invitation", Invite{Org: "Acme Inc", By: "ada@acme.test", Link: link.Link, Expires: at},
 			"Join Acme Inc on Pulse"},
+		{"endpoint_disabled", Endpoint{Org: "Acme Inc", URL: "https://hooks.acme.test/pulse",
+			Why: "it answered 410 Gone"}, "Acme Inc: a webhook endpoint is turned off"},
 	}
 	for _, s := range samples {
 		t.Run(s.name, func(t *testing.T) {

@@ -47,6 +47,9 @@ type Config struct {
 	Grace           time.Duration    // billing: from a failed payment until the organization is suspended
 	GiveUp          time.Duration    // billing: from the suspension until the invoice is written off
 	EgressAllow     []netip.AddrPort // dev only: what the egress guard lets through anyway
+	WebhookRetries  []time.Duration  // notify: after a failed webhook, how long until each next try
+	WebhookDisable  time.Duration    // notify: failing this long without a success turns an endpoint off
+	WebhookOverlap  time.Duration    // notify: how long the old secret still signs after a rotation
 }
 
 // A Need is something a service can't start without in prod.
@@ -139,6 +142,21 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	}
 	if c.GiveUp, err = time.ParseDuration(or(getenv("DUNNING_GIVE_UP"), "720h")); err != nil {
 		errs = append(errs, fmt.Errorf("DUNNING_GIVE_UP: %w", err))
+	}
+	// Seven more tries over about a day, and an endpoint that has failed for five
+	// days is turned off. A rotated secret signs for a day after its successor.
+	for wait := range strings.SplitSeq(or(getenv("WEBHOOK_RETRIES"), "5s,5m,30m,2h,5h,10h,10h"), ",") {
+		retry, err := time.ParseDuration(wait)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("WEBHOOK_RETRIES: %w", err))
+		}
+		c.WebhookRetries = append(c.WebhookRetries, retry)
+	}
+	if c.WebhookDisable, err = time.ParseDuration(or(getenv("WEBHOOK_DISABLE_AFTER"), "120h")); err != nil {
+		errs = append(errs, fmt.Errorf("WEBHOOK_DISABLE_AFTER: %w", err))
+	}
+	if c.WebhookOverlap, err = time.ParseDuration(or(getenv("WEBHOOK_OVERLAP"), "24h")); err != nil {
+		errs = append(errs, fmt.Errorf("WEBHOOK_OVERLAP: %w", err))
 	}
 	for addr := range strings.SplitSeq(getenv("EGRESS_ALLOW"), ",") {
 		if addr == "" {

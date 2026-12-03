@@ -21,10 +21,11 @@ var (
 	Usage    = Topic{Name: "usage", To: []string{authz.Owner, authz.Admin}}
 	Billing  = Topic{Name: "billing", To: []string{authz.Owner, authz.Admin}, Required: true}
 	Account  = Topic{Name: "account", To: []string{authz.Owner}, Required: true}
+	Webhooks = Topic{Name: "webhooks", To: []string{authz.Owner, authz.Admin}}
 )
 
 // Topics is every topic, in the order people see them.
-var Topics = []Topic{Monitors, Usage, Billing, Account}
+var Topics = []Topic{Monitors, Usage, Billing, Account, Webhooks}
 
 // Channels is every way we tell somebody.
 var Channels = []string{"email", "inbox"}
@@ -44,6 +45,7 @@ var (
 	AccountSuspended = Kind{"account_suspended", Billing}
 	AccountRestored  = Kind{"account_restored", Billing}
 	Welcome          = Kind{"welcome", Account}
+	EndpointDisabled = Kind{"endpoint_disabled", Webhooks}
 )
 
 // What each template is given: a small struct per kind, so a field that's
@@ -91,6 +93,10 @@ type (
 		Org, By, Link string
 		Expires       time.Time
 	}
+	// Endpoint is a webhook endpoint we stopped sending to, and why.
+	Endpoint struct {
+		Org, URL, Why string
+	}
 )
 
 // data returns a value of the kind's own struct, for its stored data to be
@@ -103,6 +109,8 @@ func (k Kind) data() any {
 		return new(Payment)
 	case QuotaReached.Name:
 		return new(Quota)
+	case EndpointDisabled.Name:
+		return new(Endpoint)
 	}
 	return new(Org)
 }
@@ -113,6 +121,7 @@ var kinds = map[string]Kind{}
 func init() {
 	for _, k := range []Kind{
 		MonitorDown, MonitorUp, QuotaReached, PaymentFailed, AccountSuspended, AccountRestored, Welcome,
+		EndpointDisabled,
 	} {
 		kinds[k.Name] = k
 	}

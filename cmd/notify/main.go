@@ -10,8 +10,10 @@ import (
 	"syscall"
 
 	"github.com/dev-marker/pulse/internal/notify"
+	"github.com/dev-marker/pulse/internal/notify/hooks"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/postgres"
@@ -69,7 +71,21 @@ func run() error {
 	srv.Go("sender", notify.NewSender(db, notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom), log).Run)
 	hub := notify.NewHub()
 	srv.Go("hub", hub.Run(bus))
+
+	srv.Go("webhooks", events.NewConsumer(
+		bus, db, "notify-webhooks", events.MonitorAlerts, hooks.Handle, log).Run)
+	srv.Go("webhook quotas", events.NewConsumer(
+		bus, db, "notify-webhook-quotas", events.QuotaReached, hooks.Handle, log).Run)
+	for _, addr := range cfg.EgressAllow {
+		log.Warn("egress: letting through an address that isn't public", "addr", addr.String())
+	}
+	plan := hooks.Schedule{Retries: cfg.WebhookRetries, Disable: cfg.WebhookDisable}
+	sender := hooks.NewSender(db, egress.New(cfg.EgressAllow...), plan, log)
+	srv.Go("webhook sender", sender.Run)
+
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	notify.Mount(srv, notify.NewHandler(db, hub), rpc.HandlerOptions(log, tokens))
+	opts := rpc.HandlerOptions(log, tokens)
+	notify.Mount(srv, notify.NewHandler(db, hub), opts)
+	hooks.Mount(srv, hooks.NewHandler(db, cfg.Env == "dev", cfg.WebhookOverlap), opts)
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

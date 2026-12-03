@@ -1,0 +1,91 @@
+@gateway = http://localhost:8080
+@endpoints = {{gateway}}/v1/webhook-endpoints
+# Each of these is ready once the request that makes its endpoint has run.
+@ours = {{endpoints}}/{{endpoint.response.body.endpoint.id}}
+@theirs = {{endpoints}}/{{inside.response.body.endpoint.id}}
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Ada adds an endpoint for her on-call tool
+# @name endpoint
+POST {{endpoints}}
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "url": "http://127.0.0.1:9901/", "description": "the on-call tool" }
+
+### A test, to see the receiver works
+# @name test
+POST {{ours}}/test
+Cookie: {{ada.response.headers.set-cookie}}
+
+### What the endpoint was sent, newest first
+# @name messages
+GET {{ours}}/messages
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The newest message, and every attempt at it
+# @name attempts
+GET {{ours}}/messages/{{messages.response.body.messages[0].id}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Send it again
+# @name resend
+POST {{ours}}/messages/{{messages.response.body.messages[0].id}}/resend
+Cookie: {{ada.response.headers.set-cookie}}
+
+### An endpoint that leads inside our own network
+# @name inside
+POST {{endpoints}}
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "url": "http://localhost:8081/pulse.identity.v1.MemberService/RemoveMember" }
+
+### A test for it
+# @name insideTest
+POST {{theirs}}/test
+Cookie: {{ada.response.headers.set-cookie}}
+
+### What it was sent
+# @name insideMessages
+GET {{theirs}}/messages
+Cookie: {{ada.response.headers.set-cookie}}
+
+### And what happened
+# @name insideAttempts
+GET {{theirs}}/messages/{{insideMessages.response.body.messages[0].id}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### A new secret, with the old one still signing for a while
+# @name rotate
+POST {{ours}}/secret/rotate
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Every endpoint Acme has
+# @name list
+GET {{endpoints}}
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Ada's inbox
+# @name inbox
+GET {{gateway}}/v1/inbox
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Turn it back on
+# @name enable
+POST {{ours}}/enable
+Cookie: {{ada.response.headers.set-cookie}}
+
+### And recover what it missed, since it was made
+# @name recover
+POST {{ours}}/recover
+Content-Type: application/json
+Cookie: {{ada.response.headers.set-cookie}}
+
+{ "since": "{{endpoint.response.body.endpoint.created_at}}" }

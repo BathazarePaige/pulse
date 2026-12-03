@@ -17,6 +17,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
 
@@ -34,7 +35,9 @@ type API struct {
 	usage    meteringv1connect.MeteringServiceClient
 	// who hears what, their inbox, and how they want to hear it
 	notifications notifyv1connect.NotificationServiceClient
-	secure        bool // cookies are for HTTPS only: everywhere but on a laptop
+	// where the organization's own systems are told what happens, and what they were sent
+	webhooks webhooksv1connect.WebhookServiceClient
+	secure   bool // cookies are for HTTPS only: everywhere but on a laptop
 }
 
 // New returns the API. It reaches identity through auth, members, roles and sso,
@@ -52,12 +55,13 @@ func New(
 	plans entitlementsv1connect.EntitlementServiceClient,
 	usage meteringv1connect.MeteringServiceClient,
 	notifications notifyv1connect.NotificationServiceClient,
+	webhooks webhooksv1connect.WebhookServiceClient,
 	secure bool,
 ) *API {
 	return &API{
 		log: log, tokens: tokens, auth: auth, members: members, roles: roles, sso: sso,
 		monitors: monitors, billing: billing, plans: plans, usage: usage, notifications: notifications,
-		secure: secure,
+		webhooks: webhooks, secure: secure,
 	}
 }
 
@@ -120,6 +124,19 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/preferences", a.identify(a.getPreferences))
 	mux.HandleFunc("PUT /v1/preferences", a.identify(a.setPreference))
 	mux.HandleFunc("POST /v1/webhooks/payfake", a.anonymous(a.paymentEvent))
+	mux.HandleFunc("GET /v1/webhook-endpoints", a.identify(a.listEndpoints))
+	mux.HandleFunc("POST /v1/webhook-endpoints", a.identify(a.createEndpoint))
+	mux.HandleFunc("GET /v1/webhook-endpoints/{id}", a.identify(a.getEndpoint))
+	mux.HandleFunc("PUT /v1/webhook-endpoints/{id}", a.identify(a.updateEndpoint))
+	mux.HandleFunc("DELETE /v1/webhook-endpoints/{id}", a.identify(a.deleteEndpoint))
+	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/enable", a.identify(a.enableEndpoint))
+	mux.HandleFunc("GET /v1/webhook-endpoints/{id}/secret", a.identify(a.getSecret))
+	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/secret/rotate", a.identify(a.rotateSecret))
+	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/test", a.identify(a.sendTest))
+	mux.HandleFunc("GET /v1/webhook-endpoints/{id}/messages", a.identify(a.listMessages))
+	mux.HandleFunc("GET /v1/webhook-endpoints/{id}/messages/{message}", a.identify(a.listAttempts))
+	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/messages/{message}/resend", a.identify(a.resend))
+	mux.HandleFunc("POST /v1/webhook-endpoints/{id}/recover", a.identify(a.recoverSince))
 
 	// A request that changes something, and comes from another site, stops here.
 	csrf := http.NewCrossOriginProtection()

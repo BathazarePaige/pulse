@@ -1,0 +1,15 @@
+{{define "subject"}}{{.Org}}: a webhook endpoint is turned off{{end}}
+
+{{define "text" -}}
+We've stopped sending webhooks to {{.URL}}, because {{.Why}}.
+
+Nothing is lost. Every message is in the endpoint's log. Once the endpoint is
+fixed, turn it back on in Pulse, and recover what it missed.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">A webhook endpoint is turned off</h2>
+<p>We've stopped sending webhooks to <code>{{.URL}}</code>, because {{.Why}}.</p>
+<p>Nothing is lost. Every message is in the endpoint's log. Once the endpoint is fixed,
+turn it back on in Pulse, and recover what it missed.</p>
+{{- end}}

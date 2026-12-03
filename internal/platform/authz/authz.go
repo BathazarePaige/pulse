@@ -26,12 +26,14 @@ const (
 	AuditRead     = "audit:read"
 	SSOManage     = "sso:manage" // connect an identity provider, and require it
 	UsageRead     = "usage:read" // see what the organization has used: counts, never money
+	// webhook endpoints, their secrets, and the log of what was sent to them
+	WebhooksManage = "webhooks:manage"
 )
 
 // All is every permission, in the order we show them.
 var All = []string{
 	MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite,
-	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage, UsageRead,
+	BillingRead, BillingManage, APIKeysManage, AuditRead, SSOManage, UsageRead, WebhooksManage,
 }
 
 // Staff permissions are for the people who run Pulse. They're in no role, and

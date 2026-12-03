@@ -29,6 +29,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "target" {
 		return target(args[1:])
 	}
+	if len(args) > 0 && args[0] == "receive" {
+		return receive(args[1:])
+	}
 	if len(args) > 0 && args[0] == "dead" {
 		return dead(args[1:])
 	}

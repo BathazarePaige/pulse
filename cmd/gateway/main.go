@@ -15,6 +15,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/metering/v1/meteringv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/monitor/v1/monitorv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/notify/v1/notifyv1connect"
+	"github.com/dev-marker/pulse/gen/pulse/webhooks/v1/webhooksv1connect"
 	"github.com/dev-marker/pulse/internal/gateway"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
@@ -51,6 +52,7 @@ func run() error {
 	plans := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
 	usage := rpc.NewClient(meteringv1connect.NewMeteringServiceClient, cfg.MeteringURL, log)
 	notifications := rpc.NewClient(notifyv1connect.NewNotificationServiceClient, cfg.NotifyURL, log)
+	webhooks := rpc.NewClient(webhooksv1connect.NewWebhookServiceClient, cfg.NotifyURL, log)
 
 	// On a laptop the gateway makes itself a new key at every start. In prod it's a secret.
 	key := authn.NewKey()
@@ -64,7 +66,7 @@ func run() error {
 	srv := server.New(log)
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
 	api := gateway.New(log, tokens, auth, members, roles, sso, monitors, billing, plans, usage,
-		notifications, cfg.Env == "prod")
+		notifications, webhooks, cfg.Env == "prod")
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

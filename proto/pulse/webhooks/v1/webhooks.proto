@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package pulse.webhooks.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// Webhooks: where an organization wants its own systems told what happens,
+// and the log of what we sent them. Every call needs webhooks:manage.
+service WebhookService {
+  // CreateEndpoint adds an endpoint, and answers with its signing secret.
+  rpc CreateEndpoint(CreateEndpointRequest) returns (CreateEndpointResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  rpc ListEndpoints(ListEndpointsRequest) returns (ListEndpointsResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  rpc GetEndpoint(GetEndpointRequest) returns (GetEndpointResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // UpdateEndpoint changes an endpoint's URL, description and types.
+  rpc UpdateEndpoint(UpdateEndpointRequest) returns (UpdateEndpointResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  rpc DeleteEndpoint(DeleteEndpointRequest) returns (DeleteEndpointResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // EnableEndpoint turns an endpoint that was turned off back on.
+  rpc EnableEndpoint(EnableEndpointRequest) returns (EnableEndpointResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // GetSecret answers with an endpoint's signing secret.
+  rpc GetSecret(GetSecretRequest) returns (GetSecretResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // RotateSecret gives an endpoint a new secret. The old one still signs,
+  // next to it, for a while.
+  rpc RotateSecret(RotateSecretRequest) returns (RotateSecretResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // SendTest sends a webhook.test message to one endpoint.
+  rpc SendTest(SendTestRequest) returns (SendTestResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // ListMessages is what an endpoint was sent, newest first, and how each went.
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // ListAttempts is one message, and every attempt to send it to an endpoint.
+  rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // Resend sends one message to an endpoint again, as it was.
+  rpc Resend(ResendRequest) returns (ResendResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+  // Recover sends an endpoint again everything that failed since a moment.
+  rpc Recover(RecoverRequest) returns (RecoverResponse) {
+    option (pulse.authz.v1.requires) = "webhooks:manage";
+  }
+}
+
+// Endpoint is somewhere an organization wants to hear from us.
+message Endpoint {
+  string id = 1;
+  string url = 2;
+  string description = 3;
+  // The event types it wants. None means every type.
+  repeated string types = 4;
+  bool enabled = 5;
+  // Why it was turned off, and when.
+  string disabled_why = 6;
+  google.protobuf.Timestamp disabled_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateEndpointRequest {
+  string url = 1;
+  string description = 2;
+  repeated string types = 3;
+}
+
+message CreateEndpointResponse {
+  Endpoint endpoint = 1;
+  string secret = 2;
+}
+
+message ListEndpointsRequest {}
+
+message ListEndpointsResponse {
+  repeated Endpoint endpoints = 1;
+}
+
+message GetEndpointRequest {
+  string id = 1;
+}
+
+message GetEndpointResponse {
+  Endpoint endpoint = 1;
+}
+
+message UpdateEndpointRequest {
+  string id = 1;
+  string url = 2;
+  string description = 3;
+  repeated string types = 4;
+}
+
+message UpdateEndpointResponse {
+  Endpoint endpoint = 1;
+}
+
+message DeleteEndpointRequest {
+  string id = 1;
+}
+
+message DeleteEndpointResponse {}
+
+message EnableEndpointRequest {
+  string id = 1;
+}
+
+message EnableEndpointResponse {
+  Endpoint endpoint = 1;
+}
+
+message GetSecretRequest {
+  string id = 1;
+}
+
+message GetSecretResponse {
+  string secret = 1;
+}
+
+message RotateSecretRequest {
+  string id = 1;
+}
+
+message RotateSecretResponse {
+  string secret = 1;
+  // Until then, the old secret signs too.
+  google.protobuf.Timestamp old_until = 2;
+}
+
+message SendTestRequest {
+  string id = 1;
+}
+
+message SendTestResponse {
+  string message_id = 1;
+}
+
+// Message is one message, as one endpoint got it.
+message Message {
+  string id = 1;
+  string type = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // pending, delivered or failed.
+  string status = 4;
+  int32 attempts = 5;
+}
+
+message ListMessagesRequest {
+  string endpoint_id = 1;
+}
+
+message ListMessagesResponse {
+  repeated Message messages = 1;
+}
+
+// Attempt is one try at sending a message, and how it went.
+message Attempt {
+  google.protobuf.Timestamp at = 1;
+  // 0 when no answer came.
+  int32 status_code = 2;
+  int32 took_ms = 3;
+  // The first bytes of the answer.
+  string response = 4;
+  // Why no answer came.
+  string error = 5;
+}
+
+message ListAttemptsRequest {
+  string endpoint_id = 1;
+  string message_id = 2;
+}
+
+message ListAttemptsResponse {
+  // What we sent, exactly.
+  google.protobuf.Struct body = 1;
+  repeated Attempt attempts = 2;
+}
+
+message ResendRequest {
+  string endpoint_id = 1;
+  string message_id = 2;
+}
+
+message ResendResponse {}
+
+message RecoverRequest {
+  string endpoint_id = 1;
+  google.protobuf.Timestamp since = 2;
+}
+
+message RecoverResponse {
+  // How many messages are on their way again.
+  int32 messages = 1;
+}

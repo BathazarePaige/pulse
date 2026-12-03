@@ -59,7 +59,7 @@ func TestMonitorRoutes(t *testing.T) {
 	session := ada(true)
 	monitors := &fakeMonitors{}
 	api := New(quiet, signer, &fakeAuth{session: session}, nil, nil, nil, monitors, nil, nil, nil,
-		nil, false).Handler()
+		nil, nil, false).Handler()
 	cookie := "pulse_session=adas-token"
 	const body = `{"name":"Acme's shop","url":"https://shop.acme.test/health"}`
 
@@ -98,7 +98,7 @@ func TestMonitorRoutes(t *testing.T) {
 func TestRunCheck(t *testing.T) {
 	monitors, auth := &fakeMonitors{}, &fakeAuth{session: ada(true)}
 	api := New(quiet, signer, auth, nil, nil, nil, monitors, nil, nil, nil,
-		nil, false).Handler()
+		nil, nil, false).Handler()
 	path := "/v1/monitors/" + uuid.NewV7().String() + "/checks"
 
 	rec := call(api, "POST", path, "", "Cookie", "pulse_session=adas-token")
