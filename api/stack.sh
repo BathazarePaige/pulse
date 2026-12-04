@@ -10,6 +10,8 @@
 mkdir -p tmp
 export GRACE_PERIOD=2m EXPORT_LIFE=3m DUNNING_RETRIES=5s DUNNING_GRACE=1h
 export AUDIT_SIGN_EVERY=10s AUDIT_VERIFY_EVERY=15s
+# Every service sends its traces, metrics and logs to the collector.
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 # The keys are made once and kept outside every database, the way production
 # secrets would be: the gateway's, admin's, audit's, and the one that signs
 # the links to customers' copies. The keeper's root keys are the development one, until

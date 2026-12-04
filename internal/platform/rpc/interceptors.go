@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -102,8 +104,11 @@ func (l logging) done(ctx context.Context, spec connect.Spec, start time.Time, e
 	if who, ok := authn.From(ctx); ok {
 		attrs = append(attrs, "subject", who.Subject)
 	}
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("pulse.request_id", RequestID(ctx)))
 	if id, ok := tenant.From(ctx); ok {
 		attrs = append(attrs, "tenant", id)
+		span.SetAttributes(attribute.Stringer("pulse.tenant", id))
 	}
 	server := !spec.IsClient
 	switch {

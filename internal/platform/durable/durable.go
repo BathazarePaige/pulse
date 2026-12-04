@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/contrib/opentelemetry"
+	"go.temporal.io/sdk/interceptor"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 )
@@ -15,11 +17,18 @@ import (
 // wait for the server, so a service can start while Temporal is away. The
 // service's name is its identity in every history it writes.
 func Dial(addr, service string, log *slog.Logger) (client.Client, error) {
+	// Workflows, their activities, and what they start carry the caller's
+	// trace in Temporal's own headers. Its workers get the same, from here.
+	traced, err := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})
+	if err != nil {
+		return nil, err
+	}
 	return client.NewLazyClient(client.Options{
-		HostPort:  addr,
-		Namespace: "default",
-		Identity:  service,
-		Logger:    tlog.NewStructuredLogger(log),
+		HostPort:     addr,
+		Namespace:    "default",
+		Identity:     service,
+		Logger:       tlog.NewStructuredLogger(log),
+		Interceptors: []interceptor.ClientInterceptor{traced},
 	})
 }
 

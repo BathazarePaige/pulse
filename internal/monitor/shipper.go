@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -110,6 +112,7 @@ func (s *Shipper) read(
 // Run ships the live checks: the next batch at once while batches are full,
 // and a look every second when they aren't.
 func (s *Shipper) Run(ctx context.Context) error {
+	defer s.report()()
 	for {
 		n, err := s.Ship(ctx, "live")
 		if err != nil && !errors.Is(err, ErrShipping) {
@@ -124,4 +127,33 @@ func (s *Shipper) Run(ctx context.Context) error {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+var meter = otel.Meter("github.com/dev-marker/pulse/internal/monitor")
+
+// lag is how old the newest check we've shipped is. Checks come in all the
+// time, so while shipping keeps up it's no older than a monitor's interval.
+// When shipping stops, it grows by a second every second.
+var lag, _ = meter.Float64ObservableGauge(
+	"pulse.shipper.lag", metric.WithUnit("s"),
+	metric.WithDescription("How old the newest check shipped to analytics is"))
+
+// report keeps the lag gauge up to date, until the stop it returns is called.
+func (s *Shipper) report() (stop func()) {
+	reg, err := meter.RegisterCallback(
+		func(ctx context.Context, o metric.Observer) error {
+			// A check's ID is a UUIDv7: the time it was made is in it.
+			const age = `SELECT extract(epoch FROM now() - uuid_extract_timestamp(after))::float8
+				FROM shipping WHERE name = 'live'`
+			var seconds float64
+			if err := s.db.QueryRow(ctx, age).Scan(&seconds); err != nil {
+				return nil
+			}
+			o.ObserveFloat64(lag, seconds)
+			return nil
+		}, lag)
+	if err != nil {
+		return func() {}
+	}
+	return func() { _ = reg.Unregister() }
 }

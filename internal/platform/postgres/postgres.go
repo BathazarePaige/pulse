@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 )
 
 // Open connects a pool to the database at url, and checks that Postgres answers.
@@ -22,6 +24,7 @@ func Open(ctx context.Context, url, service string) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
 	cfg.ConnConfig.RuntimeParams["application_name"] = service
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.Tracer = telemetry.Queries()
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

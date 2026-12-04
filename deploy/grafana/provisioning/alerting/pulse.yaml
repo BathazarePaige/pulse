@@ -1,0 +1,145 @@
+# What wakes somebody up, and where it goes. Like the dashboards, the rules
+# live here and nowhere else: a change made in Grafana's editor isn't kept.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: on-call
+    receivers:
+      - uid: on-call-email
+        type: email
+        settings:
+          addresses: oncall@pulse.test
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: on-call
+    group_by: [alertname]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 4h
+
+groups:
+  # Our objective: 99% of the API's requests answer in under 300 ms, without
+  # a server error, over 30 days. That leaves 1% to spend: 432 minutes.
+  - orgId: 1
+    name: objective
+    folder: Pulse
+    interval: 10s
+    rules:
+      - uid: api-burn-fast
+        title: The API is spending its error budget fast
+        condition: both
+        for: 1m
+        data:
+          # How fast the budget burns: the share of bad requests, over the 1%
+          # we allow. At 14.4, a month's budget is gone in two days.
+          - refId: hour
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              instant: true
+              expr: |
+                (1 - sum(rate(http_server_request_duration_seconds_bucket{job="gateway", le="0.3", http_response_status_code!~"5.."}[1h]))
+                   / sum(rate(http_server_request_duration_seconds_count{job="gateway"}[1h]))) / 0.01
+          - refId: minutes
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              instant: true
+              expr: |
+                (1 - sum(rate(http_server_request_duration_seconds_bucket{job="gateway", le="0.3", http_response_status_code!~"5.."}[5m]))
+                   / sum(rate(http_server_request_duration_seconds_count{job="gateway"}[5m]))) / 0.01
+          # Both windows: the hour says it matters, the five minutes say it's still happening.
+          - refId: both
+            datasourceUid: __expr__
+            model:
+              type: math
+              expression: $hour > 14.4 && $minutes > 14.4
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: page
+        annotations:
+          summary: "The API burns its error budget {{ humanize $values.hour.Value }} times too fast over the last hour."
+          description: "Slow or failing requests at the gateway. Open the Pulse, running dashboard, and a trace from the latency graph."
+
+  # The three that earlier work asked for.
+  - orgId: 1
+    name: behind
+    folder: Pulse
+    interval: 1m
+    rules:
+      - uid: meter-behind
+        title: The meter is falling behind
+        condition: over
+        for: 5m
+        data:
+          - refId: waiting
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              instant: true
+              expr: max(pulse_events_waiting{consumer="metering-usage"})
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: waiting
+              conditions:
+                - evaluator: { type: gt, params: [30000] }
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ humanize $values.waiting.Value }} usage events wait for the meter: about ten minutes of usage."
+      - uid: shipment-behind
+        title: Checks aren't reaching analytics
+        condition: over
+        for: 5m
+        data:
+          - refId: lag
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              instant: true
+              expr: max(pulse_shipper_lag_seconds)
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: lag
+              conditions:
+                - evaluator: { type: gt, params: [600] }
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: page
+        annotations:
+          summary: "The newest check analytics has is {{ humanizeDuration $values.lag.Value }} old."
+      - uid: weekly-report-missed
+        title: The Monday reports didn't go out
+        condition: over
+        for: 0s
+        data:
+          - refId: late
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              instant: true
+              expr: time() - max(pulse_schedule_started_seconds{schedule="weekly-reports"})
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: late
+              conditions:
+                - evaluator: { type: gt, params: [608400] }
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The weekly reports last started {{ humanizeDuration $values.late.Value }} ago."

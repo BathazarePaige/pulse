@@ -23,6 +23,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/redis"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 )
 
 // checksAtOnce is how many checks one prober runs at the same time. A check
@@ -45,6 +46,8 @@ func run() error {
 		return err
 	}
 	log := logs.New(os.Stdout, "prober", cfg.LogLevel)
+	cfg.Service = "prober" // monitor's second program, and its telemetry says so
+	defer telemetry.Start(cfg, log)()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
@@ -38,10 +39,12 @@ func add(ctx context.Context, tx pgx.Tx, org *uuid.UUID, subject string, msg pro
 	if err != nil {
 		return err
 	}
-	// Without a tenant of its own, the event is the transaction's.
-	const add = `INSERT INTO outbox (tenant_id, type, payload)
-		VALUES (coalesce($3, current_setting('app.tenant_id')::uuid), $1, $2)`
-	if _, err = tx.Exec(ctx, add, subject, payload, org); err != nil {
+	// Without a tenant of its own, the event is the transaction's. The trace
+	// it's written in goes with it, for the relay to send on.
+	const add = `INSERT INTO outbox (tenant_id, type, payload, trace)
+		VALUES (coalesce($3, current_setting('app.tenant_id')::uuid), $1, $2, $4)`
+	trace := telemetry.Traceparent(ctx)
+	if _, err = tx.Exec(ctx, add, subject, payload, org, trace); err != nil {
 		return err
 	}
 	// Wake the relay. Postgres delivers this when the transaction commits, and
@@ -75,6 +78,7 @@ func NewRelay(db *pgxpool.Pool, bus *Bus, log *slog.Logger) *Relay {
 // Run publishes rows as they appear, until ctx is done. When NATS or Postgres
 // is away it waits, and tries again.
 func (r *Relay) Run(ctx context.Context) error {
+	defer r.report()()
 	wake := make(chan struct{}, 1)
 	go r.listen(ctx, wake)
 	for {
@@ -134,14 +138,14 @@ func (r *Relay) Drain(ctx context.Context) (int, error) {
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		// SKIP LOCKED: rows that another relay is publishing right now aren't
 		// waited for. They're left out, and this relay takes the next ones.
-		const waiting = `SELECT id, tenant_id, type, payload, created_at FROM outbox
+		const waiting = `SELECT id, tenant_id, type, payload, created_at, trace FROM outbox
 			WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`
 		rows, err := tx.Query(ctx, waiting, relayBatch)
 		if err != nil {
 			return err
 		}
 		batch, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (e Event, err error) {
-			err = row.Scan(&e.ID, &e.Tenant, &e.Type, &e.Payload, &e.Time)
+			err = row.Scan(&e.ID, &e.Tenant, &e.Type, &e.Payload, &e.Time, &e.Trace)
 			return e, err
 		})
 		if err != nil {

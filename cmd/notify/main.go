@@ -23,6 +23,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/retention"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"go.temporal.io/sdk/worker"
 )
 
@@ -40,6 +41,7 @@ func run() error {
 		return err
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
+	defer telemetry.Start(cfg, log)()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

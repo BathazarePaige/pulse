@@ -17,6 +17,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -80,7 +81,7 @@ func (h *ExportHandler) RequestExport(
 		if today > perDay {
 			return ErrTooMany
 		}
-		start := db.AddWorkflowStartParams{OrganizationID: org, Workflow: copies}
+		start := db.AddWorkflowStartParams{OrganizationID: org, Workflow: copies, Trace: telemetry.Traceparent(ctx)}
 		if err := h.store.q.WithTx(tx).AddWorkflowStart(ctx, start); err != nil {
 			return err
 		}

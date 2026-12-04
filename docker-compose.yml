@@ -126,6 +126,11 @@ services:
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_SECURITY_DISABLE_GRAVATAR: "true"
+      # Alerts go out by email: to Mailpit, on a laptop.
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: alerts@pulse.test
+      GF_SMTP_FROM_NAME: Pulse alerts
     ports:
       - "3000:3000"
     volumes:
@@ -133,7 +138,29 @@ services:
       - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - clickhouse
+      - lgtm
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
       interval: 2s
       retries: 30
+
+  # Where every service sends its traces, metrics and logs: an OpenTelemetry
+  # collector on 4317 and 4318, and behind it Tempo for traces, Loki for logs
+  # and Prometheus for metrics, in one image made for development. The image
+  # has a Grafana of its own, which we never start: ours shows all three.
+  lgtm:
+    image: grafana/otel-lgtm:0.41.2
+    working_dir: /otel-lgtm
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - ./run-otelcol.sh & ./run-tempo.sh & ./run-loki.sh & ./run-prometheus.sh & wait -n
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "3200:3200" # Tempo
+      - "3100:3100" # Loki
+      - "9090:9090" # Prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf localhost:13133/ready && curl -sf localhost:3200/ready && curl -sf localhost:3100/ready && curl -sf localhost:9090/-/ready"]
+      interval: 2s
+      retries: 90

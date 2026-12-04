@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/postgres"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/retention"
+	"github.com/dev-marker/pulse/internal/platform/telemetry/telemetrytest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -191,5 +193,27 @@ func TestOldDaysGoWhole(t *testing.T) {
 	}
 	if got := where(); fmt.Sprint(got) != fmt.Sprint([]string{newest}) {
 		t.Errorf("the checks are in %v after pruning, want only %s", got, newest)
+	}
+}
+
+// The lag gauge says how old the newest check shipped to analytics is, from
+// the shipment's own place: ninety seconds behind reads as ninety.
+func TestShipmentLag(t *testing.T) {
+	db, own := pgtest.Open(t, "monitor", migrations.FS), owner(t)
+	metrics := telemetrytest.Metrics(t)
+	var was uuid.UUID
+	if err := own.QueryRow(t.Context(), "SELECT after FROM shipping WHERE name = 'live'").Scan(&was); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		own.Exec(context.Background(), "UPDATE shipping SET after = $1 WHERE name = 'live'", was)
+	})
+	const behind = "UPDATE shipping SET after = uuidv7(interval '-90 seconds') WHERE name = 'live'"
+	if _, err := own.Exec(t.Context(), behind); err != nil {
+		t.Fatal(err)
+	}
+	defer NewShipper(db, nil, slog.New(slog.DiscardHandler)).report()()
+	if lag := telemetrytest.Gauge(t, metrics, "pulse.shipper.lag"); lag < 90 || lag > 95 {
+		t.Fatalf("got a lag of %.1f s, want 90", lag)
 	}
 }

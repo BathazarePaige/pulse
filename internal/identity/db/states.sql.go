@@ -37,22 +37,28 @@ func (q *Queries) AddMove(ctx context.Context, arg AddMoveParams) error {
 }
 
 const addWorkflowStart = `-- name: AddWorkflowStart :exec
-INSERT INTO workflow_starts (organization_id, workflow, reason) VALUES ($1, $2, $3)
+INSERT INTO workflow_starts (organization_id, workflow, reason, trace) VALUES ($1, $2, $3, $4)
 `
 
 type AddWorkflowStartParams struct {
 	OrganizationID uuid.UUID
 	Workflow       string
 	Reason         string
+	Trace          string
 }
 
 func (q *Queries) AddWorkflowStart(ctx context.Context, arg AddWorkflowStartParams) error {
-	_, err := q.db.Exec(ctx, addWorkflowStart, arg.OrganizationID, arg.Workflow, arg.Reason)
+	_, err := q.db.Exec(ctx, addWorkflowStart,
+		arg.OrganizationID,
+		arg.Workflow,
+		arg.Reason,
+		arg.Trace,
+	)
 	return err
 }
 
 const claimWorkflowStarts = `-- name: ClaimWorkflowStarts :many
-SELECT id, organization_id, workflow, reason, due_at, attempts, error FROM workflow_starts WHERE due_at <= now()
+SELECT id, organization_id, workflow, reason, due_at, attempts, error, trace FROM workflow_starts WHERE due_at <= now()
 ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED
 `
 
@@ -75,6 +81,7 @@ func (q *Queries) ClaimWorkflowStarts(ctx context.Context, limit int32) ([]Workf
 			&i.DueAt,
 			&i.Attempts,
 			&i.Error,
+			&i.Trace,
 		); err != nil {
 			return nil, err
 		}

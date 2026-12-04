@@ -13,10 +13,13 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	eventsv1 "github.com/dev-marker/pulse/gen/pulse/events/v1"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 )
 
 // Every subject in Pulse, in one place: pulse.<service>.<entity>.<event>.
@@ -181,6 +184,7 @@ type Event struct {
 	Tenant  uuid.UUID // whose it is
 	Time    time.Time // when it happened
 	Payload []byte    // the event's own message, as protobuf
+	Trace   string    // the trace it was written in, as a W3C traceparent
 }
 
 // Decode reads the event's own message into msg.
@@ -236,6 +240,16 @@ func (b *Bus) publish(ctx context.Context, e Event) error {
 	if err != nil {
 		return err
 	}
-	_, err = b.js.Publish(ctx, e.Type, data, jetstream.WithMsgID(e.ID.String()))
+	msg := &nats.Msg{Subject: e.Type, Data: data, Header: nats.Header{}}
+	// An event written inside a trace is published as part of it, and the
+	// trace travels in the message's headers, the way it travels over HTTP.
+	if e.Trace != "" {
+		var span trace.Span
+		ctx, span = tracer.Start(telemetry.Resume(ctx, e.Trace), "publish "+e.Type,
+			trace.WithSpanKind(trace.SpanKindProducer))
+		defer span.End()
+		otel.GetTextMapPropagator().Inject(ctx, headers(msg.Header))
+	}
+	_, err = b.js.PublishMsg(ctx, msg, jetstream.WithMsgID(e.ID.String()))
 	return err
 }

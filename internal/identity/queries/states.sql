@@ -21,7 +21,7 @@ VALUES ($1, $2, $3, $4, $5);
 SELECT * FROM organization_moves WHERE tenant_id = $1 ORDER BY id;
 
 -- name: AddWorkflowStart :exec
-INSERT INTO workflow_starts (organization_id, workflow, reason) VALUES ($1, $2, $3);
+INSERT INTO workflow_starts (organization_id, workflow, reason, trace) VALUES ($1, $2, $3, $4);
 
 -- name: ClaimWorkflowStarts :many
 -- The starts that are due, for one starter at a time: a row another copy

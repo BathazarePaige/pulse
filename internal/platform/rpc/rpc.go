@@ -1,11 +1,14 @@
 package rpc
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"connectrpc.com/connect"
+	"connectrpc.com/otelconnect"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/dev-marker/pulse/internal/platform/authn"
 )
@@ -19,9 +22,24 @@ func HandlerOptions(log *slog.Logger, tokens *authn.Verifier) connect.HandlerOpt
 		connect.WithRequestGate(requestID),
 		connect.WithRequestGate(authenticate(log, tokens)),
 		connect.WithRequestGate(authorize(log)),
-		connect.WithInterceptors(logging{log}, lifetime{}),
+		connect.WithInterceptors(traced(), logging{log}, lifetime{}),
 		recovered(log),
 	)
+}
+
+// traced gives every call a span, on both sides, and its numbers: how many,
+// how they ended, how long they took. Inside Pulse a caller's trace is believed,
+// because every caller is one of ours, with a token to prove it. A call made
+// outside any trace, like a cache asking every few seconds, isn't followed.
+func traced() *otelconnect.Interceptor {
+	i, err := otelconnect.NewInterceptor(otelconnect.WithTrustRemote(),
+		otelconnect.WithFilter(func(ctx context.Context, spec connect.Spec) bool {
+			return !spec.IsClient || trace.SpanContextFromContext(ctx).IsValid()
+		}))
+	if err != nil {
+		panic(err) // it only fails on options that don't go together
+	}
+	return i
 }
 
 // DefaultTimeout is how long a call to another service may take.
@@ -33,7 +51,7 @@ func NewClient[T any](
 	newClient func(connect.HTTPClient, string, ...connect.ClientOption) T, baseURL string, log *slog.Logger,
 ) T {
 	return newClient(httpClient, baseURL,
-		connect.WithInterceptors(passRequestID(), bearer(), logging{log}, deadline(DefaultTimeout)))
+		connect.WithInterceptors(traced(), passRequestID(), bearer(), logging{log}, deadline(DefaultTimeout)))
 }
 
 // httpClient speaks HTTP/2 without TLS, so every call to a service shares one connection.

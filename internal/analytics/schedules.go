@@ -6,6 +6,9 @@ import (
 	"time"
 	"uuid"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
@@ -150,4 +153,35 @@ func scheduled(ctx workflow.Context) time.Time {
 func lastWeek(t time.Time) time.Time {
 	day := t.UTC().Truncate(24 * time.Hour)
 	return day.AddDate(0, 0, -(int(day.Weekday())+6)%7-7)
+}
+
+var meter = otel.Meter("github.com/dev-marker/pulse/internal/analytics")
+
+// started is when each schedule last started its workflow. A report that
+// didn't go out on a Monday shows here as a number that stopped moving.
+var started, _ = meter.Float64ObservableGauge(
+	"pulse.schedule.started", metric.WithUnit("s"),
+	metric.WithDescription("When a schedule last started its workflow, in seconds since 1970"))
+
+// Watch keeps the started gauge up to date for every schedule, from what
+// Temporal says about it each time metrics are sent.
+func Watch(c client.Client) error {
+	_, err := meter.RegisterCallback(
+		func(ctx context.Context, o metric.Observer) error {
+			for _, s := range schedules {
+				d, err := c.ScheduleClient().GetHandle(ctx, s.id).Describe(ctx)
+				if err != nil {
+					continue
+				}
+				// Never started yet: it's been waiting since it was made.
+				last := d.Info.CreatedAt
+				if n := len(d.Info.RecentActions); n > 0 {
+					last = d.Info.RecentActions[n-1].ActualTime
+				}
+				o.ObserveFloat64(started, float64(last.Unix()),
+					metric.WithAttributes(attribute.String("schedule", s.id)))
+			}
+			return nil
+		}, started)
+	return err
 }

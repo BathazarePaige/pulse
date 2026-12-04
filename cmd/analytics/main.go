@@ -24,6 +24,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/logs"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/server"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 )
 
 // Every message is a batch already: up to ten of them are stored at a time.
@@ -49,6 +50,7 @@ func run() error {
 		return err
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
+	defer telemetry.Start(cfg, log)()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -97,6 +99,11 @@ func run() error {
 	// The reports that go out on their own, every Monday.
 	if err := analytics.Schedule(ctx, flows); err != nil {
 		return err
+	}
+	// And when each of them last went out, for the alert that says one didn't.
+	// Telemetry never stops a service: without it, we say so and carry on.
+	if err := analytics.Watch(flows); err != nil {
+		log.Warn("schedules: not watched", "err", err)
 	}
 	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
 	limits := entitled.New(api, log)

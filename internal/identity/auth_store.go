@@ -15,6 +15,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/authz"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -100,7 +101,7 @@ func (s *PostgresStore) SignUp(
 		}
 		// And so does the decision to set it up: the starter takes it from here.
 		return q.AddWorkflowStart(ctx, db.AddWorkflowStartParams{
-			OrganizationID: org.ID, Workflow: onboarding, Reason: "signed up",
+			OrganizationID: org.ID, Workflow: onboarding, Reason: "signed up", Trace: telemetry.Traceparent(ctx),
 		})
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {

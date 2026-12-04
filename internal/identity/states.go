@@ -14,6 +14,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/db"
 	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
@@ -127,7 +128,7 @@ func (s *PostgresStore) Expire(ctx context.Context, org uuid.UUID, why string, a
 			return err
 		}
 		return s.q.WithTx(tx).AddWorkflowStart(ctx, db.AddWorkflowStartParams{
-			OrganizationID: org, Workflow: erase, Reason: why,
+			OrganizationID: org, Workflow: erase, Reason: why, Trace: telemetry.Traceparent(ctx),
 		})
 	})
 }
@@ -154,6 +155,6 @@ func (s *PostgresStore) closing(
 		return err
 	}
 	return s.q.WithTx(tx).AddWorkflowStart(ctx, db.AddWorkflowStartParams{
-		OrganizationID: org, Workflow: offboarding, Reason: why,
+		OrganizationID: org, Workflow: offboarding, Reason: why, Trace: telemetry.Traceparent(ctx),
 	})
 }

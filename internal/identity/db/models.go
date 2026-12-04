@@ -175,4 +175,5 @@ type WorkflowStart struct {
 	DueAt          time.Time
 	Attempts       int32
 	Error          string
+	Trace          string
 }

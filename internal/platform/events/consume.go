@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -52,6 +53,7 @@ func NewConsumer(
 // Run handles events until ctx is done. When the consumer breaks, because NATS
 // is away or somebody deleted it, Run sets it up again.
 func (c *Consumer) Run(ctx context.Context) error {
+	defer c.bus.report(streamName, c.name)()
 	for {
 		err := c.consume(ctx)
 		if ctx.Err() != nil {
@@ -114,6 +116,9 @@ func (c *Consumer) deliver(ctx context.Context, msg jetstream.Msg) {
 		return
 	}
 	log = log.With("event", e.ID, "type", e.Type, "tenant", e.Tenant)
+	// Every delivery is a child of the publish, a redelivery too.
+	ctx, span := consuming(ctx, msg, c.name+" "+e.Type)
+	defer span.End()
 
 	hctx, cancel := context.WithTimeout(ctx, handleTimeout)
 	defer cancel()
@@ -125,9 +130,11 @@ func (c *Consumer) deliver(ctx context.Context, msg jetstream.Msg) {
 		log.InfoContext(ctx, "events: handled")
 		_ = msg.Ack()
 	case meta.NumDelivered >= maxDeliver:
+		span.SetStatus(codes.Error, err.Error())
 		log.ErrorContext(ctx, "events: parked, out of tries", "err", err)
 		_ = msg.TermWithReason("out of tries")
 	default:
+		span.SetStatus(codes.Error, err.Error())
 		wait := retryAfter[min(int(meta.NumDelivered), len(retryAfter))-1]
 		log.WarnContext(ctx, "events: failed, will try again", "in", wait.String(), "err", err)
 		_ = msg.NakWithDelay(wait)

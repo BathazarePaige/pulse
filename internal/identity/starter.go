@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/dev-marker/pulse/internal/identity/db"
+	"github.com/dev-marker/pulse/internal/platform/telemetry"
 	"github.com/dev-marker/pulse/internal/platform/tenancy"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -75,7 +76,8 @@ func (s *Starter) Round(ctx context.Context) error {
 			return err
 		}
 		for _, row := range due {
-			err := s.start(ctx, row)
+			// The workflow joins the trace of the request that asked for it.
+			err := s.start(telemetry.Resume(ctx, row.Trace), row)
 			if err == nil {
 				if err := q.DeleteWorkflowStart(ctx, row.ID); err != nil {
 					return err

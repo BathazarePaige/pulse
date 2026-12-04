@@ -10,6 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -47,6 +48,7 @@ func NewWorker(bus *Bus, name, subject string, atOnce int, do JobHandler, log *s
 
 // Run does jobs until ctx is done, and then waits for the ones it started.
 func (w *Worker) Run(ctx context.Context) error {
+	defer w.bus.report(jobStream, w.name)()
 	for {
 		err := w.work(ctx)
 		if ctx.Err() != nil {
@@ -136,6 +138,9 @@ func (w *Worker) deliver(ctx context.Context, msg jetstream.Msg) {
 		return
 	}
 
+	// A job is where a story starts: a check on its turn, not a request.
+	ctx, span := tracer.Start(ctx, w.name+" job", trace.WithNewRoot())
+	defer span.End()
 	stop := w.heartbeat(ctx, msg)
 	err = w.do(tenant.With(ctx, e.Tenant), e)
 	stop()

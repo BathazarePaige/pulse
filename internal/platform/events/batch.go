@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // A Flush stores one batch of events for good, or returns an error. The
@@ -39,6 +40,7 @@ func NewBatcher(
 // Run hands on batches until ctx is done. When the consumer breaks, Run sets
 // it up again.
 func (b *Batcher) Run(ctx context.Context) error {
+	defer b.bus.report(streamName, b.name)()
 	for {
 		err := b.consume(ctx)
 		if ctx.Err() != nil {
@@ -113,6 +115,12 @@ func (b *Batcher) deliver(ctx context.Context, msgs []jetstream.Msg) {
 		}
 		batch = append(batch, e)
 		kept = append(kept, msg)
+	}
+	// A batch has many causes, so it starts a trace of its own, linked to each.
+	if links := linksOf(kept); len(links) > 0 {
+		var span trace.Span
+		ctx, span = tracer.Start(ctx, b.name+" batch", trace.WithNewRoot(), trace.WithLinks(links...))
+		defer span.End()
 	}
 	// A batch that has started finishes, even when the service is stopping.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handleTimeout)
