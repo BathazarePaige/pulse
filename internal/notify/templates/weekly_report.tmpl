@@ -1,0 +1,34 @@
+{{define "subject"}}{{.Org}}: your week, {{day .From}} to {{day .To}}{{end}}
+
+{{define "text" -}}
+Here's how {{.Org}}'s monitors did last week.
+{{range .Monitors}}
+{{.Name}}: {{printf "%.2f" .Uptime}}% up, p95 {{printf "%.0f" .P95}} ms, down {{.Incidents}} times
+{{- end}}
+{{if .Slowest}}
+The slowest was {{.Slowest}}.{{end}} In all, your monitors went down {{.Incidents}} times.
+
+Every day of the week, as a CSV, signed in to Pulse:
+
+{{.Link}}
+
+The link works until {{when .Expires}}. You can turn these emails off in
+your preferences, under reports.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Your week, {{day .From}} to {{day .To}}</h2>
+<p>Here's how {{.Org}}'s monitors did last week.</p>
+<table style="width: 100%; border-collapse: collapse; font-size: 15px">
+<tr style="text-align: left; color: #8e8e93"><th>monitor</th><th>uptime</th><th>p95</th><th>down</th></tr>
+{{range .Monitors}}<tr style="border-top: 1px solid #e5e5ea">
+<td style="padding: 6px 0">{{.Name}}</td><td>{{printf "%.2f" .Uptime}}%</td>
+<td>{{printf "%.0f" .P95}} ms</td><td>{{.Incidents}}</td></tr>
+{{end}}</table>
+<p>{{if .Slowest}}The slowest was <b>{{.Slowest}}</b>. {{end}}In all, your monitors went down
+{{.Incidents}} times.</p>
+<p><a href="{{.Link}}">Every day of the week, as a CSV</a>, signed in to Pulse. The link works
+until {{when .Expires}}.</p>
+<p style="color: #8e8e93; font-size: 14px">You can turn these emails off in your preferences,
+under reports.</p>
+{{- end}}

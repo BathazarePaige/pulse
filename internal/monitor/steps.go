@@ -32,6 +32,7 @@ func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.StopMonitors: s.StopMonitors, tenancy.StartMonitors: s.StartMonitors,
 		tenancy.EraseMonitor: s.Erase, tenancy.ExportMonitor: s.Export,
+		tenancy.MonitorNames: s.Names,
 	})
 }
 
@@ -81,6 +82,21 @@ func (s *Steps) StopMonitors(ctx context.Context, org tenancy.Org) error {
 		}
 		return q.UnscheduleAll(ctx, org.ID)
 	})
+}
+
+// Names is every monitor of an organization, by its ID: what a report calls them.
+func (s *Steps) Names(ctx context.Context, org uuid.UUID) (map[string]string, error) {
+	names := map[string]string{}
+	err := tenant.InTx(tenant.With(ctx, org), s.store.db, func(tx pgx.Tx) error {
+		rows, _ := tx.Query(ctx, "SELECT id::text, name FROM monitors")
+		var id, name string
+		_, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+			names[id] = name
+			return nil
+		})
+		return err
+	})
+	return names, err
 }
 
 // StartMonitors puts them back, for an organization that was brought back,

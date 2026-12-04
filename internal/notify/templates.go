@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	htmltemplate "html/template"
+	"strconv"
 	"strings"
 	texttemplate "text/template"
 	"time"
@@ -23,8 +24,10 @@ type Message struct {
 
 // funcs is what every template may call.
 var funcs = map[string]any{
-	"when": when,
-	"took": took,
+	"when":    when,
+	"took":    took,
+	"day":     day,
+	"dollars": dollars,
 }
 
 // render fills the template called name with data.
@@ -56,6 +59,24 @@ func render(name string, data any) (Message, error) {
 // when is a moment, the way somebody reads it at three in the morning.
 func when(t time.Time) string {
 	return t.UTC().Format("Mon 2 Jan at 15:04:05 UTC")
+}
+
+// day is a date the way a person writes it.
+func day(t time.Time) string {
+	return t.UTC().Format("Mon 2 Jan")
+}
+
+// dollars is an amount in cents the way people write it: $12,400.00.
+func dollars(cents int64) string {
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	whole := strconv.FormatInt(cents/100, 10)
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + "," + whole[i:]
+	}
+	return fmt.Sprintf("%s$%s.%02d", sign, whole, cents%100)
 }
 
 // took is how long something lasted, to the nearest unit worth saying.

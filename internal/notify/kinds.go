@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/tenancy"
 )
 
 // A Topic is what a person can turn off, one channel at a time. To is who
@@ -22,10 +23,11 @@ var (
 	Billing  = Topic{Name: "billing", To: []string{authz.Owner, authz.Admin}, Required: true}
 	Account  = Topic{Name: "account", To: []string{authz.Owner}, Required: true}
 	Webhooks = Topic{Name: "webhooks", To: []string{authz.Owner, authz.Admin}}
+	Reports  = Topic{Name: "reports"}
 )
 
 // Topics is every topic, in the order people see them.
-var Topics = []Topic{Monitors, Usage, Billing, Account, Webhooks}
+var Topics = []Topic{Monitors, Usage, Billing, Account, Webhooks, Reports}
 
 // Channels is every way we tell somebody.
 var Channels = []string{"email", "inbox"}
@@ -48,6 +50,7 @@ var (
 	SetupFailed      = Kind{"setup_failed", Account}
 	AccountClosed    = Kind{"account_closed", Account}
 	EndpointDisabled = Kind{"endpoint_disabled", Webhooks}
+	WeeklyReport     = Kind{"weekly_report", Reports}
 )
 
 // What each template is given: a small struct per kind, so a field that's
@@ -109,6 +112,10 @@ type (
 		Org   string
 		Until time.Time
 	}
+	Weekly struct {
+		Org string
+		tenancy.Week
+	}
 )
 
 // data returns a value of the kind's own struct, for its stored data to be
@@ -125,6 +132,8 @@ func (k Kind) data() any {
 		return new(Endpoint)
 	case AccountClosed.Name:
 		return new(Kept)
+	case WeeklyReport.Name:
+		return new(Weekly)
 	}
 	return new(Org)
 }
@@ -135,7 +144,7 @@ var kinds = map[string]Kind{}
 func init() {
 	for _, k := range []Kind{
 		MonitorDown, MonitorUp, QuotaReached, PaymentFailed, AccountSuspended, AccountRestored, Welcome,
-		EndpointDisabled, SetupFailed, AccountClosed,
+		EndpointDisabled, SetupFailed, AccountClosed, WeeklyReport,
 	} {
 		kinds[k.Name] = k
 	}

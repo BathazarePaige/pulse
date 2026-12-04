@@ -5,8 +5,9 @@ package pulse.billing.v1;
 import "google/protobuf/timestamp.proto";
 
 // The facts billing publishes, on pulse.billing.subscription.created, .changed
-// and .canceled. Each one carries the subscription as it is now, so nobody
-// has to call back and ask. No amounts, and nothing about how anybody pays.
+// and .canceled, and on pulse.billing.standing.announced, where it stood when
+// billing was asked to say so. Each one carries the subscription as it is now,
+// so nobody has to call back and ask. Nothing about how anybody pays.
 message SubscriptionChanged {
   string subscription_id = 1;
   string plan_id = 2;
@@ -15,6 +16,12 @@ message SubscriptionChanged {
   bool cancel_at_period_end = 5;
   google.protobuf.Timestamp current_period_end = 6;
   google.protobuf.Timestamp current_period_start = 7;
+  // The price, as it was at the moment of the change: a price can be
+  // retired later, and this stays what was agreed. In minor units.
+  int64 amount = 8;
+  string currency = 9;
+  // How often it's paid: month or year.
+  string interval = 10;
 }
 
 // How an invoice's payment went, on pulse.billing.invoice.paid and

@@ -1,0 +1,10 @@
+# Every dashboard in deploy/grafana/dashboards, as the repository has it. A
+# change made in Grafana's own editor isn't kept: change the file instead.
+apiVersion: 1
+providers:
+  - name: pulse
+    folder: Pulse
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,20 @@
+{{define "subject"}}Pulse this week: {{dollars .MRR}} MRR{{end}}
+
+{{define "text" -}}
+Recurring revenue is {{dollars .MRR}} a month. Last month closed at {{dollars .LastMRR}}.
+
+So far this month: {{dollars .New}} came in, from new customers, upgrades
+and customers who came back, and {{dollars .Churn}} went out.
+
+{{.Customers}} customers pay us, and {{.Lost}} left this month.
+{{.TrialsEnded}} trials ended this month, and {{.Converted}} of them became customers.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">{{dollars .MRR}} MRR</h2>
+<p>Recurring revenue is <b>{{dollars .MRR}}</b> a month. Last month closed at {{dollars .LastMRR}}.</p>
+<p>So far this month, <b>{{dollars .New}}</b> came in, from new customers, upgrades and customers
+who came back, and <b>{{dollars .Churn}}</b> went out.</p>
+<p>{{.Customers}} customers pay us, and {{.Lost}} left this month. {{.TrialsEnded}} trials ended this
+month, and {{.Converted}} of them became customers.</p>
+{{- end}}

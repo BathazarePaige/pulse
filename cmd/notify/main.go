@@ -112,7 +112,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	steps, hookSteps := notify.NewSteps(db, copies), hooks.NewSteps(db, keys)
+	steps, hookSteps := notify.NewSteps(db, copies).WithStaff(cfg.StaffEmail), hooks.NewSteps(db, keys)
 	srv.Go("worker", durable.Worker(flows, "notify", func(w worker.Registry) {
 		steps.Register(w)
 		hookSteps.Register(w)

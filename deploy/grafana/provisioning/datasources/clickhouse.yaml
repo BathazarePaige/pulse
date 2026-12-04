@@ -1,0 +1,17 @@
+# Grafana reads Pulse's own numbers from analytics in ClickHouse, as grafana:
+# a user that can only read the subscription changes and the views on them.
+apiVersion: 1
+datasources:
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    isDefault: true
+    editable: false
+    jsonData:
+      host: clickhouse
+      port: 9000
+      protocol: native
+      username: grafana
+      defaultDatabase: analytics
+    secureJsonData:
+      password: grafana

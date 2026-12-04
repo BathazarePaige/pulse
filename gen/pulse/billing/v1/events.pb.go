@@ -23,8 +23,9 @@ const (
 )
 
 // The facts billing publishes, on pulse.billing.subscription.created, .changed
-// and .canceled. Each one carries the subscription as it is now, so nobody
-// has to call back and ask. No amounts, and nothing about how anybody pays.
+// and .canceled, and on pulse.billing.standing.announced, where it stood when
+// billing was asked to say so. Each one carries the subscription as it is now,
+// so nobody has to call back and ask. Nothing about how anybody pays.
 type SubscriptionChanged struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	SubscriptionId     string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
@@ -34,8 +35,14 @@ type SubscriptionChanged struct {
 	CancelAtPeriodEnd  bool                   `protobuf:"varint,5,opt,name=cancel_at_period_end,json=cancelAtPeriodEnd,proto3" json:"cancel_at_period_end,omitempty"`
 	CurrentPeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=current_period_end,json=currentPeriodEnd,proto3" json:"current_period_end,omitempty"`
 	CurrentPeriodStart *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=current_period_start,json=currentPeriodStart,proto3" json:"current_period_start,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The price, as it was at the moment of the change: a price can be
+	// retired later, and this stays what was agreed. In minor units.
+	Amount   int64  `protobuf:"varint,8,opt,name=amount,proto3" json:"amount,omitempty"`
+	Currency string `protobuf:"bytes,9,opt,name=currency,proto3" json:"currency,omitempty"`
+	// How often it's paid: month or year.
+	Interval      string `protobuf:"bytes,10,opt,name=interval,proto3" json:"interval,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubscriptionChanged) Reset() {
@@ -115,6 +122,27 @@ func (x *SubscriptionChanged) GetCurrentPeriodStart() *timestamppb.Timestamp {
 		return x.CurrentPeriodStart
 	}
 	return nil
+}
+
+func (x *SubscriptionChanged) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
+}
+
+func (x *SubscriptionChanged) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *SubscriptionChanged) GetInterval() string {
+	if x != nil {
+		return x.Interval
+	}
+	return ""
 }
 
 // How an invoice's payment went, on pulse.billing.invoice.paid and
@@ -319,7 +347,7 @@ var File_pulse_billing_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_billing_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpulse/billing/v1/events.proto\x12\x10pulse.billing.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd3\x02\n" +
+	"\x1dpulse/billing/v1/events.proto\x12\x10pulse.billing.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa3\x03\n" +
 	"\x13SubscriptionChanged\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x19\n" +
@@ -327,7 +355,11 @@ const file_pulse_billing_v1_events_proto_rawDesc = "" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12/\n" +
 	"\x14cancel_at_period_end\x18\x05 \x01(\bR\x11cancelAtPeriodEnd\x12H\n" +
 	"\x12current_period_end\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEnd\x12L\n" +
-	"\x14current_period_start\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x12currentPeriodStart\"\x88\x01\n" +
+	"\x14current_period_start\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x12currentPeriodStart\x12\x16\n" +
+	"\x06amount\x18\b \x01(\x03R\x06amount\x12\x1a\n" +
+	"\bcurrency\x18\t \x01(\tR\bcurrency\x12\x1a\n" +
+	"\binterval\x18\n" +
+	" \x01(\tR\binterval\"\x88\x01\n" +
 	"\x0eInvoicePayment\x12\x1d\n" +
 	"\n" +
 	"invoice_id\x18\x01 \x01(\tR\tinvoiceId\x12'\n" +

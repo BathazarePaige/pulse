@@ -15,26 +15,38 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// Steps is analytics' part of a tenant's life: its copy, and its end.
+// Steps is analytics' part of a tenant's life: its copy, its end, and its
+// weekly report.
 type Steps struct {
 	store *Store
 	files files.Store
+	links Links
 }
 
-// NewSteps returns analytics' steps, for its worker. Its part of a copy goes into files.
-func NewSteps(store *Store, files files.Store) *Steps {
-	return &Steps{store: store, files: files}
+// NewSteps returns analytics' steps, for its worker. Its part of a copy goes
+// into files, and so does a week's report, behind a link made with links.
+func NewSteps(store *Store, files files.Store, links Links) *Steps {
+	return &Steps{store: store, files: files, links: links}
 }
 
-// Register puts analytics' steps on its worker, under the names the workflows use.
+// Register puts analytics' steps and workflows on its worker, under the names the workflows use.
 func (s *Steps) Register(w worker.Registry) {
 	tenancy.Register(w, map[tenancy.Step]any{
 		tenancy.EraseAnalytics: s.Erase, tenancy.ExportAnalytics: s.Export,
+		tenancy.WriteWeek: s.WriteWeek, tenancy.CountWeek: s.CountWeek,
 	})
+	w.RegisterWorkflow(Weekly)
+	w.RegisterWorkflow(Week)
+	w.RegisterWorkflow(Founders)
 }
 
 // Tables is every ClickHouse table that holds an organization's rows.
 var Tables = []string{"check_results", "checks_hourly", "checks_daily"}
+
+// Kept is a table with a tenant that erasing leaves alone, on purpose: Pulse's
+// own record of what each customer paid a month. It holds no person and none
+// of the customer's data, and deleting it would rewrite every month it's in.
+var Kept = []string{"subscription_changes"}
 
 // Export writes analytics' part of a copy: every check it keeps, the last
 // thirteen months. The last week is in monitor's part too, as monitor has it.

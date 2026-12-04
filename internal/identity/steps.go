@@ -39,6 +39,7 @@ func (s *Steps) Register(w worker.Registry) {
 		tenancy.SealPeople: s.SealPeople, tenancy.ExportIdentity: s.Export,
 		tenancy.StartExport: s.StartExport, tenancy.PackExport: s.PackExport,
 		tenancy.ExpireExport: s.ExpireExport, tenancy.FailExport: s.FailExport,
+		tenancy.Reportable: s.Reportable,
 	})
 	w.RegisterWorkflow(Onboarding)
 	w.RegisterWorkflow(Offboarding)

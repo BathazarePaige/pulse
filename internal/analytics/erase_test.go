@@ -11,7 +11,8 @@ import (
 func TestEveryTableIsErased(t *testing.T) {
 	s := newStore(t)
 	rows, err := s.conn.Query(t.Context(), `SELECT table FROM system.columns
-		WHERE database = 'analytics' AND name = 'tenant_id' AND table NOT LIKE '%_mv'`)
+		WHERE database = 'analytics' AND name = 'tenant_id' AND table IN (SELECT name FROM system.tables
+			WHERE database = 'analytics' AND engine LIKE '%MergeTree') AND table NOT IN ?`, Kept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestEveryTableIsErased(t *testing.T) {
 	for _, org := range []uuid.UUID{acme, globex} {
 		record(t, s, checked(org, uuid.NewV7(), 50, steady, always))
 	}
-	steps := NewSteps(s, nil)
+	steps := NewSteps(s, nil, Links{})
 	for range 2 {
 		r, err := steps.Erase(t.Context(), acme)
 		if err != nil {

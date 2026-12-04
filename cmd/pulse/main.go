@@ -66,6 +66,16 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "backfill" {
 		return backfill(args[1:])
 	}
+	// Pulse's own numbers, for the people who run it.
+	if len(args) > 0 && args[0] == "metrics" {
+		return metrics(context.Background(), args[1:])
+	}
+	if len(args) > 0 && args[0] == "seed" {
+		return seed(context.Background())
+	}
+	if len(args) > 0 && args[0] == "standing" {
+		return standing(context.Background())
+	}
 	// What the people who run Pulse do with a service's data keys.
 	if len(args) > 0 && args[0] == "keys" {
 		return keys(context.Background(), args[1:])

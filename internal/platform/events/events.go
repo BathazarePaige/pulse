@@ -36,6 +36,8 @@ const (
 	SubscriptionChanged  = "pulse.billing.subscription.changed"
 	SubscriptionCanceled = "pulse.billing.subscription.canceled"
 	Subscriptions        = "pulse.billing.subscription.>" // all three
+	// Where a subscription stands, said once, for a service that starts listening.
+	Standing             = "pulse.billing.standing.announced"
 	TrialEnding          = "pulse.billing.trial.ending"
 	InvoicePaid          = "pulse.billing.invoice.paid"
 	InvoicePaymentFailed = "pulse.billing.invoice.payment_failed"

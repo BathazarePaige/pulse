@@ -50,10 +50,11 @@ var Keys = []string{MonitorsRead, MonitorsWrite, AuditRead}
 const (
 	EntitlementsOverride = "entitlements:override" // give one organization a value of its own
 	FlagsWrite           = "flags:write"           // turn a feature flag on or off, for some or for all
+	MetricsRead          = "metrics:read"          // Pulse's own numbers, across every customer
 )
 
 // Staff is every staff permission.
-var Staff = []string{EntitlementsOverride, FlagsWrite}
+var Staff = []string{EntitlementsOverride, FlagsWrite, MetricsRead}
 
 // Known reports whether p is a permission Pulse has.
 func Known(p string) bool {

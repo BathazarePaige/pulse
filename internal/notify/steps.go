@@ -26,6 +26,7 @@ import (
 type Steps struct {
 	db    *pgxpool.Pool
 	files files.Store
+	staff string // where Pulse's own numbers go
 }
 
 // NewSteps returns notify's steps, for its worker. Its part of a copy goes into files.
@@ -40,6 +41,7 @@ func (s *Steps) Register(w worker.Registry) {
 		tenancy.Goodbye: s.Goodbye, tenancy.DisableEndpoints: s.DisableEndpoints,
 		tenancy.EnableEndpoints: s.EnableEndpoints, tenancy.EraseNotify: s.Erase,
 		tenancy.ExportNotify: s.Export, tenancy.MailExport: s.MailExport,
+		tenancy.MailWeek: s.MailWeek, tenancy.MailNumbers: s.MailNumbers,
 	})
 }
 
@@ -104,6 +106,55 @@ func (s *Steps) MailExport(ctx context.Context, x tenancy.Export, a tenancy.Arch
 		const queue = `INSERT INTO account_emails (kind, address, subject, html, body, expires_at)
 			VALUES ('export_ready', $1, $2, $3, $4, $5)`
 		_, err = tx.Exec(ctx, queue, x.By, msg.Subject, msg.HTML, msg.Text, a.Expires)
+		return err
+	})
+}
+
+// WithStaff sends Pulse's own numbers to address.
+func (s *Steps) WithStaff(address string) *Steps {
+	s.staff = address
+	return s
+}
+
+// MailWeek tells an organization's people how their monitors did last week,
+// once: each one that hasn't turned reports off, by email and in the inbox.
+func (s *Steps) MailWeek(ctx context.Context, w tenancy.Week) error {
+	org := tenancy.Org{ID: w.Org}
+	return s.as(ctx, org, func(ctx context.Context, tx pgx.Tx) error {
+		const record = `INSERT INTO processed_events (consumer, event_id) VALUES ('step:weekly-report', $1)
+			ON CONFLICT DO NOTHING`
+		tag, err := tx.Exec(ctx, record, tenancy.ReportID(w.Org, w.From))
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		data := Weekly{Week: w}
+		if err := tx.QueryRow(ctx, "SELECT name FROM organizations").Scan(&data.Org); err != nil {
+			return err
+		}
+		return Notify(ctx, tx, WeeklyReport, data, time.Now())
+	})
+}
+
+// MailNumbers sends the people who run Pulse their own numbers, once a run.
+func (s *Steps) MailNumbers(ctx context.Context, n tenancy.Numbers) error {
+	msg, err := render("founders_numbers", n)
+	if err != nil {
+		return err
+	}
+	run, err := uuid.Parse(activity.GetInfo(ctx).WorkflowExecution.RunID)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		const record = `INSERT INTO processed_events (consumer, event_id) VALUES ('step:numbers', $1)
+			ON CONFLICT DO NOTHING`
+		tag, err := tx.Exec(ctx, record, run)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		const queue = `INSERT INTO account_emails (kind, address, subject, html, body, expires_at)
+			VALUES ('founders_numbers', $1, $2, $3, $4, now() + interval '1 day')`
+		_, err = tx.Exec(ctx, queue, s.staff, msg.Subject, msg.HTML, msg.Text)
 		return err
 	})
 }

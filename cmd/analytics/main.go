@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/signal"
@@ -29,6 +30,8 @@ import (
 const (
 	batches   = 10
 	batchWait = time.Second
+	// How long the link to a week's CSV works: until the next two have come.
+	reportLife = 14 * 24 * time.Hour
 )
 
 func main() {
@@ -40,7 +43,8 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load("analytics", ":8088", os.Getenv,
-		config.ClickHouse, config.JWKS, config.NATS, config.Entitlements, config.Temporal, config.Files)
+		config.ClickHouse, config.JWKS, config.NATS, config.Entitlements, config.Temporal, config.Files,
+		config.Links)
 	if err != nil {
 		return err
 	}
@@ -66,6 +70,13 @@ func run() error {
 	checks := events.NewBatcher(bus, "analytics-checks", events.ChecksRecorded, batches, batchWait,
 		store.Record, log)
 	srv.Go("checks", checks.Run)
+	// Every change to every subscription, kept for good, and where each stood
+	// when billing was asked: two subjects, one table.
+	for name, subject := range map[string]string{
+		"analytics-subscriptions": events.Subscriptions, "analytics-standing": events.Standing,
+	} {
+		srv.Go(name, events.NewBatcher(bus, name, subject, 100, batchWait, store.Changes, log).Run)
+	}
 	// Analytics' steps of a tenant's erasure, and of every copy.
 	flows, err := durable.Dial(cfg.TemporalAddr, cfg.Service, log)
 	if err != nil {
@@ -76,11 +87,22 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	srv.Go("worker", durable.Worker(flows, "analytics", analytics.NewSteps(store, copies).Register))
+	key, err := base64.StdEncoding.DecodeString(cfg.LinkKey)
+	if err != nil {
+		return fmt.Errorf("LINK_SIGNING_KEY: %w", err)
+	}
+	links := analytics.Links{Base: cfg.PublicURL, Key: key, Life: reportLife}
+	steps := analytics.NewSteps(store, copies, links)
+	srv.Go("worker", durable.Worker(flows, analytics.Queue, steps.Register))
+	// The reports that go out on their own, every Monday.
+	if err := analytics.Schedule(ctx, flows); err != nil {
+		return err
+	}
 	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
 	limits := entitled.New(api, log)
 	srv.Go("entitlements", limits.Watch(bus))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
 	analytics.Mount(srv, analytics.NewHandler(store, limits), rpc.HandlerOptions(log, tokens))
+	analytics.MountStaff(srv, analytics.NewStaff(store), rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

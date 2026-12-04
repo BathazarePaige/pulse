@@ -1,0 +1,72 @@
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme. She owns it
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Ada asks for Pulse's own numbers
+# @name adaMetrics
+GET {{gateway}}/v1/metrics
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Ada tries to make a key that may read them
+# @name metricsKey
+POST {{gateway}}/v1/api-keys
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "numbers", "scopes": ["metrics:read"] }
+
+### A key that may read monitors, for a dashboard
+# @name dashboard
+POST {{gateway}}/v1/api-keys
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "status dashboard", "scopes": ["monitors:read"] }
+
+### The key asks for the numbers
+# @name keyMetrics
+GET {{gateway}}/v1/metrics
+Authorization: Bearer {{dashboard.response.body.secret}}
+
+### Ada moves Acme up to Business
+# @name upgrade
+PUT {{gateway}}/v1/subscription/price
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "business-monthly-2026" }
+
+### Hedy logs in to Globex
+# @name hedy
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Hedy closes Globex
+# @name close
+POST {{gateway}}/v1/organization/close
+Cookie: {{hedy.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "confirm": "globex" }
+
+### Grace logs in to Acme
+# @name grace
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "grace@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Grace turns the weekly report off, by email
+# @name reportsOff
+PUT {{gateway}}/v1/preferences
+Cookie: {{grace.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "topic": "reports", "channel": "email", "enabled": false }

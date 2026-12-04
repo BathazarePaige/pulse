@@ -180,6 +180,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/exports", a.identify(a.listExports))
 	mux.HandleFunc("GET /v1/exports/{id}", a.identify(a.getExport))
 	mux.HandleFunc("GET /v1/exports/{id}/download", a.signedLink(a.identify(a.download)))
+	mux.HandleFunc("GET /v1/reports/{id}/download", a.signedLink(a.identify(a.weekCSV)))
 	mux.HandleFunc("GET /v1/openapi.yaml", a.contract)
 	mux.Handle("GET /v1/reference/", docs())
 

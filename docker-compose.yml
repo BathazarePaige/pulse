@@ -96,6 +96,7 @@ services:
     volumes:
       - ./deploy/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - ./deploy/clickhouse/analytics.sql:/docker-entrypoint-initdb.d/analytics.sql:ro
+      - ./deploy/clickhouse/grafana.sql:/docker-entrypoint-initdb.d/grafana.sql:ro
     ulimits:
       nofile: 262144
     # This laptop has 16 GB. ClickHouse reads the limit and keeps under it.
@@ -104,3 +105,34 @@ services:
       test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
       interval: 2s
       retries: 15
+  grafana:
+    # Grafana with the ClickHouse plugin baked in, built once from a pinned
+    # version: a dashboard that needs the internet to start is down when the
+    # internet is.
+    build: ./deploy/grafana
+    image: pulse/grafana:13.2.6-clickhouse-4.23.5
+    environment:
+      # On a laptop anyone may look and change things. In production it sits
+      # behind the staff login, like everything else staff use.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/metrics.json
+      # And it never calls home: no update checks, no news, nothing installed.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 2s
+      retries: 30

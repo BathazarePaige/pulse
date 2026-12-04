@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -298,6 +299,36 @@ func TestKeysFollowTheState(t *testing.T) {
 		res, err := lookup(h, secret)
 		if found := err == nil; found != step.found || res.GetSuspended() != step.suspended {
 			t.Fatalf("%s: got %v, %v", step.to, res, err)
+		}
+	}
+}
+
+// A weekly report goes to an organization that's active, and to no other: a
+// suspended one's monitors are off the schedule, and a closed one is gone.
+func TestOnlyActiveOrganizationsGetReports(t *testing.T) {
+	h, _ := newAuth(t)
+	var orgs []uuid.UUID
+	for _, name := range []string{"ada", "bea", "cy"} {
+		_, s := signUp(t, h, name)
+		org, _ := uuid.Parse(s.GetOrganizationId())
+		orgs = append(orgs, org)
+	}
+	moves := []struct {
+		org uuid.UUID
+		to  State
+	}{{orgs[1], Suspended}, {orgs[2], Closing}}
+	for _, m := range moves {
+		if err := h.store.Move(asPulse(t), m.org, m.to, "for the test", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := NewSteps(h.store, nil, Links{}).Reportable(t.Context(), uuid.Nil(), 100000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false, false} {
+		if slices.Contains(got, orgs[i]) != want {
+			t.Errorf("organization %d gets a report: %v, want %v", i, !want, want)
 		}
 	}
 }

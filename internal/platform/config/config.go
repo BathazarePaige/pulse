@@ -40,6 +40,7 @@ type Config struct {
 	SMTPAddr        string // the mail server, as host:port
 	MailFrom        string // the address our email comes from
 	PublicURL       string // where the world reaches the gateway: links in emails start with it
+	StaffEmail      string // notify: where Pulse's own numbers go, every Monday
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
@@ -114,6 +115,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		SMTPAddr:    getenv("SMTP_ADDR"),
 		MailFrom:    getenv("MAIL_FROM"),
 		PublicURL:   getenv("PUBLIC_URL"),
+		StaffEmail:  getenv("STAFF_EMAIL"),
 		PaymentsURL: getenv("PAYMENTS_URL"),
 		PaymentsKey: getenv("PAYMENTS_KEY"),
 	}
@@ -269,6 +271,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.SMTPAddr = or(c.SMTPAddr, "localhost:1025")
 		c.MailFrom = or(c.MailFrom, "hello@pulse.test")
 		c.PublicURL = or(c.PublicURL, "http://localhost:8080")
+		c.StaffEmail = or(c.StaffEmail, "founders@pulse.test")
 		// payfake, and the throwaway key and secret it starts with.
 		c.PaymentsURL = or(c.PaymentsURL, "http://localhost:8090")
 		c.PaymentsKey = or(c.PaymentsKey, "sk_test_payfake")

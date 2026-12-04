@@ -124,7 +124,7 @@ func (s *Store) startTrial(
 	if err != nil || n == 0 {
 		return sub, err // it had one already: nothing new to announce
 	}
-	return sub, events.Add(ctx, tx, events.SubscriptionCreated, announce(row, price.PlanID))
+	return sub, events.Add(ctx, tx, events.SubscriptionCreated, announce(row, sub.Price))
 }
 
 // End ends the tenant's subscription now, at the moment at, whatever it was
@@ -174,7 +174,7 @@ func (s *Store) Resume(ctx context.Context, was Subscription, at time.Time) erro
 		if err != nil {
 			return err
 		}
-		return events.Add(ctx, tx, events.SubscriptionCreated, announce(row, was.Price.PlanID))
+		return events.Add(ctx, tx, events.SubscriptionCreated, announce(row, was.Price))
 	})
 }
 
@@ -295,7 +295,7 @@ func (s *Store) change(
 		if err != nil {
 			return err
 		}
-		subject, msg := events.SubscriptionChanged, announce(row, sub.Price.PlanID)
+		subject, msg := events.SubscriptionChanged, announce(row, sub.Price)
 		if sub.Status == Canceled && was != Canceled {
 			subject = events.SubscriptionCanceled
 		}
@@ -470,7 +470,7 @@ func (s *Store) RemindTrial(ctx context.Context, at time.Time) (Subscription, er
 		if sub, err = load(ctx, q, row); err != nil || !fresh {
 			return err
 		}
-		return events.Add(ctx, tx, events.TrialEnding, announce(row, sub.Price.PlanID))
+		return events.Add(ctx, tx, events.TrialEnding, announce(row, sub.Price))
 	})
 	return sub, err
 }
@@ -511,10 +511,12 @@ func priceFromRow(row db.Catalog) Price {
 	}
 }
 
-// announce is the event for a subscription as it is now.
-func announce(row db.Subscription, plan string) *billingv1.SubscriptionChanged {
+// announce is the event for a subscription as it is now, with the price it
+// has: whoever listens can tell what the change means in money.
+func announce(row db.Subscription, p Price) *billingv1.SubscriptionChanged {
 	return &billingv1.SubscriptionChanged{
-		SubscriptionId: row.ID.String(), PlanId: plan, PriceId: row.PriceID, Status: row.Status,
+		SubscriptionId: row.ID.String(), PlanId: p.PlanID, PriceId: row.PriceID, Status: row.Status,
+		Amount: p.Amount.Amount, Currency: string(p.Amount.Currency), Interval: string(p.Interval),
 		CancelAtPeriodEnd: row.CancelAtPeriodEnd, CurrentPeriodEnd: timestamppb.New(row.CurrentPeriodEnd),
 		CurrentPeriodStart: timestamppb.New(row.CurrentPeriodStart),
 	}

@@ -65,3 +65,21 @@ func TestCovers(t *testing.T) {
 		t.Fatal("an admin covers a member, a member doesn't cover an admin, and anybody covers nothing")
 	}
 }
+
+// A staff permission is in no role, an organization can't put it in one of
+// its own, and no API key may carry it.
+func TestStaffPermissionsAreStaffOnly(t *testing.T) {
+	for _, p := range Staff {
+		for _, role := range Roles {
+			if perms, _ := BuiltIn(role); slices.Contains(perms, p) {
+				t.Errorf("%s has %s", role, p)
+			}
+		}
+		if Known(p) {
+			t.Errorf("%s could go in a custom role", p)
+		}
+		if slices.Contains(Keys, p) {
+			t.Errorf("an API key could carry %s", p)
+		}
+	}
+}

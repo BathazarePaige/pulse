@@ -75,6 +75,15 @@ func (s *Steps) Organizations(ctx context.Context, after uuid.UUID, n int) ([]uu
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
+// Reportable is a page of organizations after one, in order, that get a
+// weekly report: the active ones. A suspended one's monitors are off the
+// schedule, and a closed one has nobody to tell.
+func (s *Steps) Reportable(ctx context.Context, after uuid.UUID, n int) ([]uuid.UUID, error) {
+	const list = `SELECT id FROM organizations WHERE id > $1 AND state = 'active' ORDER BY id LIMIT $2`
+	rows, _ := s.store.db.Query(ctx, list, after, n)
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
 // Seal moves an organization's single sign-on secret onto its newest key.
 func (s *Steps) Seal(ctx context.Context, org uuid.UUID) (int, error) {
 	return s.store.SealSSO(ctx, org)

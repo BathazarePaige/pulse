@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package pulse.analytics.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+
+// Pulse's own numbers, across every customer at once: recurring revenue and
+// how it moved, churn, trials and customers. They belong to no tenant, so only
+// the people who run Pulse may read them.
+service MetricsService {
+  // GetMetrics is the last months months, oldest first, the current one last.
+  rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse) {
+    option (pulse.authz.v1.requires) = "metrics:read";
+  }
+}
+
+message GetMetricsRequest {
+  // How many months, up to 36. None means twelve.
+  int32 months = 1;
+}
+
+message GetMetricsResponse {
+  repeated Month months = 1;
+  string currency = 2;
+  // Every customer's latest monthly amount, added up: the closing MRR, worked
+  // out without the bridge. The two must agree.
+  int64 closing_check = 3;
+}
+
+// One month's bridge. Money is in minor units, a month of recurring revenue.
+message Month {
+  google.protobuf.Timestamp month = 1;
+  int64 opening = 2;
+  int64 new = 3;
+  int64 expansion = 4;
+  int64 contraction = 5;
+  int64 churn = 6;
+  int64 reactivation = 7;
+  // What the opening balance added: subscriptions we first heard of from
+  // billing's standing, not from a change.
+  int64 standing = 8;
+  int64 closing = 9;
+  // Paying customers at the start, the ones lost, and at the end.
+  int32 customers_start = 10;
+  int32 customers_lost = 11;
+  int32 customers = 12;
+  // Trials that ended in the month, and how many of them became customers.
+  int32 trials_ended = 13;
+  int32 trials_converted = 14;
+}
