@@ -7,6 +7,7 @@ package db
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -30,6 +31,7 @@ type Outbox struct {
 	Payload     []byte
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	Trace       string
 }
 
 type Period struct {
@@ -48,4 +50,10 @@ type ProcessedEvent struct {
 	Consumer    string
 	EventID     uuid.UUID
 	ProcessedAt time.Time
+}
+
+type Retention struct {
+	TableName  string
+	ColumnName string
+	Keep       pgtype.Interval
 }

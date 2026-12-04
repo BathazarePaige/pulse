@@ -31,7 +31,7 @@ service APIKeyService {
   // session lookup, it comes before anybody knows the tenant.
   rpc LookupAPIKey(LookupAPIKeyRequest) returns (LookupAPIKeyResponse) {
     option idempotency_level = IDEMPOTENT;
-    option (pulse.authz.v1.open) = true;
+    option (pulse.authz.v1.callers) = "gateway";
   }
 }
 

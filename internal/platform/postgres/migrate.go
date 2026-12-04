@@ -30,5 +30,22 @@ func Migrate(ctx context.Context, url string, migrations fs.FS) ([]string, error
 			applied = append(applied, r.Source.Path)
 		}
 	}
+	if err != nil {
+		return applied, err
+	}
+	_, err = db.ExecContext(ctx, ownersOnly)
 	return applied, err
 }
+
+// ownersOnly takes goose's table back from every role but its owner. The app
+// role got it with every other table, by default, and a service that can write
+// it can make the next deploy run a migration twice, or skip one.
+const ownersOnly = `DO $$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT DISTINCT grantee FROM information_schema.role_table_grants
+        WHERE table_name = 'goose_db_version' AND grantee <> current_user
+    LOOP
+        EXECUTE format('REVOKE ALL ON goose_db_version FROM %I', r.grantee);
+    END LOOP;
+END $$`

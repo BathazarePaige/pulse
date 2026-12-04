@@ -50,35 +50,37 @@ type Config struct {
 	StaffEmail      string // notify: where Pulse's own numbers go, every Monday
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
-	ShutdownDelay   time.Duration    // how long a stopping service keeps serving, before it drains
-	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
-	PeriodLength    time.Duration    // billing: a period's length, when it isn't its price's interval
-	QuotaEvery      time.Duration    // metering: how often quota counters are checked against the meter
-	QuotaCloseAfter time.Duration    // metering: how long an ended period waits for late usage
-	Retries         []time.Duration  // billing: after a failed payment, how long until each next try
-	Grace           time.Duration    // billing: from a failed payment until the organization is suspended
-	GiveUp          time.Duration    // billing: from the suspension until the invoice is written off
-	EgressAllow     []netip.AddrPort // dev only: what the egress guard lets through anyway
-	WebhookRetries  []time.Duration  // notify: after a failed webhook, how long until each next try
-	WebhookDisable  time.Duration    // notify: failing this long without a success turns an endpoint off
-	WebhookOverlap  time.Duration    // notify: how long the old secret still signs after a rotation
-	TrustedProxies  []netip.Prefix   // gateway: the proxies whose X-Forwarded-For it believes
-	SetupDeadline   time.Duration    // identity: how long each step of a new organization's setup may take
-	GracePeriod     time.Duration    // identity: how long a closed organization is kept, to be brought back
-	VerifyEvery     time.Duration    // audit: how often every trail is walked and checked
-	SignEvery       time.Duration    // audit: how often every trail's newest entry is signed
-	KeysURL         string           // the service's data keys, in a database of their own
-	RootKeys        string           // the local keeper's root keys: "r2:<base64>,r1:<base64>"
-	FilesDir        string           // where the file store keeps its files: a folder, on a laptop
-	LinkKey         string           // what signs the links to a customer's copy: base64
-	ExportLife      time.Duration    // identity: how long the link to a customer's copy works
-	RetentionEvery  time.Duration    // how often a service deletes what it no longer keeps
-	TelemetryURL    string           // the collector that takes our traces, metrics and logs: none, none sent
-	TraceRatio      float64          // the share of new traces we keep, from 0 to 1
-	DebugAddr       string           // where Go's profiles are served, never the public port: none, none
-	RequestTimeout  time.Duration    // gateway: how long a request may take, from the door to its answer
-	MaxInFlight     int              // the most requests a service serves at once: 0, no limit
-	Instance        string           // which copy of the service this is: in a cluster, the pod's name
+	ShutdownDelay   time.Duration     // how long a stopping service keeps serving, before it drains
+	TrialLength     time.Duration     // billing: how long a new organization's trial lasts
+	PeriodLength    time.Duration     // billing: a period's length, when it isn't its price's interval
+	QuotaEvery      time.Duration     // metering: how often quota counters are checked against the meter
+	QuotaCloseAfter time.Duration     // metering: how long an ended period waits for late usage
+	Retries         []time.Duration   // billing: after a failed payment, how long until each next try
+	Grace           time.Duration     // billing: from a failed payment until the organization is suspended
+	GiveUp          time.Duration     // billing: from the suspension until the invoice is written off
+	EgressAllow     []netip.AddrPort  // dev only: what the egress guard lets through anyway
+	WebhookRetries  []time.Duration   // notify: after a failed webhook, how long until each next try
+	WebhookDisable  time.Duration     // notify: failing this long without a success turns an endpoint off
+	WebhookOverlap  time.Duration     // notify: how long the old secret still signs after a rotation
+	TrustedProxies  []netip.Prefix    // gateway: the proxies whose X-Forwarded-For it believes
+	SetupDeadline   time.Duration     // identity: how long each step of a new organization's setup may take
+	GracePeriod     time.Duration     // identity: how long a closed organization is kept, to be brought back
+	VerifyEvery     time.Duration     // audit: how often every trail is walked and checked
+	SignEvery       time.Duration     // audit: how often every trail's newest entry is signed
+	KeysURL         string            // the service's data keys, in a database of their own
+	ServiceKey      string            // the service's own signing key, the same in every copy
+	services        map[string]string // where each of our services answers, by name
+	RootKeys        string            // the local keeper's root keys: "r2:<base64>,r1:<base64>"
+	FilesDir        string            // where the file store keeps its files: a folder, on a laptop
+	LinkKey         string            // what signs the links to a customer's copy: base64
+	ExportLife      time.Duration     // identity: how long the link to a customer's copy works
+	RetentionEvery  time.Duration     // how often a service deletes what it no longer keeps
+	TelemetryURL    string            // the collector that takes our traces, metrics and logs: none, none sent
+	TraceRatio      float64           // the share of new traces we keep, from 0 to 1
+	DebugAddr       string            // where Go's profiles are served, never the public port: none, none
+	RequestTimeout  time.Duration     // gateway: how long a request may take, from the door to its answer
+	MaxInFlight     int               // the most requests a service serves at once: 0, no limit
+	Instance        string            // which copy of the service this is: in a cluster, the pod's name
 }
 
 // A Need is something a service can't start without in prod.
@@ -110,6 +112,7 @@ const (
 	Analytics    // the analytics service: reports on checks
 	StaffSigning // the private key that signs staff tokens
 	StaffSSO     // Pulse's own identity provider, for staff to sign in
+	Self         // the service's own key, that proves to the others which service it is
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -286,6 +289,14 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	if c.RetentionEvery, err = time.ParseDuration(or(getenv("RETENTION_EVERY"), "1h")); err != nil {
 		errs = append(errs, fmt.Errorf("RETENTION_EVERY: %w", err))
 	}
+	c.ServiceKey = getenv("SERVICE_KEY")
+	c.services = map[string]string{}
+	for name, port := range ports {
+		c.services[name] = getenv(strings.ToUpper(name) + "_URL")
+		if c.Env == "dev" {
+			c.services[name] = or(c.services[name], "http://localhost:"+port)
+		}
+	}
 	switch c.Env {
 	case "dev":
 		c.DatabaseURL = or(c.DatabaseURL, devURL(service, "app"))
@@ -322,7 +333,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.StaffSecret = or(c.StaffSecret, "pulse-admin-dev-secret")
 		c.AdminURL = or(c.AdminURL, "http://localhost:8089")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
-		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
+		c.NATSURL = or(c.NATSURL, "nats://"+service+":"+service+"@localhost:4222")
 		c.TemporalAddr = or(c.TemporalAddr, "localhost:7233")
 		c.SMTPAddr = or(c.SMTPAddr, "localhost:1025")
 		c.MailFrom = or(c.MailFrom, "hello@pulse.test")
@@ -404,6 +415,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		if slices.Contains(needs, Payments) && (c.PaymentsKey == "" || c.WebhookSecret == "") {
 			errs = append(errs, errors.New("PAYMENTS_KEY and PAYMENTS_WEBHOOK_SECRET are required in prod"))
 		}
+		if c.ServiceKey == "" && slices.Contains(needs, Self) {
+			errs = append(errs, errors.New("SERVICE_KEY is required in prod"))
+		}
 		if len(c.EgressAllow) > 0 {
 			errs = append(errs, errors.New("EGRESS_ALLOW is for development, and never for prod"))
 		}
@@ -414,6 +428,19 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		errs = append(errs, fmt.Errorf("PULSE_ENV: %q is not dev or prod", c.Env))
 	}
 	return c, errors.Join(errs...)
+}
+
+// ports is every service of ours, and the port it answers on, on a laptop.
+var ports = map[string]string{
+	"gateway": "8080", "identity": "8081", "monitor": "8082", "billing": "8083", "entitlements": "8084",
+	"metering": "8085", "notify": "8086", "audit": "8087", "analytics": "8088", "admin": "8089",
+	"prober": "8092",
+}
+
+// URLOf returns where the service called name answers: its <NAME>_URL, and on
+// a laptop, its own port. It's empty for a name that isn't one of ours.
+func (c Config) URLOf(name string) string {
+	return c.services[name]
 }
 
 // devURL is a service's database in the Compose Postgres, as one of its two roles.

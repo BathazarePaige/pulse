@@ -32,7 +32,9 @@ func authorize(log *slog.Logger) connect.RequestGateFunc {
 			return nil, connect.NewError(connect.CodePermissionDenied, errNoRule)
 		}
 		who, _ := authn.From(ctx)
-		if rule.Open || rule.Public || slices.Contains(who.Permissions, rule.Permission) {
+		// A call between services was checked as it came in: only a caller it names got this far.
+		if rule.Open || rule.Public || len(rule.Callers) > 0 ||
+			slices.Contains(who.Permissions, rule.Permission) {
 			return ctx, nil
 		}
 		log.WarnContext(ctx, "rpc denied", "procedure", spec.Procedure,

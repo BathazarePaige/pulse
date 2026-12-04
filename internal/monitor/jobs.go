@@ -11,7 +11,6 @@ import (
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
 	"github.com/dev-marker/pulse/internal/platform/events"
-	"github.com/dev-marker/pulse/internal/platform/flags"
 	"github.com/dev-marker/pulse/internal/platform/quota"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 	"github.com/dev-marker/pulse/internal/platform/usage"
@@ -71,7 +70,6 @@ func (c *Checker) Do(ctx context.Context, e events.Event) error {
 	}
 	res := c.prober.Check(ctx, probe.Target{
 		URL: m.URL, Timeout: m.Timeout, ExpectStatus: m.ExpectedStatus,
-		Head: c.flags.Enabled(ctx, flags.HeadChecks),
 	})
 	_, err = c.store.Record(ctx, m.ID, &due, res)
 	switch {

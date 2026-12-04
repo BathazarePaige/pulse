@@ -15,7 +15,7 @@ import (
 // the test, and says why.
 func Connect(t *testing.T) *events.Bus {
 	t.Helper()
-	cfg, err := config.Load("test", "", func(string) string { return "" })
+	cfg, err := config.Load("pulse", "", func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}

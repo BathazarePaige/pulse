@@ -32,13 +32,20 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("billing", ":8083", os.Getenv,
+	cfg, err := config.Load("billing", ":8083", os.Getenv, config.Self,
 		config.Database, config.JWKS, config.NATS, config.Temporal, config.Payments, config.Files)
 	if err != nil {
 		return err
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -63,6 +70,7 @@ func run() error {
 
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.AddCheck("temporal", durable.Ping(flows))
@@ -85,7 +93,8 @@ func run() error {
 	}
 	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule, copies))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
-		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log)).
+		WithCallers(authn.NewCallers(authn.Published(cfg.URLOf, log)))
 	handler := billing.NewHandler(store, provider, cfg.WebhookSecret)
 	opts := rpc.HandlerOptions(log, tokens)
 	billing.Mount(srv, handler, opts)

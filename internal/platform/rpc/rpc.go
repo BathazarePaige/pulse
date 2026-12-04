@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -43,6 +44,15 @@ func traced() *otelconnect.Interceptor {
 	return i
 }
 
+// self is the service this program is. Every call it makes says so.
+var self atomic.Pointer[authn.Service]
+
+// CallAs makes every client built after it sign its calls as s. A program
+// is one service, so it says which, once, as it starts.
+func CallAs(s *authn.Service) {
+	self.Store(s)
+}
+
 // DefaultTimeout is how long a call may take when nobody set a deadline for it.
 const DefaultTimeout = 2 * time.Second
 
@@ -52,9 +62,12 @@ const DefaultTimeout = 2 * time.Second
 func NewClient[T any](
 	newClient func(connect.HTTPClient, string, ...connect.ClientOption) T, baseURL string, log *slog.Logger,
 ) T {
-	return newClient(httpClient, baseURL,
-		connect.WithInterceptors(traced(), passRequestID(), bearer(), logging{log},
-			retrying(baseURL), deadline(DefaultTimeout)))
+	interceptors := []connect.Interceptor{traced(), passRequestID(), bearer()}
+	if s := self.Load(); s != nil {
+		interceptors = append(interceptors, introduce(s))
+	}
+	interceptors = append(interceptors, logging{log}, retrying(baseURL), deadline(DefaultTimeout))
+	return newClient(httpClient, baseURL, connect.WithInterceptors(interceptors...))
 }
 
 // httpClient speaks HTTP/2 without TLS: every call to one copy of a service

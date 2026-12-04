@@ -7,6 +7,7 @@ package db
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -42,6 +43,30 @@ type Erasure struct {
 	OrganizationID uuid.UUID
 	FinishedAt     time.Time
 	Report         []byte
+}
+
+type Export struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	RequestedBy uuid.UUID
+	Email       string
+	Status      string
+	RequestedAt time.Time
+	ReadyAt     *time.Time
+	ExpiresAt   *time.Time
+	File        *string
+	Bytes       pgtype.Int8
+	Sha256      *string
+	Error       *string
+}
+
+type Hold struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	Kind     string
+	Reason   string
+	PlacedBy string
+	PlacedAt time.Time
 }
 
 type Invitation struct {
@@ -99,6 +124,7 @@ type Outbox struct {
 	Payload     []byte
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	Trace       string
 }
 
 type ProcessedEvent struct {
@@ -110,6 +136,12 @@ type ProcessedEvent struct {
 type RecoveryCode struct {
 	CodeHash []byte
 	UserID   uuid.UUID
+}
+
+type Retention struct {
+	TableName  string
+	ColumnName string
+	Keep       pgtype.Interval
 }
 
 type Role struct {

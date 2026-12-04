@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -54,7 +55,9 @@ func procedure(method protoreflect.MethodDescriptor) string {
 // came back. A stream is asked the way Connect asks: the request in an
 // envelope, and an error in the last frame of the answer. A stream that's let
 // through is left after a moment.
-func call(h http.Handler, method protoreflect.MethodDescriptor, token string) (code, body string) {
+func call(
+	h http.Handler, method protoreflect.MethodDescriptor, token string, caller ...string,
+) (code, body string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	payload, contentType := []byte("{}"), "application/json"
@@ -66,6 +69,9 @@ func call(h http.Handler, method protoreflect.MethodDescriptor, token string) (c
 	req.Header.Set("Content-Type", contentType)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if len(caller) > 0 {
+		req.Header.Set("Pulse-Caller", caller[0])
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -166,7 +172,11 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 			// handler answers once it runs is its own business.
 			refused := code == "permission_denied" && rule.Permission != "" &&
 				strings.Contains(body, rule.Permission)
-			may := rule.Permission == "" || slices.Contains(perms, rule.Permission)
+			if len(rule.Callers) > 0 {
+				refused = code == "unauthenticated" // a person's token is no service's
+			}
+			may := len(rule.Callers) == 0 &&
+				(rule.Permission == "" || slices.Contains(perms, rule.Permission))
 			if refused == may {
 				t.Errorf("%s as %s: refused is %v (%s %s)", name, caller, refused, code,
 					strings.TrimSpace(body))
@@ -211,6 +221,66 @@ func StaffMatrix(t *testing.T, h http.Handler, staff *authn.Signer, pkg string) 
 			row += fmt.Sprintf(" %-*s", len(role)+1, map[bool]string{true: "yes", false: "-"}[!refused])
 		}
 		table += row
+	}
+	if !t.Failed() {
+		t.Log(table)
+	}
+}
+
+// Services is every one of our services, each with a new key, by name.
+func Services() map[string]*authn.Service {
+	all := map[string]*authn.Service{}
+	for _, name := range []string{"gateway", "identity", "monitor", "prober", "billing", "entitlements",
+		"metering", "notify", "audit", "analytics", "admin"} {
+		all[name] = authn.NewService(name, authn.NewKey())
+	}
+	return all
+}
+
+// Trusting returns Callers that know the public keys of these services.
+func Trusting(services map[string]*authn.Service) *authn.Callers {
+	return authn.NewCallers(func(name string) authn.KeySource { return services[name].Keys() })
+}
+
+// Callers calls every RPC of a proto package that names its callers once as
+// each of our services, and once as a stranger who signs as the first service
+// it names with a key of its own. A call must get through exactly when its
+// contract names the service. h has to trust the services' keys (Trusting).
+func Callers(t *testing.T, h http.Handler, services map[string]*authn.Service, pkg string) {
+	t.Helper()
+	names := slices.Sorted(maps.Keys(services))
+	var table string
+	audience := strings.Split(pkg, ".")[1] // pulse.notify.v1 is for notify
+	for _, method := range methods(t, pkg) {
+		rule, _ := authz.RuleOf(method)
+		if len(rule.Callers) == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(procedure(method), "/"+pkg+".")
+		var through, refused []string
+		for _, who := range names {
+			token, err := services[who].Sign(audience)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, body := call(h, method, "", token)
+			passed := code != "permission_denied" && code != "unauthenticated"
+			if may := slices.Contains(rule.Callers, who); passed != may {
+				t.Errorf("%s as %s: let through is %v (%s %s)", name, who, passed, code,
+					strings.TrimSpace(body))
+			}
+			if passed {
+				through = append(through, who)
+			} else {
+				refused = append(refused, who)
+			}
+		}
+		forged, _ := authn.NewService(rule.Callers[0], authn.NewKey()).Sign(audience)
+		if code, _ := call(h, method, "", forged); code != "unauthenticated" {
+			t.Errorf("%s: a stranger signing as %s got %s", name, rule.Callers[0], code)
+		}
+		table += fmt.Sprintf("\n%s lets in %s, and refuses %d others and a stranger",
+			name, strings.Join(through, " and "), len(refused))
 	}
 	if !t.Failed() {
 		t.Log(table)

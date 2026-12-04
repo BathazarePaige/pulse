@@ -31,7 +31,7 @@ type CheckResult struct {
 	TlsUs         int32
 	FirstByteUs   int32
 	TotalUs       int32
-	DueAt         *time.Time
+	DueAt         time.Time
 	Method        string
 	Skipped       bool
 }
@@ -75,12 +75,19 @@ type Outbox struct {
 	Payload     []byte
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	Trace       string
 }
 
 type ProcessedEvent struct {
 	Consumer    string
 	EventID     uuid.UUID
 	ProcessedAt time.Time
+}
+
+type Retention struct {
+	TableName  string
+	ColumnName string
+	Keep       pgtype.Interval
 }
 
 type Schedule struct {
@@ -90,6 +97,13 @@ type Schedule struct {
 	DueAt       time.Time
 	ClaimedTurn *time.Time
 	ClaimedAt   *time.Time
+}
+
+type Shipping struct {
+	Name  string
+	After uuid.UUID
+	Upto  pgtype.UUID
+	Until pgtype.UUID
 }
 
 type Standing struct {

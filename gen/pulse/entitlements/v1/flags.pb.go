@@ -374,9 +374,9 @@ const file_pulse_entitlements_v1_flags_proto_rawDesc = "" +
 	"always_off\x18\x05 \x03(\tR\talwaysOff\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\"B\n" +
 	"\x0fSetFlagResponse\x12/\n" +
-	"\x04flag\x18\x01 \x01(\v2\x1b.pulse.entitlements.v1.FlagR\x04flag2\xde\x01\n" +
-	"\vFlagService\x12d\n" +
-	"\tListFlags\x12'.pulse.entitlements.v1.ListFlagsRequest\x1a(.pulse.entitlements.v1.ListFlagsResponse\"\x04\x98\xb5\x18\x01\x12i\n" +
+	"\x04flag\x18\x01 \x01(\v2\x1b.pulse.entitlements.v1.FlagR\x04flag2\xed\x01\n" +
+	"\vFlagService\x12s\n" +
+	"\tListFlags\x12'.pulse.entitlements.v1.ListFlagsRequest\x1a(.pulse.entitlements.v1.ListFlagsResponse\"\x13\xa2\xb5\x18\x06prober\xa2\xb5\x18\x05admin\x12i\n" +
 	"\aSetFlag\x12%.pulse.entitlements.v1.SetFlagRequest\x1a&.pulse.entitlements.v1.SetFlagResponse\"\x0f\x8a\xb5\x18\vflags:writeB\xe3\x01\n" +
 	"\x19com.pulse.entitlements.v1B\n" +
 	"FlagsProtoP\x01ZDgithub.com/dev-marker/pulse/gen/pulse/entitlements/v1;entitlementsv1\xa2\x02\x03PEX\xaa\x02\x15Pulse.Entitlements.V1\xca\x02\x15Pulse\\Entitlements\\V1\xe2\x02!Pulse\\Entitlements\\V1\\GPBMetadata\xea\x02\x17Pulse::Entitlements::V1b\x06proto3"

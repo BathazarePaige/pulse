@@ -31,7 +31,7 @@ func requestID(ctx context.Context, _ connect.Spec, _ connect.Peer, h http.Heade
 // makes, unary or a stream. A call that has none gets a new one. Where the
 // request came from goes along too.
 func passRequestID() connect.Interceptor {
-	return outgoing(func(ctx context.Context, h http.Header) {
+	return outgoing(func(ctx context.Context, _ connect.Spec, h http.Header) {
 		h.Set(HeaderRequestID, cmp.Or(RequestID(ctx), h.Get(HeaderRequestID), NewRequestID()))
 		if o := OriginOf(ctx); o.Address != "" {
 			h.Set(HeaderAddress, o.Address)
@@ -42,12 +42,12 @@ func passRequestID() connect.Interceptor {
 
 // outgoing sets headers on every call a client makes: a unary call, and a
 // stream before it opens. On a handler it does nothing.
-type outgoing func(ctx context.Context, h http.Header)
+type outgoing func(ctx context.Context, spec connect.Spec, h http.Header)
 
 func (o outgoing) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if req.Spec().IsClient {
-			o(ctx, req.Header())
+			o(ctx, req.Spec(), req.Header())
 		}
 		return next(ctx, req)
 	}
@@ -56,7 +56,7 @@ func (o outgoing) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 func (o outgoing) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
 	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
 		conn := next(ctx, spec)
-		o(ctx, conn.RequestHeader())
+		o(ctx, spec, conn.RequestHeader())
 		return conn
 	}
 }

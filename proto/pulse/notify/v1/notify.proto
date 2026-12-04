@@ -35,7 +35,7 @@ service NotificationService {
   // a password reset, or an invitation. Only identity calls it, and the
   // gateway has no route to it.
   rpc SendAccountEmail(SendAccountEmailRequest) returns (SendAccountEmailResponse) {
-    option (pulse.authz.v1.open) = true;
+    option (pulse.authz.v1.callers) = "identity";
   }
 }
 

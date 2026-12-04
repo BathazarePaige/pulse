@@ -148,13 +148,14 @@ func without(perms []string, drop ...string) []string {
 
 // A Rule is what an RPC's contract says about who may call it.
 type Rule struct {
-	Permission string // the permission the caller's token must carry
-	Open       bool   // no permission, on purpose
-	Public     bool   // no token either: a service asks before it has one
+	Permission string   // the permission the caller's token must carry
+	Open       bool     // no permission, on purpose
+	Public     bool     // no token either: a service asks before it has one
+	Callers    []string // only these services, each proving which one it is
 }
 
 // RuleOf reads the rule a method declares. It's false for a method that
-// declares none, and for one that declares both.
+// declares none, and for one that declares more than one.
 func RuleOf(method protoreflect.MethodDescriptor) (Rule, bool) {
 	var rule Rule
 	if method == nil {
@@ -164,8 +165,9 @@ func RuleOf(method protoreflect.MethodDescriptor) (Rule, bool) {
 	rule.Permission, _ = proto.GetExtension(opts, authzv1.E_Requires).(string)
 	rule.Open, _ = proto.GetExtension(opts, authzv1.E_Open).(bool)
 	rule.Public, _ = proto.GetExtension(opts, authzv1.E_Public).(bool)
+	rule.Callers, _ = proto.GetExtension(opts, authzv1.E_Callers).([]string)
 	declared := 0
-	for _, says := range []bool{rule.Permission != "", rule.Open, rule.Public} {
+	for _, says := range []bool{rule.Permission != "", rule.Open, rule.Public, len(rule.Callers) > 0} {
 		if says {
 			declared++
 		}

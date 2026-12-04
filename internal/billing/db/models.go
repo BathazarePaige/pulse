@@ -7,6 +7,7 @@ package db
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -19,6 +20,17 @@ type Catalog struct {
 	Amount   int64
 	Currency string
 	Active   bool
+}
+
+type Credit struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Amount    int64
+	Remaining int64
+	Currency  string
+	Reason    string
+	GrantedBy string
+	GrantedAt time.Time
 }
 
 type Customer struct {
@@ -78,6 +90,7 @@ type Outbox struct {
 	Payload     []byte
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	Trace       string
 }
 
 type PendingCharge struct {
@@ -115,6 +128,12 @@ type ProcessedEvent struct {
 type ProviderEvent struct {
 	EventID    string
 	ReceivedAt time.Time
+}
+
+type Retention struct {
+	TableName  string
+	ColumnName string
+	Keep       pgtype.Interval
 }
 
 type Subscription struct {

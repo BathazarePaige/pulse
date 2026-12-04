@@ -14,7 +14,6 @@ stores:
   lgtm: pulse-lgtm-1
 
 settings:
-  NATS_URL: nats://nats:4222
   REDIS_URL: redis://redis:6379
   TEMPORAL_ADDR: temporal:7233
   SMTP_ADDR: mailpit:1025
@@ -53,3 +52,32 @@ databases:
 clickhouse:
   metering: { app: metering:metering, owner: pulse:pulse, database: pulse }
   analytics: { app: analytics:analytics, owner: pulse:pulse, database: analytics }
+
+# Each service's own user on NATS, as user and password: it may publish its
+# own events and nobody else's (deploy/nats/nats.conf). The prober is monitor's.
+nats:
+  gateway: gateway:gateway
+  identity: identity:identity
+  monitor: monitor:monitor
+  billing: billing:billing
+  entitlements: entitlements:entitlements
+  metering: metering:metering
+  notify: notify:notify
+  audit: audit:audit
+  analytics: analytics:analytics
+  admin: admin:admin
+
+# Each service's own signing key, the same for every copy of it: with it, a
+# service proves which one it is to the services it calls.
+serviceKeys:
+  gateway: K7wFFkjj6cYe1vHlJV5VUv/1zdfR1uZYUEcv5q0aGP4=
+  identity: J11M0lDfDYKZwnA3dBR0A8aTwcY42o2gZtMBzSOJauA=
+  monitor: 781SU9GNbsqmxoJ1kaAxl5TUaI3r4vDOCKFXd7M+AxY=
+  prober: z/8jCN3eP26CRKpiyVGZFbleK9gHaOWOEHSDpi6nKDg=
+  billing: ifLFB3p/emCZXWikjT/JIw4vkEv8uwaIdw0xl3AHsyw=
+  entitlements: Iw9ZClSruPyXoA/PN9nMCEy8e4ms5SJ/yaB2+FG94tw=
+  metering: 3OUpVMYIchTAGAKYjFZ5itM6eEQoK4YfJtEq+FZoSvw=
+  notify: hsFE2ML1spy0bpOVAtIViiojCxlUu6R/fc5ziM6pKaA=
+  audit: BxfC3MF8y5sBN0g3lJcL5CzVpcPXPgKqm2hUlDZk7MM=
+  analytics: ROb6kTgKK0GsoXCfcETFylsZHgrlL4eE8kd48N+qvKs=
+  admin: wWPbaX+GeCOC0KCwDGe4k48Yf85cDQFM6gmFKNsn57M=

@@ -40,3 +40,16 @@ func TestPermissionMatrix(t *testing.T) {
 	rpctest.Matrix(t, srv, signer, "pulse.identity.v1")
 	rpctest.StaffMatrix(t, srv, staff, "pulse.identity.v1")
 }
+
+// Only the gateway may ask whose an API key is: every other service is
+// refused, and so is a stranger who signs as the gateway with a key of its own.
+func TestWhoMayCall(t *testing.T) {
+	auth, _ := newAuth(t)
+	log := slog.New(slog.DiscardHandler)
+	services := rpctest.Services()
+	srv := server.New(log)
+	tokens := authn.NewVerifier(authn.Keys{}).WithCallers(rpctest.Trusting(services))
+	opts := rpc.HandlerOptions(log, tokens)
+	Mount(srv, auth.store, nil, nil, auth, nil, NewAPIKeyHandler(auth.store), nil, nil, opts)
+	rpctest.Callers(t, srv, services, "pulse.identity.v1")
+}

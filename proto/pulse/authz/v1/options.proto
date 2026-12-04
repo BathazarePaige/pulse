@@ -5,7 +5,7 @@ package pulse.authz.v1;
 import "google/protobuf/descriptor.proto";
 
 // Every RPC in Pulse says who may call it, in its own contract, with one of
-// these three options. The server kit reads them, so no handler checks by itself.
+// these four options. The server kit reads them, so no handler checks by itself.
 extend google.protobuf.MethodOptions {
   // The permission the caller's token must carry, like "members:invite".
   string requires = 50001;
@@ -14,4 +14,7 @@ extend google.protobuf.MethodOptions {
   // True for an RPC that needs no token at all: a service calls it as it starts,
   // before it has anybody's token. It must never answer with a customer's data.
   bool public = 50003;
+  // The services that may call it, by name, like "identity". The caller proves
+  // which service it is with a token of its own, and no person's token is needed.
+  repeated string callers = 50004;
 }

@@ -8,9 +8,10 @@ import "pulse/authz/v1/options.proto";
 // not any customer's, and they say how we ship, never what anybody paid for.
 service FlagService {
   // ListFlags is every flag, for a service that's starting. It has nobody's
-  // token yet, so the call is public, and it holds no customer's data.
+  // token yet, so it proves which service it is, with its own.
   rpc ListFlags(ListFlagsRequest) returns (ListFlagsResponse) {
-    option (pulse.authz.v1.public) = true;
+    option (pulse.authz.v1.callers) = "prober";
+    option (pulse.authz.v1.callers) = "admin";
   }
   // SetFlag changes one flag. It's for staff: no customer role has the permission.
   rpc SetFlag(SetFlagRequest) returns (SetFlagResponse) {

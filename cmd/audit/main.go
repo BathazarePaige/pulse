@@ -31,13 +31,20 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("audit", ":8087", os.Getenv,
+	cfg, err := config.Load("audit", ":8087", os.Getenv, config.Self,
 		config.Database, config.NATS, config.JWKS, config.AuditSigning, config.Temporal, config.Files)
 	if err != nil {
 		return err
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -68,6 +75,7 @@ func run() error {
 	store := audit.NewStore(db, audit.NewSigner(key))
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
@@ -89,7 +97,8 @@ func run() error {
 	srv.Go("worker", durable.Worker(flows, "audit", audit.NewSteps(store, copies).Register))
 
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
-		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log)).
+		WithCallers(authn.NewCallers(authn.Published(cfg.URLOf, log)))
 	opts := rpc.HandlerOptions(log, tokens)
 	audit.Mount(srv, audit.NewHandler(store), opts)
 	audit.MountStaff(srv, audit.NewStaff(store), opts)

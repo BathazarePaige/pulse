@@ -33,7 +33,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("admin", ":8089", os.Getenv,
+	cfg, err := config.Load("admin", ":8089", os.Getenv, config.Self,
 		config.Database, config.StaffSigning, config.StaffSSO, config.Identity, config.Billing,
 		config.Entitlements, config.Audit, config.Monitor)
 	if err != nil {
@@ -41,6 +41,13 @@ func run() error {
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -80,6 +87,7 @@ func run() error {
 
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	srv.AddCheck("postgres", db.Ping)
 	srv.Handle("/", api.Handler())
 	srv.Go("accesses", api.Ender(5*time.Second))

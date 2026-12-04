@@ -97,3 +97,15 @@ func TestTablesDoNotLeak(t *testing.T) {
 		})
 	}
 }
+
+// Only identity may send an account's email: every other service is refused,
+// and so is a stranger who signs as identity with a key of its own.
+func TestWhoMayCall(t *testing.T) {
+	services := rpctest.Services()
+	srv := server.New(discard)
+	db := pgtest.Open(t, "notify", migrations.FS)
+	tokens := authn.NewVerifier(authn.Keys{}).WithCallers(rpctest.Trusting(services))
+	opts := rpc.HandlerOptions(discard, tokens)
+	Mount(srv, NewHandler(db, NewHub()), opts)
+	rpctest.Callers(t, srv, services, "pulse.notify.v1")
+}

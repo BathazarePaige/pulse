@@ -23,7 +23,8 @@ stringData:
   {{- end }}
 {{- range $name, $svc := .Values.services }}
 ---
-# {{ $name }}'s own: its database as its app role, with its pool, and its analytics store.
+# {{ $name }}'s own: its database as its app role, with its pool, its analytics
+# store, its user on NATS, and the key that says which service it is.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -40,5 +41,11 @@ stringData:
   {{- end }}
   {{- with index $.Values.clickhouse $name }}
   CLICKHOUSE_URL: clickhouse://{{ .app }}@clickhouse:9000/{{ .database }}
+  {{- end }}
+  {{- with index $.Values.nats $db }}
+  NATS_URL: nats://{{ . }}@nats:4222
+  {{- end }}
+  {{- with index $.Values.serviceKeys $name }}
+  SERVICE_KEY: {{ . | quote }}
   {{- end }}
 {{- end }}

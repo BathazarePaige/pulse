@@ -112,6 +112,10 @@ func TestTimeout(t *testing.T) {
 func TestBodyLimit(t *testing.T) {
 	var sent atomic.Int64
 	srv, prober := site(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusMethodNotAllowed) // so the check asks with GET
+			return
+		}
 		chunk := make([]byte, 64<<10)
 		for r.Context().Err() == nil {
 			n, err := w.Write(chunk)
@@ -189,7 +193,7 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// With Head, a check asks with HEAD, and asks again with GET when HEAD isn't
+// A check asks with HEAD, and asks again with GET when HEAD isn't
 // up. A site that won't answer HEAD is still up, and GET has the last word.
 func TestHead(t *testing.T) {
 	tests := []struct {
@@ -212,7 +216,7 @@ func TestHead(t *testing.T) {
 				}
 				w.WriteHeader(tt.get)
 			})
-			res := prober.Check(t.Context(), Target{URL: srv.URL, Timeout: time.Second, Head: true})
+			res := prober.Check(t.Context(), Target{URL: srv.URL, Timeout: time.Second})
 			if res.Method != tt.method || res.Up != tt.up {
 				t.Fatalf("asked with %s, up %v: want %s, up %v", res.Method, res.Up, tt.method, tt.up)
 			}

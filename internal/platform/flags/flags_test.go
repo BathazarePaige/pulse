@@ -79,7 +79,7 @@ func TestUnknownIsOff(t *testing.T) {
 		t.Fatalf("logged %d times, want once:\n%s", n, logged.String())
 	}
 	cold := New(nil, slog.New(slog.NewTextHandler(&logged, nil)))
-	if cold.Enabled(ctx, HeadChecks) || strings.Count(logged.String(), "no such flag") != 1 {
+	if cold.Enabled(ctx, checkout) || strings.Count(logged.String(), "no such flag") != 1 {
 		t.Fatal("before the first load, a flag must be off, and nothing logged")
 	}
 }
@@ -110,7 +110,7 @@ func TestRolloutOnlyAdds(t *testing.T) {
 	orgs := many(10_000)
 	var before map[uuid.UUID]bool
 	for _, percent := range []int32{10, 20, 50, 100} {
-		share, on := at(t, HeadChecks, percent, orgs)
+		share, on := at(t, checkout, percent, orgs)
 		t.Logf("%3d%%: on for %5d of %d, %.1f%%", percent, len(on), len(orgs), share)
 		if share < float64(percent)-1.5 || share > float64(percent)+1.5 {
 			t.Errorf("at %d%% it's on for %.1f%%", percent, share)
@@ -128,7 +128,7 @@ func TestRolloutOnlyAdds(t *testing.T) {
 // a hundred has both, and not the same unlucky tenth every time.
 func TestFlagsPickTheirOwn(t *testing.T) {
 	orgs := many(10_000)
-	_, a := at(t, "head-checks", 10, orgs)
+	_, a := at(t, checkout, 10, orgs)
 	_, b := at(t, "new-dashboard", 10, orgs)
 	both := 0
 	for org := range a {
@@ -161,32 +161,35 @@ func (snapshot) SetFlag(
 // A flag's version only moves forward. An old event after a newer snapshot
 // changes nothing, and a snapshot older than an event we heard changes nothing.
 func TestVersionsOnlyMoveForward(t *testing.T) {
-	on := &entitlementsv1.Flag{Key: HeadChecks, Enabled: true, Percent: 100, Version: 7}
-	killed := &entitlementsv1.Flag{Key: HeadChecks, Version: 8}
-	old := &entitlementsv1.Flag{Key: HeadChecks, Enabled: true, Percent: 100, Version: 6}
+	on := &entitlementsv1.Flag{Key: checkout, Enabled: true, Percent: 100, Version: 7}
+	killed := &entitlementsv1.Flag{Key: checkout, Version: 8}
+	old := &entitlementsv1.Flag{Key: checkout, Enabled: true, Percent: 100, Version: 6}
 	ctx := tenant.With(t.Context(), uuid.NewV7())
 
 	s := New(snapshot{on}, quiet())
-	if err := s.Load(ctx); err != nil || !s.Enabled(ctx, HeadChecks) {
+	if err := s.Load(ctx); err != nil || !s.Enabled(ctx, checkout) {
 		t.Fatalf("after the snapshot: %v, want it on", err)
 	}
-	if s.apply(old) || !s.Enabled(ctx, HeadChecks) {
+	if s.apply(old) || !s.Enabled(ctx, checkout) {
 		t.Fatal("an old event after a newer snapshot changed the flag")
 	}
-	if !s.apply(killed) || s.Enabled(ctx, HeadChecks) {
+	if !s.apply(killed) || s.Enabled(ctx, checkout) {
 		t.Fatal("a newer event didn't turn it off")
 	}
-	if err := s.Load(ctx); err != nil || s.Enabled(ctx, HeadChecks) {
+	if err := s.Load(ctx); err != nil || s.Enabled(ctx, checkout) {
 		t.Fatal("an older snapshot turned it back on")
 	}
 }
 
 func BenchmarkEnabled(b *testing.B) {
 	s := New(nil, quiet())
-	s.apply(&entitlementsv1.Flag{Key: HeadChecks, Enabled: true, Percent: 50, Version: 1})
+	s.apply(&entitlementsv1.Flag{Key: checkout, Enabled: true, Percent: 50, Version: 1})
 	s.loaded = true
 	ctx := tenant.With(b.Context(), uuid.NewV7())
 	for b.Loop() {
-		s.Enabled(ctx, HeadChecks)
+		s.Enabled(ctx, checkout)
 	}
 }
+
+// checkout is a flag for the tests: Pulse has none right now.
+const checkout = "new-checkout"

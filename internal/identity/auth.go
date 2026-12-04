@@ -19,6 +19,7 @@ import (
 	notifyv1 "github.com/dev-marker/pulse/gen/pulse/notify/v1"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 )
 
 const (
@@ -50,15 +51,16 @@ type AuthHandler struct {
 	now     func() time.Time // the clock that one-time codes are checked against
 }
 
-// NewAuthHandler returns an AuthHandler. Links in its emails start with baseURL.
+// NewAuthHandler returns an AuthHandler. Links in its emails start with baseURL,
+// and guard says which identity providers it may reach.
 func NewAuthHandler(
 	store *PostgresStore, hasher *password.Hasher, limits Limiter, stash *Stash, mailer Mailer,
-	log *slog.Logger, baseURL string,
+	log *slog.Logger, baseURL string, guard *egress.Guard,
 ) *AuthHandler {
 	decoy, _ := hasher.Hash(context.Background(), rand.Text()) // can't fail without a deadline
 	return &AuthHandler{
 		store: store, hasher: hasher, limits: limits, stash: stash, mailer: mailer,
-		log: log, baseURL: baseURL, decoy: decoy, idps: newProviders(), now: time.Now,
+		log: log, baseURL: baseURL, decoy: decoy, idps: newProviders(guard), now: time.Now,
 	}
 }
 

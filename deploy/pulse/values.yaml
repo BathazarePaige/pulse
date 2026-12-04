@@ -29,5 +29,9 @@ postgres:
 # What isn't secret, the same for every service.
 settings: {}
 
+# Each service's NATS user, and its own signing key: from the secret store.
+nats: {}
+serviceKeys: {}
+
 # Where the stores are. Outside the cluster, and the chart only knows their names.
 stores: {}

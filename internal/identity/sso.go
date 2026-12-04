@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -33,10 +34,14 @@ type providers struct {
 	known  sync.Map // issuer → *oidc.Provider
 }
 
-func newProviders() *providers {
+func newProviders(guard *egress.Guard) *providers {
 	// The issuer is an address that a customer typed. Whatever answers there
 	// gets five seconds, and no more.
-	return &providers{client: &http.Client{Timeout: 5 * time.Second}}
+	dial := guard.Dialer(5 * time.Second)
+	// And only a public address answers: the guard that checks a monitor's
+	// URL checks every connection to an issuer too, redirects included.
+	transport := &http.Transport{DialContext: dial.DialContext}
+	return &providers{client: &http.Client{Timeout: 5 * time.Second, Transport: transport}}
 }
 
 // get returns the provider at issuer, from its discovery document.

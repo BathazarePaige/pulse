@@ -17,6 +17,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/crypt"
 	"github.com/dev-marker/pulse/internal/platform/durable"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/files"
@@ -38,7 +39,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("identity", ":8081", os.Getenv,
+	cfg, err := config.Load("identity", ":8081", os.Getenv, config.Self,
 		config.Database, config.JWKS, config.Redis, config.Mail, config.NATS, config.Entitlements,
 		config.Notify, config.Temporal, config.Keys, config.Files, config.Links)
 	if err != nil {
@@ -46,6 +47,13 @@ func run() error {
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -88,6 +96,7 @@ func run() error {
 
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	srv.AddCheck("postgres", db.Ping)
 	// No check for NATS: identity serves without it, and the outbox waits.
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
@@ -98,9 +107,11 @@ func run() error {
 	mailer := rpc.NewClient(notifyv1connect.NewNotificationServiceClient, cfg.NotifyURL, log)
 	limits := identity.NewThrottle(rdb, log)
 	stash := identity.NewStash(rdb)
-	auth := identity.NewAuthHandler(store, hasher, limits, stash, mailer, log, cfg.PublicURL)
+	auth := identity.NewAuthHandler(store, hasher, limits, stash, mailer, log, cfg.PublicURL,
+		egress.New(cfg.EgressAllow...))
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
-		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log)).
+		WithCallers(authn.NewCallers(authn.Published(cfg.URLOf, log)))
 	members := identity.NewMemberHandler(store, mailer, log, cfg.PublicURL)
 	roles := identity.NewRoleHandler(store)
 	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)

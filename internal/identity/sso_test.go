@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -21,12 +22,13 @@ import (
 	identityv1 "github.com/dev-marker/pulse/gen/pulse/identity/v1"
 	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/authz"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/entitled"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
 // idp is an identity provider that lives in the test: a discovery document, the
-// keys it signs with, and a token endpoint. What's in the next ID token, and
+// keys it signs with, and a token endpoint, that h is allowed to reach. What's in the next ID token, and
 // which key signs it, is up to the test.
 type idp struct {
 	issuer   string
@@ -36,7 +38,7 @@ type idp struct {
 	verifier string             // the PKCE verifier that came with the last code
 }
 
-func newIDP(t *testing.T) *idp {
+func newIDP(t *testing.T, h *AuthHandler) *idp {
 	t.Helper()
 	p := &idp{key: authn.NewKey()}
 	pub := p.key.Public().(ed25519.PublicKey)
@@ -63,6 +65,8 @@ func newIDP(t *testing.T) *idp {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	// It's on this laptop, so the handler's guard lets its one address through.
+	h.idps = newProviders(egress.New(netip.MustParseAddrPort(srv.Listener.Addr().String())))
 	// The same server, by the name that a connection on a laptop may use.
 	p.issuer = strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
 	return p
@@ -129,7 +133,7 @@ func (p *idp) login(
 func TestSSOChecksTheIDToken(t *testing.T) {
 	tm := newTeam(t)
 	req, ada := signUp(t, tm.auth, "ada")
-	p := newIDP(t)
+	p := newIDP(t, tm.auth)
 	p.connect(t, tm, ada, false)
 	slug, grace := req.GetOrganizationSlug(), address("grace")
 
@@ -176,7 +180,7 @@ func TestSSOLogin(t *testing.T) {
 	req, ada := signUp(t, tm.auth, "ada")
 	hankReq, hank := signUp(t, tm.auth, "hank") // another organization, with no connection
 	slug := req.GetOrganizationSlug()
-	p := newIDP(t)
+	p := newIDP(t, tm.auth)
 
 	_, err := p.login(t, tm.auth, slug, "grace-1", address("grace"), nil)
 	refused(t, "an organization with no connection", err, connect.CodeNotFound)
@@ -251,7 +255,7 @@ func TestSSOEnforced(t *testing.T) {
 	tm := newTeam(t)
 	req, ada := signUp(t, tm.auth, "ada")
 	slug := req.GetOrganizationSlug()
-	p := newIDP(t)
+	p := newIDP(t, tm.auth)
 	p.connect(t, tm, ada, false)
 	grace := address("grace")
 	cleanUp(t, tm, grace)
@@ -337,7 +341,7 @@ func TestSSOEnforced(t *testing.T) {
 func TestSetConnection(t *testing.T) {
 	tm := newTeam(t)
 	_, ada := signUp(t, tm.auth, "ada")
-	p := newIDP(t)
+	p := newIDP(t, tm.auth)
 	sso := NewSSOHandler(tm.auth, false, everything{}) // as in production: no plain HTTP
 	set := func(issuer, role, secret string) error {
 		_, err := sso.SetConnection(tm.as(t, ada), &identityv1.SetConnectionRequest{
@@ -391,7 +395,7 @@ func (nothing) Has(context.Context, string) (bool, error) { return false, nil }
 func TestSSOComesWithThePlan(t *testing.T) {
 	tm := newTeam(t)
 	req, ada := signUp(t, tm.auth, "ada")
-	p := newIDP(t)
+	p := newIDP(t, tm.auth)
 	p.connect(t, tm, ada, false)
 
 	smaller := NewSSOHandler(tm.auth, true, nothing{})
@@ -405,5 +409,20 @@ func TestSSOComesWithThePlan(t *testing.T) {
 	slug := req.GetOrganizationSlug()
 	if _, err := p.login(t, tm.auth, slug, "grace-1", address("grace"), nil); err != nil {
 		t.Fatalf("a login after the move to a smaller plan: %v", err)
+	}
+}
+
+// A customer's issuer is an address they typed. One inside our own network,
+// like a cloud's metadata service, is refused before anything is sent to it.
+func TestIssuerBehindTheGuard(t *testing.T) {
+	asked := false
+	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked = true
+	}))
+	defer inside.Close()
+	h, _ := newAuth(t)
+	_, err := h.idps.get(t.Context(), inside.URL)
+	if refusal := new(egress.Refusal); !errors.As(err, &refusal) || asked {
+		t.Fatalf("an issuer inside our network was asked: %v (%v)", asked, err)
 	}
 }

@@ -41,7 +41,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load("gateway", ":8080", os.Getenv,
+	cfg, err := config.Load("gateway", ":8080", os.Getenv, config.Self,
 		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
 		config.Metering, config.Notify, config.Audit, config.Analytics, config.Redis, config.NATS,
 		config.Files, config.Links)
@@ -50,6 +50,13 @@ func run() error {
 	}
 	log := logs.New(os.Stdout, cfg.Service, cfg.LogLevel)
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -105,6 +112,7 @@ func run() error {
 
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
 	srv.Go("entitlements", allowed.Watch(bus))
 	api := gateway.New(log, tokens, gateway.Clients{

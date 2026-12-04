@@ -18,6 +18,7 @@ import (
 	"github.com/dev-marker/pulse/internal/identity/migrations"
 	"github.com/dev-marker/pulse/internal/identity/password"
 	"github.com/dev-marker/pulse/internal/platform/crypt/crypttest"
+	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/redis/redistest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
@@ -71,7 +72,8 @@ func newAuth(t *testing.T) (*AuthHandler, *outbox) {
 	stash := NewStash(redistest.Open(t))
 	mail := &outbox{}
 	log := slog.New(slog.DiscardHandler)
-	h := NewAuthHandler(store, password.New(cheap, 2), noLimit{}, stash, mail, log, "http://pulse.test")
+	h := NewAuthHandler(store, password.New(cheap, 2), noLimit{}, stash, mail, log, "http://pulse.test",
+		egress.New())
 	return h, mail
 }
 

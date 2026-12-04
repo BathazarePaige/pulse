@@ -23,7 +23,7 @@ RETURNING id, tenant_id, monitor_id, started_at, up, status_code, error, remote_
 type AddCheckResultParams struct {
 	TenantID      uuid.UUID
 	MonitorID     uuid.UUID
-	DueAt         *time.Time
+	DueAt         time.Time
 	StartedAt     time.Time
 	Up            bool
 	StatusCode    int32
@@ -202,7 +202,7 @@ ON CONFLICT (tenant_id, monitor_id, due_at) DO NOTHING
 type SkipTurnParams struct {
 	TenantID  uuid.UUID
 	MonitorID uuid.UUID
-	DueAt     *time.Time
+	DueAt     time.Time
 	Error     string
 }
 

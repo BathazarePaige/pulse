@@ -19,11 +19,6 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
 
-// The flags the code reads.
-const (
-	HeadChecks = "head-checks" // checks ask with HEAD before GET
-)
-
 // A Set is every flag, as this copy of a service last heard it.
 type Set struct {
 	api    entitlementsv1connect.FlagServiceClient

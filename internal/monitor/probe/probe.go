@@ -38,7 +38,6 @@ type Target struct {
 	URL          string
 	Timeout      time.Duration // for the whole visit
 	ExpectStatus int           // the status code that counts as up; 0 means any 2xx
-	Head         bool          // ask with HEAD first, and GET only when HEAD can't say
 }
 
 // A Result is what one visit found. There's always one: a visit that fails is
@@ -100,13 +99,10 @@ func New(guard *egress.Guard) *Prober {
 func (p *Prober) Check(ctx context.Context, t Target) Result {
 	ctx, cancel := context.WithTimeout(ctx, t.Timeout)
 	defer cancel()
-	if !t.Head {
-		return p.ask(ctx, t, http.MethodGet)
-	}
 	res := p.ask(ctx, t, http.MethodHead)
 	// HEAD may make a check cheaper, and never make it fail: anything but up
-	// is asked again with GET, and GET has the last word.
-	if res.Up {
+	// is asked again with GET, and GET has the last word. Unless the time's up.
+	if res.Up || ctx.Err() != nil {
 		return res
 	}
 	res = p.ask(ctx, t, http.MethodGet)

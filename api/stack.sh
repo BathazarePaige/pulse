@@ -32,11 +32,15 @@ for s in $services; do
 done
 # Each service serves its profiles on a port of its own, on this laptop only:
 # the gateway on 6060, identity on 6061, and so on, like their own ports.
-for s in identity:6061 entitlements:6064 billing:6063 audit:6067 metering:6065 \
+for s in entitlements:6064 billing:6063 audit:6067 metering:6065 \
     analytics:6068 admin:6069; do
     DEBUG_ADDR=127.0.0.1:${s#*:} bin/${s%:*} > tmp/${s%:*}.log 2>&1 &
     pids="$pids $!"
 done
+# Identity reaches the customers' identity providers through the egress guard,
+# and on this laptop the one provider is Dex.
+DEBUG_ADDR=127.0.0.1:6061 EGRESS_ALLOW=127.0.0.1:5556 bin/identity > tmp/identity.log 2>&1 &
+pids="$pids $!"
 # The gateway serves at most 128 requests at once, and says no to more.
 MAX_IN_FLIGHT=128 DEBUG_ADDR=127.0.0.1:6060 bin/gateway > tmp/gateway.log 2>&1 &
 pids="$pids $!"

@@ -13,6 +13,7 @@ import (
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
 	"github.com/dev-marker/pulse/internal/monitor"
 	"github.com/dev-marker/pulse/internal/monitor/probe"
+	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/config"
 	"github.com/dev-marker/pulse/internal/platform/egress"
 	"github.com/dev-marker/pulse/internal/platform/events"
@@ -40,7 +41,7 @@ func main() {
 func run() error {
 	// The monitor service's settings: its database, its NATS, its guard. Only
 	// the health port is the prober's own.
-	cfg, err := config.Load("monitor", ":8092", os.Getenv,
+	cfg, err := config.Load("monitor", ":8092", os.Getenv, config.Self,
 		config.Database, config.NATS, config.Entitlements, config.Redis)
 	if err != nil {
 		return err
@@ -48,6 +49,13 @@ func run() error {
 	log := logs.New(os.Stdout, "prober", cfg.LogLevel)
 	cfg.Service = "prober" // monitor's second program, and its telemetry says so
 	defer telemetry.Start(cfg, log)()
+
+	// Which of our services this is, proved to every service it calls.
+	self, err := authn.ServiceFrom(cfg.Service, cfg.ServiceKey)
+	if err != nil {
+		return err
+	}
+	rpc.CallAs(self)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -75,6 +83,7 @@ func run() error {
 	}
 	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
 		server.Drain(cfg.ShutdownDelay))
+	srv.Handle(authn.ServiceKeysPath, self.Keys())
 	api := rpc.NewClient(entitlementsv1connect.NewFlagServiceClient, cfg.EntitlementsURL, log)
 	set := flags.New(api, log)
 	srv.Go("flags", set.Run(bus))

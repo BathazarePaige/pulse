@@ -1,0 +1,34 @@
+# What every pull request must pass: the same make ci we run on a laptop,
+# against the same stores, started the same way.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The job reads the code and nothing else. It can't push, comment or release.
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # All of the history, so the last release is there to compare with.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v5.0.1
+        with:
+          version: v4.3.2
+      - run: make tools && echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - run: docker compose up -d --wait postgres redis nats temporal clickhouse mailpit
+      - run: make ci RELEASED=origin/ep33
+      # Known vulnerabilities in the code we call. Go's database is online.
+      - run: make vulns

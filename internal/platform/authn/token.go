@@ -94,6 +94,7 @@ type KeySource interface {
 // A Verifier checks internal tokens. Every service has one.
 type Verifier struct {
 	gateway, staff KeySource
+	callers        *Callers
 	parser         *jwt.Parser
 }
 
@@ -113,6 +114,21 @@ func NewVerifier(gateway KeySource) *Verifier {
 func (v *Verifier) WithStaff(staff KeySource) *Verifier {
 	v.staff = staff
 	return v
+}
+
+// WithCallers returns v, checking the tokens services sign for each other.
+func (v *Verifier) WithCallers(callers *Callers) *Verifier {
+	v.callers = callers
+	return v
+}
+
+// Caller returns the service that signed a caller's token, when it's one of
+// allowed, and the token was made for audience. Without Callers, nobody is.
+func (v *Verifier) Caller(ctx context.Context, token, audience string, allowed []string) (string, error) {
+	if v.callers == nil {
+		return "", ErrNotACaller
+	}
+	return v.callers.Verify(ctx, token, audience, allowed)
 }
 
 // Verify returns what a token says, once its signature and its claims check out.

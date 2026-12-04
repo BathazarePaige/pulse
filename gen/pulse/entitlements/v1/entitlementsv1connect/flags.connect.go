@@ -42,7 +42,7 @@ const (
 // FlagServiceClient is a client for the pulse.entitlements.v1.FlagService service.
 type FlagServiceClient interface {
 	// ListFlags is every flag, for a service that's starting. It has nobody's
-	// token yet, so the call is public, and it holds no customer's data.
+	// token yet, so it proves which service it is, with its own.
 	ListFlags(context.Context, *v1.ListFlagsRequest) (*v1.ListFlagsResponse, error)
 	// SetFlag changes one flag. It's for staff: no customer role has the permission.
 	SetFlag(context.Context, *v1.SetFlagRequest) (*v1.SetFlagResponse, error)
@@ -101,7 +101,7 @@ func (c *flagServiceClient) SetFlag(ctx context.Context, req *v1.SetFlagRequest)
 // FlagServiceHandler is an implementation of the pulse.entitlements.v1.FlagService service.
 type FlagServiceHandler interface {
 	// ListFlags is every flag, for a service that's starting. It has nobody's
-	// token yet, so the call is public, and it holds no customer's data.
+	// token yet, so it proves which service it is, with its own.
 	ListFlags(context.Context, *v1.ListFlagsRequest) (*v1.ListFlagsResponse, error)
 	// SetFlag changes one flag. It's for staff: no customer role has the permission.
 	SetFlag(context.Context, *v1.SetFlagRequest) (*v1.SetFlagResponse, error)

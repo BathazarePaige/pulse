@@ -51,7 +51,7 @@ func (s *Store) Record(
 		// partitioned by due_at, so every row needs one.
 		turn := cmp.Or(due, &res.StartedAt)
 		row, err := q.AddCheckResult(ctx, db.AddCheckResultParams{
-			TenantID: org, MonitorID: monitorID, DueAt: turn, StartedAt: res.StartedAt, Up: res.Up,
+			TenantID: org, MonitorID: monitorID, DueAt: *turn, StartedAt: res.StartedAt, Up: res.Up,
 			StatusCode: int32(res.StatusCode), Error: res.Error, RemoteAddress: res.RemoteAddr,
 			DnsUs: micros(res.DNS), ConnectUs: micros(res.Connect), TlsUs: micros(res.TLS),
 			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total), Method: res.Method,
@@ -101,7 +101,7 @@ func (s *Store) Skip(ctx context.Context, monitorID uuid.UUID, due time.Time, wh
 	return tenant.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		org, _ := tenant.From(ctx)
 		q := s.q.WithTx(tx)
-		turn := db.SkipTurnParams{TenantID: org, MonitorID: monitorID, DueAt: &due, Error: why}
+		turn := db.SkipTurnParams{TenantID: org, MonitorID: monitorID, DueAt: due, Error: why}
 		if err := q.SkipTurn(ctx, turn); err != nil {
 			return err
 		}

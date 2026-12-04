@@ -852,15 +852,15 @@ const file_pulse_notify_v1_notify_proto_rawDesc = "" +
 	"\x19ACCOUNT_EMAIL_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ACCOUNT_EMAIL_VERIFY\x10\x01\x12\x17\n" +
 	"\x13ACCOUNT_EMAIL_RESET\x10\x02\x12\x18\n" +
-	"\x14ACCOUNT_EMAIL_INVITE\x10\x032\xe3\x04\n" +
+	"\x14ACCOUNT_EMAIL_INVITE\x10\x032\xeb\x04\n" +
 	"\x13NotificationService\x12g\n" +
 	"\x0eGetPreferences\x12&.pulse.notify.v1.GetPreferencesRequest\x1a'.pulse.notify.v1.GetPreferencesResponse\"\x04\x90\xb5\x18\x01\x12d\n" +
 	"\rSetPreference\x12%.pulse.notify.v1.SetPreferenceRequest\x1a&.pulse.notify.v1.SetPreferenceResponse\"\x04\x90\xb5\x18\x01\x12X\n" +
 	"\tListInbox\x12!.pulse.notify.v1.ListInboxRequest\x1a\".pulse.notify.v1.ListInboxResponse\"\x04\x90\xb5\x18\x01\x12U\n" +
 	"\bMarkRead\x12 .pulse.notify.v1.MarkReadRequest\x1a!.pulse.notify.v1.MarkReadResponse\"\x04\x90\xb5\x18\x01\x12]\n" +
 	"\n" +
-	"WatchInbox\x12\".pulse.notify.v1.WatchInboxRequest\x1a#.pulse.notify.v1.WatchInboxResponse\"\x04\x90\xb5\x18\x010\x01\x12m\n" +
-	"\x10SendAccountEmail\x12(.pulse.notify.v1.SendAccountEmailRequest\x1a).pulse.notify.v1.SendAccountEmailResponse\"\x04\x90\xb5\x18\x01B\xba\x01\n" +
+	"WatchInbox\x12\".pulse.notify.v1.WatchInboxRequest\x1a#.pulse.notify.v1.WatchInboxResponse\"\x04\x90\xb5\x18\x010\x01\x12u\n" +
+	"\x10SendAccountEmail\x12(.pulse.notify.v1.SendAccountEmailRequest\x1a).pulse.notify.v1.SendAccountEmailResponse\"\f\xa2\xb5\x18\bidentityB\xba\x01\n" +
 	"\x13com.pulse.notify.v1B\vNotifyProtoP\x01Z8github.com/dev-marker/pulse/gen/pulse/notify/v1;notifyv1\xa2\x02\x03PNX\xaa\x02\x0fPulse.Notify.V1\xca\x02\x0fPulse\\Notify\\V1\xe2\x02\x1bPulse\\Notify\\V1\\GPBMetadata\xea\x02\x11Pulse::Notify::V1b\x06proto3"
 
 var (
