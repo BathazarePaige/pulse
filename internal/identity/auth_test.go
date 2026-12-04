@@ -21,6 +21,7 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/postgres/pgtest"
 	"github.com/dev-marker/pulse/internal/platform/redis/redistest"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
+	"github.com/jackc/pgx/v5"
 )
 
 // Tests hash with tiny parameters. The handler under test doesn't know the difference.
@@ -87,16 +88,27 @@ func signUp(t *testing.T, h *AuthHandler, name string) (*identityv1.SignUpReques
 	if err != nil {
 		t.Fatal(err)
 	}
+	org, _ := uuid.Parse(res.GetSession().GetOrganizationId())
 	t.Cleanup(func() {
-		ctx := context.Background()
+		// The organization goes as its own tenant: the trigger that keeps
+		// memberships in step needs to know whose they are.
+		ctx := tenant.With(context.Background(), org)
+		err := tenant.InTx(ctx, h.store.db, func(tx pgx.Tx) error {
+			// The sign-up's event never reaches a relay: tests don't send welcome emails.
+			const sent = "UPDATE outbox SET published_at = now() WHERE tenant_id = $1"
+			if _, err := tx.Exec(ctx, sent, org); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, "DELETE FROM organizations WHERE id = $1", org)
+			return err
+		})
+		if err != nil {
+			t.Errorf("cleaning up %s: %v", req.GetOrganizationSlug(), err)
+		}
+		// Then the person, unless a test made them a member somewhere else too.
 		_, _ = h.store.db.Exec(ctx, "DELETE FROM users WHERE id = $1", res.GetSession().GetUserId())
-		_, _ = h.store.db.Exec(ctx, "DELETE FROM organizations WHERE slug = $1", req.GetOrganizationSlug())
-		// The sign-up's event never reaches a relay: tests don't send welcome emails.
-		_, _ = h.store.db.Exec(ctx, "UPDATE outbox SET published_at = now() WHERE tenant_id = $1",
-			res.GetSession().GetOrganizationId())
 	})
 	// No workflow runs in these tests: the organization is set up the moment it exists.
-	org, _ := uuid.Parse(res.GetSession().GetOrganizationId())
 	if err := h.store.Move(asPulse(t), org, Active, "set up", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -363,5 +375,21 @@ func TestResetPassword(t *testing.T) {
 	}
 	if err := reset("one-more-new-password"); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("the same link twice: got %v, want not_found", err)
+	}
+}
+
+// A test's organization is gone when the test is: signUp's cleanup deletes it,
+// its team, and the work it would have started.
+func TestSignUpLeavesNothingBehind(t *testing.T) {
+	h, _ := newAuth(t)
+	var slug string
+	t.Run("sign up", func(t *testing.T) {
+		req, _ := signUp(t, h, "ada")
+		slug = req.GetOrganizationSlug()
+	})
+	var n int
+	const left = "SELECT count(*) FROM organizations WHERE slug = $1"
+	if err := h.store.db.QueryRow(t.Context(), left, slug).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("got %d, %v, want the organization gone", n, err)
 	}
 }

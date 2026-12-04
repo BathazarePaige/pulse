@@ -100,7 +100,8 @@ func run() error {
 		return err
 	}
 	srv.Go("worker", durable.Worker(flows, "metering", metering.NewSteps(db, store, copies).Register))
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	metering.Mount(srv, metering.NewHandler(store, quotas), rpc.HandlerOptions(log, tokens))
 	// What metering's policy no longer keeps goes, once an hour, from one copy at a time.
 	srv.Go("retention", retention.Run(db, metering.Retention, cfg.RetentionEvery, log))

@@ -31,6 +31,12 @@ type Config struct {
 	SigningKey      string // the gateway's private key, for internal tokens
 	AuditKey        string // audit's private key, for the checkpoints it signs
 	JWKSURL         string // where the gateway publishes the public half
+	StaffJWKSURL    string // where admin publishes the keys it signs staff tokens with
+	StaffKey        string // admin's private key, for staff tokens
+	StaffIssuer     string // admin: Pulse's own identity provider, where staff sign in
+	StaffClientID   string // admin: who it is, to that provider
+	StaffSecret     string // admin: and the secret that proves it
+	AdminURL        string // where staff reach admin: its sign-in comes back here
 	RedisURL        string
 	NATSURL         string // where services tell each other what happened
 	TemporalAddr    string // where durable workflows live, as host:port
@@ -94,6 +100,8 @@ const (
 	Files        // the file store
 	Links        // the key that signs download links
 	Analytics    // the analytics service: reports on checks
+	StaffSigning // the private key that signs staff tokens
+	StaffSSO     // Pulse's own identity provider, for staff to sign in
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -134,6 +142,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	c.AuditURL = getenv("AUDIT_URL")
 	c.AnalyticsURL = getenv("ANALYTICS_URL")
 	c.AuditKey = getenv("AUDIT_SIGNING_KEY")
+	c.StaffJWKSURL = getenv("STAFF_JWKS_URL")
+	c.StaffKey = getenv("STAFF_SIGNING_KEY")
+	c.StaffIssuer = getenv("STAFF_OIDC_ISSUER")
+	c.StaffClientID = getenv("STAFF_OIDC_CLIENT_ID")
+	c.StaffSecret = getenv("STAFF_OIDC_CLIENT_SECRET")
+	c.AdminURL = getenv("ADMIN_URL")
 	c.KeysURL = getenv("KEYS_DATABASE_URL")
 	c.RootKeys = getenv("ROOT_KEYS")
 	c.FilesDir = getenv("FILES_DIR")
@@ -265,6 +279,12 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/"+store)
 		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/"+store)
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
+		c.StaffJWKSURL = or(c.StaffJWKSURL, "http://localhost:8089/.well-known/jwks.json")
+		// Dex stands in for the company's identity provider, with a client of its own.
+		c.StaffIssuer = or(c.StaffIssuer, "http://localhost:5556/dex")
+		c.StaffClientID = or(c.StaffClientID, "pulse-admin")
+		c.StaffSecret = or(c.StaffSecret, "pulse-admin-dev-secret")
+		c.AdminURL = or(c.AdminURL, "http://localhost:8089")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
 		c.TemporalAddr = or(c.TemporalAddr, "localhost:7233")
@@ -325,8 +345,16 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		if c.SigningKey == "" && slices.Contains(needs, Signing) {
 			errs = append(errs, errors.New("TOKEN_SIGNING_KEY is required in prod"))
 		}
-		if c.JWKSURL == "" && slices.Contains(needs, JWKS) {
-			errs = append(errs, errors.New("JWKS_URL is required in prod"))
+		if slices.Contains(needs, JWKS) && (c.JWKSURL == "" || c.StaffJWKSURL == "") {
+			errs = append(errs, errors.New("JWKS_URL and STAFF_JWKS_URL are required in prod"))
+		}
+		if c.StaffKey == "" && slices.Contains(needs, StaffSigning) {
+			errs = append(errs, errors.New("STAFF_SIGNING_KEY is required in prod"))
+		}
+		if slices.Contains(needs, StaffSSO) &&
+			(c.StaffIssuer == "" || c.StaffClientID == "" || c.StaffSecret == "" || c.AdminURL == "") {
+			errs = append(errs, errors.New("STAFF_OIDC_ISSUER, STAFF_OIDC_CLIENT_ID, "+
+				"STAFF_OIDC_CLIENT_SECRET and ADMIN_URL are required in prod"))
 		}
 		if c.RedisURL == "" && slices.Contains(needs, Redis) {
 			errs = append(errs, errors.New("REDIS_URL is required in prod"))

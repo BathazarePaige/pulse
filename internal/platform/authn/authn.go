@@ -1,5 +1,6 @@
 // Package authn is how a Pulse service knows who's calling: a short-lived token
-// that the gateway signs, and that every service checks for itself.
+// that the gateway signs for a customer, or admin for a member of our staff,
+// and that every service checks for itself.
 package authn
 
 import (
@@ -16,11 +17,16 @@ type Claims struct {
 	Name        string    // how a customer would know them: an address, or a key's name
 	Permissions []string  // what they may do
 	Expires     time.Time // when the token stops being good
+	Staff       bool      // signed by admin, for a member of Pulse's staff
+	Acting      string    // staff working inside the tenant: the access they asked for
 }
 
 // KeySubject starts the subject of every token the gateway signs for an API
 // key, so a service can tell a program from a person.
 const KeySubject = "key:"
+
+// StaffSubject starts the subject of every token admin signs.
+const StaffSubject = "staff:"
 
 // Key reports whether the token was signed for an API key, and not a person.
 func (c Claims) Key() bool {

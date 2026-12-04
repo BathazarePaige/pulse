@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	admin "github.com/dev-marker/pulse/internal/admin/migrations"
 	analyticsch "github.com/dev-marker/pulse/internal/analytics/migrations"
 	audit "github.com/dev-marker/pulse/internal/audit/migrations"
 	billing "github.com/dev-marker/pulse/internal/billing/migrations"
@@ -34,6 +35,7 @@ var migrations = map[string]fs.FS{
 	"entitlements": entitlements.FS,
 	"metering":     meteringpg.FS,
 	"audit":        audit.FS,
+	"admin":        admin.FS,
 	// The keys databases of the services that seal secrets: one schema for both.
 	"identity_keys": keys.FS,
 	"notify_keys":   keys.FS,

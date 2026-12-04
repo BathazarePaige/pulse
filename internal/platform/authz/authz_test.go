@@ -83,3 +83,30 @@ func TestStaffPermissionsAreStaffOnly(t *testing.T) {
 		}
 	}
 }
+
+// What each of Pulse's staff roles may do, written down by hand, like the
+// customers' roles. Only the lead suspends, and support works inside accounts.
+func TestStaffRoles(t *testing.T) {
+	want := map[string][]string{
+		Support:  {TenantsRead, TenantsAct},
+		Billing:  {TenantsRead, BillingAdjust},
+		Engineer: {TenantsRead, FlagsWrite, EntitlementsOverride, MetricsRead},
+		Lead:     Staff,
+	}
+	for _, role := range StaffRoles {
+		got, ok := StaffRole(role)
+		if !ok || !slices.Equal(got, want[role]) {
+			t.Errorf("%s: got %v, want %v", role, got, want[role])
+		}
+		if slices.ContainsFunc(got, func(p string) bool { return !IsStaff(p) }) {
+			t.Errorf("%s has a customer's permission", role)
+		}
+	}
+	if _, ok := StaffRole(Owner); ok {
+		t.Error("a customer's role is a staff role")
+	}
+	// Inside an account, staff get a customer's permissions, and never a staff one.
+	if slices.ContainsFunc(ActingWrite, IsStaff) || !Covers(ActingWrite, Acting) {
+		t.Error("an access can carry a staff permission, or writing doesn't cover reading")
+	}
+}

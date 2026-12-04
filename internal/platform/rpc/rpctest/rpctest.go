@@ -179,3 +179,40 @@ func Matrix(t *testing.T, h http.Handler, tokens *authn.Signer, pkg string) {
 		t.Log(table)
 	}
 }
+
+// StaffMatrix calls every RPC of a proto package that asks for a staff
+// permission, once for each staff role, with a token that admin signs. A call
+// must be refused exactly when the role doesn't have the permission. The
+// tokens are signed by staff, so h has to trust its keys.
+func StaffMatrix(t *testing.T, h http.Handler, staff *authn.Signer, pkg string) {
+	t.Helper()
+	table := fmt.Sprintf("\n%-40s %-22s %s", "", "requires", strings.Join(authz.StaffRoles, "  "))
+	for _, method := range methods(t, pkg) {
+		rule, _ := authz.RuleOf(method)
+		if !authz.IsStaff(rule.Permission) {
+			continue
+		}
+		name := strings.TrimPrefix(procedure(method), "/"+pkg+".")
+		row := fmt.Sprintf("\n%-40s %-22s", name, rule.Permission)
+		for _, role := range authz.StaffRoles {
+			perms, _ := authz.StaffRole(role)
+			token, err := staff.Sign(authn.Claims{
+				Subject: authn.StaffSubject + uuid.NewV7().String(), Name: role, Permissions: perms,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, body := call(h, method, token)
+			refused := code == "permission_denied" && strings.Contains(body, rule.Permission)
+			if may := slices.Contains(perms, rule.Permission); refused == may {
+				t.Errorf("%s as %s: refused is %v (%s %s)", name, role, refused, code,
+					strings.TrimSpace(body))
+			}
+			row += fmt.Sprintf(" %-*s", len(role)+1, map[bool]string{true: "yes", false: "-"}[!refused])
+		}
+		table += row
+	}
+	if !t.Failed() {
+		t.Log(table)
+	}
+}

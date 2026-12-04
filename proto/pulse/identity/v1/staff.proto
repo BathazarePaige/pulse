@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package pulse.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+import "pulse/identity/v1/lifecycle.proto";
+
+// What Pulse's own staff may ask identity about any organization, and do to
+// it. A member of staff has no tenant, so every call names the organization,
+// and every call needs a staff permission, which only admin's tokens carry.
+service StaffService {
+  // FindOrganizations looks across every tenant, by name, slug, ID, or the
+  // owner's address.
+  rpc FindOrganizations(FindOrganizationsRequest) returns (FindOrganizationsResponse) {
+    option (pulse.authz.v1.requires) = "tenants:read";
+  }
+  // DescribeOrganization is one organization as identity knows it: where it
+  // is, why it's held, its latest moves, and its team. Each read is recorded
+  // in the organization's own trail.
+  rpc DescribeOrganization(DescribeOrganizationRequest) returns (DescribeOrganizationResponse) {
+    option (pulse.authz.v1.requires) = "tenants:read";
+  }
+  // PlaceHold suspends an organization for a reason staff own: abuse, or a
+  // legal order.
+  rpc PlaceHold(PlaceHoldRequest) returns (PlaceHoldResponse) {
+    option (pulse.authz.v1.requires) = "tenants:hold";
+  }
+  // LiftHold takes staff's hold off. The organization is active again only
+  // when no other hold is left.
+  rpc LiftHold(LiftHoldRequest) returns (LiftHoldResponse) {
+    option (pulse.authz.v1.requires) = "tenants:hold";
+  }
+  // StartAccess and EndAccess write down, in the organization's trail, that a
+  // member of staff is working inside it, and tell its owners.
+  rpc StartAccess(StartAccessRequest) returns (StartAccessResponse) {
+    option (pulse.authz.v1.requires) = "tenants:act";
+  }
+  rpc EndAccess(EndAccessRequest) returns (EndAccessResponse) {
+    option (pulse.authz.v1.requires) = "tenants:act";
+  }
+}
+
+// Found is an organization that matches a search.
+message Found {
+  string id = 1;
+  string name = 2;
+  string slug = 3;
+  string state = 4;
+  string owner = 5; // the owner's address
+}
+
+message FindOrganizationsRequest {
+  string query = 1;
+}
+
+message FindOrganizationsResponse {
+  repeated Found organizations = 1;
+}
+
+// Move is one move of an organization from a state to another.
+message Move {
+  string from = 1;
+  string to = 2;
+  string reason = 3;
+  google.protobuf.Timestamp at = 4;
+}
+
+// TeamMember is somebody on an organization's team.
+message TeamMember {
+  string email = 1;
+  string role = 2;
+}
+
+message DescribeOrganizationRequest {
+  string organization_id = 1;
+}
+
+message DescribeOrganizationResponse {
+  OrganizationState organization = 1;
+  repeated Move moves = 2; // the newest first
+  repeated TeamMember members = 3;
+}
+
+message PlaceHoldRequest {
+  string organization_id = 1;
+  string kind = 2; // abuse or legal
+  string reason = 3; // required: what happened, and the ticket
+}
+
+message PlaceHoldResponse {
+  OrganizationState organization = 1;
+}
+
+message LiftHoldRequest {
+  string organization_id = 1;
+  string kind = 2;
+  string reason = 3;
+}
+
+message LiftHoldResponse {
+  OrganizationState organization = 1;
+}
+
+message StartAccessRequest {
+  string organization_id = 1;
+  string access_id = 2;
+  string reason = 3;
+  google.protobuf.Timestamp until = 4;
+  repeated string permissions = 5;
+}
+
+message StartAccessResponse {}
+
+message EndAccessRequest {
+  string organization_id = 1;
+  string access_id = 2;
+  string reason = 3; // stopped, or the time ran out
+}
+
+message EndAccessResponse {}

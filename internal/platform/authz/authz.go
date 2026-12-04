@@ -51,10 +51,55 @@ const (
 	EntitlementsOverride = "entitlements:override" // give one organization a value of its own
 	FlagsWrite           = "flags:write"           // turn a feature flag on or off, for some or for all
 	MetricsRead          = "metrics:read"          // Pulse's own numbers, across every customer
+	TenantsRead          = "tenants:read"          // find an organization, and see it across services
+	TenantsHold          = "tenants:hold"          // suspend an organization, or lift our hold
+	TenantsAct           = "tenants:act"           // work inside an organization, reading only
+	TenantsWrite         = "tenants:write"         // and change things there, when asked for
+	BillingAdjust        = "billing:adjust"        // give a credit, or change a plan by hand
 )
 
 // Staff is every staff permission.
-var Staff = []string{EntitlementsOverride, FlagsWrite, MetricsRead}
+var Staff = []string{
+	EntitlementsOverride, FlagsWrite, MetricsRead, TenantsRead, TenantsHold, TenantsAct, TenantsWrite,
+	BillingAdjust,
+}
+
+// IsStaff reports whether p is a staff permission.
+func IsStaff(p string) bool {
+	return slices.Contains(Staff, p)
+}
+
+// The roles of Pulse's own staff. A member of staff has exactly one.
+const (
+	Support  = "support"  // answers customers: looks, and works inside an account
+	Billing  = "billing"  // gives credits, and changes plans by hand
+	Engineer = "engineer" // flips flags, and gives an organization a value of its own
+	Lead     = "lead"     // all of it, and the only one who suspends
+)
+
+// StaffRoles is every staff role.
+var StaffRoles = []string{Support, Billing, Engineer, Lead}
+
+// staffRoles is what each of them may do. Like the customers' roles, it's code.
+var staffRoles = map[string][]string{
+	Support:  {TenantsRead, TenantsAct},
+	Billing:  {TenantsRead, BillingAdjust},
+	Engineer: {TenantsRead, FlagsWrite, EntitlementsOverride, MetricsRead},
+	Lead:     Staff,
+}
+
+// StaffRole returns the permissions of a staff role, and false for any other name.
+func StaffRole(role string) ([]string, bool) {
+	perms, ok := staffRoles[role]
+	return slices.Clone(perms), ok
+}
+
+// Acting is what staff may do inside an organization: they read what its
+// owner could read. Writing adds the one thing support is asked to fix.
+var (
+	Acting      = []string{MembersRead, MonitorsRead, BillingRead, UsageRead, AuditRead}
+	ActingWrite = append(slices.Clone(Acting), MonitorsWrite)
+)
 
 // Known reports whether p is a permission Pulse has.
 func Known(p string) bool {

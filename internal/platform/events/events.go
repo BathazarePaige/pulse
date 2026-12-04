@@ -26,7 +26,10 @@ const (
 	MemberJoined        = "pulse.identity.member.joined"
 	MemberChanged       = "pulse.identity.member.changed"
 	MemberLeft          = "pulse.identity.member.left"
-	Members             = "pulse.identity.member.>" // all three
+	Members             = "pulse.identity.member.>"       // all three
+	AccessStarted       = "pulse.identity.access.started" // staff working inside an organization
+	AccessEnded         = "pulse.identity.access.ended"
+	Access              = "pulse.identity.access.>" // both
 	MonitorDown         = "pulse.monitor.monitor.down"
 	MonitorUp           = "pulse.monitor.monitor.up"
 	MonitorAlerts       = "pulse.monitor.monitor.>"       // both
@@ -58,12 +61,13 @@ const (
 	PeriodClosed = "pulse.metering.period.closed"
 	InboxAdded   = "pulse.notify.inbox.added"
 
-	IdentityAudit = "pulse.identity.audit.recorded"
-	MonitorAudit  = "pulse.monitor.audit.recorded"
-	BillingAudit  = "pulse.billing.audit.recorded"
-	NotifyAudit   = "pulse.notify.audit.recorded"
-	AuditAudit    = "pulse.audit.audit.recorded" // reading the trail is in the trail
-	Audit         = "pulse.*.audit.recorded"     // every service's
+	IdentityAudit     = "pulse.identity.audit.recorded"
+	MonitorAudit      = "pulse.monitor.audit.recorded"
+	BillingAudit      = "pulse.billing.audit.recorded"
+	NotifyAudit       = "pulse.notify.audit.recorded"
+	EntitlementsAudit = "pulse.entitlements.audit.recorded"
+	AuditAudit        = "pulse.audit.audit.recorded" // reading the trail is in the trail
+	Audit             = "pulse.*.audit.recorded"     // every service's
 )
 
 // Every job: jobs.<service>.<what>. A job is work for one worker, and it's

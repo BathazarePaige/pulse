@@ -3,16 +3,26 @@ package authn
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/dev-marker/pulse/internal/platform/authz"
+)
+
+// Who signs internal tokens. Each issuer has its own key, and its own JWKS.
+const (
+	Gateway = "pulse-gateway" // for customers: people signed in, and API keys
+	Admin   = "pulse-admin"   // for Pulse's own staff
 )
 
 const (
-	issuer   = "pulse-gateway"  // who signs internal tokens
-	audience = "pulse-services" // who they're for
+	audience = "pulse-services" // who tokens are for
 
 	// TTL is how long a token lives. It only has to outlast one request.
 	TTL = 60 * time.Second
@@ -26,19 +36,26 @@ type payload struct {
 	Tenant      string   `json:"tenant,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Permissions []string `json:"permissions"`
+	Acting      string   `json:"acting,omitempty"`
 }
 
-// A Signer makes internal tokens. Only the gateway has one, because only the
-// gateway holds the private key.
+// A Signer makes internal tokens. The gateway has one, and admin has another,
+// each with a private key of its own.
 type Signer struct {
-	key ed25519.PrivateKey
-	kid string
-	now func() time.Time
+	key    ed25519.PrivateKey
+	kid    string
+	issuer string
+	now    func() time.Time
 }
 
-// NewSigner returns a Signer that signs with key.
+// NewSigner returns the gateway's Signer, which signs with key.
 func NewSigner(key ed25519.PrivateKey) *Signer {
-	return &Signer{key: key, kid: KeyID(public(key)), now: time.Now}
+	return &Signer{key: key, kid: KeyID(public(key)), issuer: Gateway, now: time.Now}
+}
+
+// NewStaffSigner returns admin's Signer, which signs with key.
+func NewStaffSigner(key ed25519.PrivateKey) *Signer {
+	return &Signer{key: key, kid: KeyID(public(key)), issuer: Admin, now: time.Now}
 }
 
 // Keys returns the public half of the signer's key, for the services that verify.
@@ -51,7 +68,7 @@ func (s *Signer) Sign(c Claims) (string, error) {
 	now := s.now()
 	p := payload{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    issuer,
+			Issuer:    s.issuer,
 			Audience:  jwt.ClaimStrings{audience},
 			Subject:   c.Subject,
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -59,6 +76,7 @@ func (s *Signer) Sign(c Claims) (string, error) {
 		},
 		Name:        c.Name,
 		Permissions: append([]string{}, c.Permissions...), // a list, even when it's empty
+		Acting:      c.Acting,
 	}
 	if c.Tenant != uuid.Nil() {
 		p.Tenant = c.Tenant.String()
@@ -75,15 +93,15 @@ type KeySource interface {
 
 // A Verifier checks internal tokens. Every service has one.
 type Verifier struct {
-	keys   KeySource
-	parser *jwt.Parser
+	gateway, staff KeySource
+	parser         *jwt.Parser
 }
 
-// NewVerifier returns a Verifier that trusts the keys in keys, and nothing else.
-func NewVerifier(keys KeySource) *Verifier {
-	return &Verifier{keys: keys, parser: jwt.NewParser(
+// NewVerifier returns a Verifier that trusts the gateway's keys, and nothing
+// else. It refuses every staff token until it trusts admin's keys too.
+func NewVerifier(gateway KeySource) *Verifier {
+	return &Verifier{gateway: gateway, parser: jwt.NewParser(
 		jwt.WithValidMethods([]string{"EdDSA"}),
-		jwt.WithIssuer(issuer),
 		jwt.WithAudience(audience),
 		jwt.WithExpirationRequired(),
 		jwt.WithIssuedAt(),
@@ -91,21 +109,64 @@ func NewVerifier(keys KeySource) *Verifier {
 	)}
 }
 
+// WithStaff returns v, trusting the keys admin signs staff tokens with.
+func (v *Verifier) WithStaff(staff KeySource) *Verifier {
+	v.staff = staff
+	return v
+}
+
 // Verify returns what a token says, once its signature and its claims check out.
 func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 	var p payload
 	_, err := v.parser.ParseWithClaims(token, &p, func(t *jwt.Token) (any, error) {
 		kid, _ := t.Header["kid"].(string)
-		return v.keys.Key(ctx, kid)
+		// The claims are read, not yet believed: the issuer only picks the keys.
+		switch {
+		case p.Issuer == Gateway:
+			return v.gateway.Key(ctx, kid)
+		case p.Issuer == Admin && v.staff != nil:
+			return v.staff.Key(ctx, kid)
+		}
+		return nil, fmt.Errorf("%w: issuer %q", ErrNotBelieved, p.Issuer)
 	})
 	if err != nil {
 		return Claims{}, err
 	}
-	c := Claims{Subject: p.Subject, Name: p.Name, Permissions: p.Permissions, Expires: p.ExpiresAt.Time}
+	c := Claims{
+		Subject: p.Subject, Name: p.Name, Permissions: p.Permissions, Expires: p.ExpiresAt.Time,
+		Staff: p.Issuer == Admin, Acting: p.Acting,
+	}
 	if p.Tenant != "" {
 		if c.Tenant, err = uuid.Parse(p.Tenant); err != nil {
 			return Claims{}, fmt.Errorf("token: tenant: %w", err)
 		}
 	}
+	if err := believe(c); err != nil {
+		return Claims{}, err
+	}
 	return c, nil
+}
+
+// ErrNotBelieved is a token whose signature is good, from an issuer that may
+// not say what it says.
+var ErrNotBelieved = errors.New("token: not believed")
+
+// believe is the one rule about who may grant what. A customer's permissions
+// come from the gateway, and a staff permission only from admin. Admin grants
+// a customer's permissions only to staff working inside that tenant, and a
+// token never mixes the two kinds.
+func believe(c Claims) error {
+	staff := slices.ContainsFunc(c.Permissions, authz.IsStaff)
+	customer := slices.ContainsFunc(c.Permissions, func(p string) bool { return !authz.IsStaff(p) })
+	switch {
+	case !c.Staff && (staff || c.Acting != ""):
+		return fmt.Errorf("%w: the gateway can't grant staff permissions", ErrNotBelieved)
+	case c.Staff && !strings.HasPrefix(c.Subject, StaffSubject):
+		return fmt.Errorf("%w: admin signs for staff only", ErrNotBelieved)
+	case staff && customer:
+		return fmt.Errorf("%w: staff and customer permissions together", ErrNotBelieved)
+	case c.Staff && customer && (c.Acting == "" || c.Tenant == uuid.Nil()):
+		return fmt.Errorf("%w: a customer's permissions, outside an access", ErrNotBelieved)
+	}
+	return nil
 }

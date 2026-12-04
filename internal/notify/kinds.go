@@ -51,6 +51,8 @@ var (
 	AccountClosed    = Kind{"account_closed", Account}
 	EndpointDisabled = Kind{"endpoint_disabled", Webhooks}
 	WeeklyReport     = Kind{"weekly_report", Reports}
+	StaffIn          = Kind{"staff_in", Account}  // a member of our staff is working inside it
+	StaffOut         = Kind{"staff_out", Account} // and has stopped
 )
 
 // What each template is given: a small struct per kind, so a field that's
@@ -116,6 +118,11 @@ type (
 		Org string
 		tenancy.Week
 	}
+	// Staffed is a member of Pulse's staff working inside an organization.
+	Staffed struct {
+		Org, Staff, Reason string
+		Until              time.Time // zero, once it's over
+	}
 )
 
 // data returns a value of the kind's own struct, for its stored data to be
@@ -134,6 +141,8 @@ func (k Kind) data() any {
 		return new(Kept)
 	case WeeklyReport.Name:
 		return new(Weekly)
+	case StaffIn.Name, StaffOut.Name:
+		return new(Staffed)
 	}
 	return new(Org)
 }
@@ -144,7 +153,7 @@ var kinds = map[string]Kind{}
 func init() {
 	for _, k := range []Kind{
 		MonitorDown, MonitorUp, QuotaReached, PaymentFailed, AccountSuspended, AccountRestored, Welcome,
-		EndpointDisabled, SetupFailed, AccountClosed, WeeklyReport,
+		EndpointDisabled, SetupFailed, AccountClosed, WeeklyReport, StaffIn, StaffOut,
 	} {
 		kinds[k.Name] = k
 	}

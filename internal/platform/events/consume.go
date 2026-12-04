@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,6 +140,9 @@ func (c *Consumer) deliver(ctx context.Context, msg jetstream.Msg) {
 // the envelope, and from nowhere else.
 func (c *Consumer) Handle(ctx context.Context, e Event) (fresh bool, err error) {
 	ctx = tenant.With(ctx, e.Tenant)
+	if e.Tenant == uuid.Nil() {
+		ctx = tenant.Platform(ctx) // Pulse's own event: its rows are nobody else's
+	}
 	err = tenant.InTx(ctx, c.db, func(tx pgx.Tx) error {
 		const record = `INSERT INTO processed_events (consumer, event_id)
 			VALUES ($1, $2) ON CONFLICT DO NOTHING`

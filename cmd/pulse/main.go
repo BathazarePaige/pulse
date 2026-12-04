@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -17,6 +18,7 @@ import (
 	"github.com/pquerna/otp/totp"
 
 	"github.com/dev-marker/pulse/internal/platform/authn"
+	"github.com/dev-marker/pulse/internal/platform/authz"
 )
 
 func main() {
@@ -107,6 +109,10 @@ func run(args []string) error {
 	claims := authn.Claims{Subject: *sub}
 	if *can != "" {
 		claims.Permissions = strings.Split(*can, ",")
+	}
+	// A customer's permissions, for a laptop. Staff sign in to admin instead.
+	if slices.ContainsFunc(claims.Permissions, authz.IsStaff) {
+		return errors.New("pulse token: staff permissions come from admin, and only from admin")
 	}
 	if *org != "" {
 		if claims.Tenant, err = uuid.Parse(*org); err != nil {

@@ -9,6 +9,7 @@ package identityv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -235,11 +236,91 @@ func (x *Membership) GetRole() string {
 	return ""
 }
 
+// Access is published on pulse.identity.access.started when a member of
+// Pulse's staff starts working inside an organization, and on
+// pulse.identity.access.ended when they stop or their time runs out. The
+// tenant in the envelope is the organization: its owners hear about it.
+type Access struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccessId      string                 `protobuf:"bytes,1,opt,name=access_id,json=accessId,proto3" json:"access_id,omitempty"`
+	Staff         string                 `protobuf:"bytes,2,opt,name=staff,proto3" json:"staff,omitempty"` // their name
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Until         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=until,proto3" json:"until,omitempty"`
+	Permissions   []string               `protobuf:"bytes,5,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Access) Reset() {
+	*x = Access{}
+	mi := &file_pulse_identity_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Access) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Access) ProtoMessage() {}
+
+func (x *Access) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Access.ProtoReflect.Descriptor instead.
+func (*Access) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Access) GetAccessId() string {
+	if x != nil {
+		return x.AccessId
+	}
+	return ""
+}
+
+func (x *Access) GetStaff() string {
+	if x != nil {
+		return x.Staff
+	}
+	return ""
+}
+
+func (x *Access) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Access) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+func (x *Access) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 var File_pulse_identity_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1epulse/identity/v1/events.proto\x12\x11pulse.identity.v1\"\xab\x01\n" +
+	"\x1epulse/identity/v1/events.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xab\x01\n" +
 	"\x13OrganizationCreated\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -256,7 +337,13 @@ const file_pulse_identity_v1_events_proto_rawDesc = "" +
 	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12\x12\n" +
-	"\x04role\x18\x04 \x01(\tR\x04roleB\xc8\x01\n" +
+	"\x04role\x18\x04 \x01(\tR\x04role\"\xa7\x01\n" +
+	"\x06Access\x12\x1b\n" +
+	"\taccess_id\x18\x01 \x01(\tR\baccessId\x12\x14\n" +
+	"\x05staff\x18\x02 \x01(\tR\x05staff\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x120\n" +
+	"\x05until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12 \n" +
+	"\vpermissions\x18\x05 \x03(\tR\vpermissionsB\xc8\x01\n" +
 	"\x15com.pulse.identity.v1B\vEventsProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (
@@ -271,18 +358,21 @@ func file_pulse_identity_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_events_proto_rawDescData
 }
 
-var file_pulse_identity_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_pulse_identity_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pulse_identity_v1_events_proto_goTypes = []any{
-	(*OrganizationCreated)(nil), // 0: pulse.identity.v1.OrganizationCreated
-	(*OrganizationChanged)(nil), // 1: pulse.identity.v1.OrganizationChanged
-	(*Membership)(nil),          // 2: pulse.identity.v1.Membership
+	(*OrganizationCreated)(nil),   // 0: pulse.identity.v1.OrganizationCreated
+	(*OrganizationChanged)(nil),   // 1: pulse.identity.v1.OrganizationChanged
+	(*Membership)(nil),            // 2: pulse.identity.v1.Membership
+	(*Access)(nil),                // 3: pulse.identity.v1.Access
+	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
 }
 var file_pulse_identity_v1_events_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	4, // 0: pulse.identity.v1.Access.until:type_name -> google.protobuf.Timestamp
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_pulse_identity_v1_events_proto_init() }
@@ -296,7 +386,7 @@ func file_pulse_identity_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_events_proto_rawDesc), len(file_pulse_identity_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

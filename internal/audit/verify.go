@@ -34,12 +34,13 @@ func (s *Store) Verify(ctx context.Context) (Verdict, error) {
 		if err != nil {
 			return err
 		}
+		// The walk exists before anything can break, so a verdict can always count it.
+		walk = chain.NewWalk(cps...)
 		for _, cp := range cps {
 			if err := cp.Verify(s.signer.Keys()); err != nil {
 				return &chain.Break{Seq: cp.Seq, Why: err.Error()}
 			}
 		}
-		walk = chain.NewWalk(cps...)
 		if err := s.walk(ctx, tx, org, walk, 0); err != nil {
 			return err
 		}

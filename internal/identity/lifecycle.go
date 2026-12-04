@@ -49,7 +49,16 @@ func (h *LifecycleHandler) GetOrganizationState(
 	if err != nil {
 		return nil, err
 	}
-	return &identityv1.GetOrganizationStateResponse{Organization: stateOf(row, "")}, nil
+	holds, err := h.store.Holds(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	state := stateOf(row, "")
+	for _, hold := range holds {
+		// The customer reads which hold, and our words about it. Not staff's.
+		state.Holds = append(state.Holds, &identityv1.Hold{Kind: hold.Kind, Explained: hold.Explained})
+	}
+	return &identityv1.GetOrganizationStateResponse{Organization: state}, nil
 }
 
 // ListMyOrganizations is every organization the caller is in.

@@ -58,7 +58,7 @@ var erasing = erasure.Plan{
 	Step: tenancy.EraseIdentity,
 	Tables: []string{
 		"exports", "invitations", "api_key_prefixes", "api_keys", "sso_identities", "sso_connections",
-		"organization_moves", "sessions.organization_id", "workflow_starts.organization_id",
+		"holds", "organization_moves", "sessions.organization_id", "workflow_starts.organization_id",
 		"members", "memberships", "roles",
 	},
 	Kept: map[string]string{"erasures": "the report of the erasure itself, beside the tombstone"},

@@ -96,7 +96,8 @@ func run() error {
 	limits := identity.NewThrottle(rdb, log)
 	stash := identity.NewStash(rdb)
 	auth := identity.NewAuthHandler(store, hasher, limits, stash, mailer, log, cfg.PublicURL)
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	members := identity.NewMemberHandler(store, mailer, log, cfg.PublicURL)
 	roles := identity.NewRoleHandler(store)
 	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
@@ -108,6 +109,7 @@ func run() error {
 	exports := identity.NewExportHandler(store)
 	opts := rpc.HandlerOptions(log, tokens)
 	identity.Mount(srv, store, members, roles, auth, sso, apiKeys, life, exports, opts)
+	identity.MountStaff(srv, identity.NewStaffHandler(store), opts)
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "identity-standings", events.Accounts, store.Standing, log).Run)
 	srv.Go("subscriptions", events.NewConsumer(

@@ -24,7 +24,7 @@ type State string
 const (
 	SettingUp State = "setting_up" // signed up: every service is getting it ready
 	Active    State = "active"     // everything works
-	Suspended State = "suspended"  // an invoice is unpaid: it can see its bill, and pay it
+	Suspended State = "suspended"  // held, for one reason or more: it can see its bill, and pay it
 	Closing   State = "closing"    // closed a moment ago: every service is letting go
 	Closed    State = "closed"     // closed and kept: an owner can bring it back
 	Expired   State = "expired"    // kept long enough: its data is due for deletion
@@ -130,22 +130,6 @@ func (s *PostgresStore) Expire(ctx context.Context, org uuid.UUID, why string, a
 			OrganizationID: org, Workflow: erase, Reason: why,
 		})
 	})
-}
-
-// Standing is the handler for billing's word on an organization: suspended for
-// an unpaid invoice, or paid up again. Both are moves in the same table, so a
-// closed organization that pays an old invoice stays closed.
-func (s *PostgresStore) Standing(ctx context.Context, tx pgx.Tx, e events.Event) error {
-	to, why := Active, "the open invoice is paid"
-	if e.Type == events.AccountSuspended {
-		to, why = Suspended, "an invoice is unpaid"
-	}
-	ctx = audit.AsPulse(ctx, "billing")
-	_, err := s.move(ctx, tx, e.Tenant, to, why, e.Time, nil)
-	if errors.Is(err, ErrMove) {
-		return nil // not a move it can make from where it is now
-	}
-	return err
 }
 
 // Ended is the handler for a subscription that billing has canceled: by its

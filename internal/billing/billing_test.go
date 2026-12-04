@@ -144,6 +144,8 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 				SELECT $1, id, 'draft', now(), now() + interval '1 month', 'USD' FROM s RETURNING id)
 			INSERT INTO invoice_lines (tenant_id, invoice_id, description, amount, currency)
 			SELECT $1, id, 'Pro', 2900, 'USD' FROM i RETURNING id`,
+		"credits": `INSERT INTO credits (tenant_id, amount, remaining, currency, reason, granted_by)
+			VALUES ($1, 2900, 2900, 'USD', 'a month', 'Bea Okafor') RETURNING id`,
 		"customers": `INSERT INTO customers (tenant_id, customer_id, method_id)
 			VALUES ($1, 'cus_test', 'pm_test') RETURNING id`,
 		"usage_statements": `INSERT INTO usage_statements
@@ -165,15 +167,21 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 func TestEveryCallNeedsAToken(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	srv := server.New(log)
-	Mount(srv, nil, rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{}))
+	Mount(srv, nil, opts)
+	MountStaff(srv, nil, opts)
 	rpctest.RequireToken(t, srv, "pulse.billing.v1")
 }
 
 // Every call says who may make it, and every role gets what the contract says.
 func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	signer := authn.NewSigner(authn.NewKey())
+	signer, staff := authn.NewSigner(authn.NewKey()), authn.NewStaffSigner(authn.NewKey())
 	srv := server.New(log)
-	Mount(srv, NewHandler(newStore(t), nil, ""), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()).WithStaff(staff.Keys()))
+	store := newStore(t)
+	Mount(srv, NewHandler(store, nil, ""), opts)
+	MountStaff(srv, NewStaffHandler(store), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.billing.v1")
+	rpctest.StaffMatrix(t, srv, staff, "pulse.billing.v1")
 }

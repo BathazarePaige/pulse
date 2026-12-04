@@ -70,7 +70,8 @@ func run() error {
 	srv := server.New(log)
 	srv.AddCheck("postgres", db.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	store := monitor.NewStore(db)
 	srv.Go("standings", events.NewConsumer(
 		bus, db, "monitor-standings", events.Accounts, store.Standing, log).Run)

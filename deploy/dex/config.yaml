@@ -1,6 +1,8 @@
 # Dex is the identity provider of a customer, on this laptop. In production an
 # organization brings its own: Okta, Entra ID, Google Workspace, or anything
-# else that speaks OpenID Connect.
+# else that speaks OpenID Connect. Here it also stands in for Pulse's own
+# provider, the one our staff sign in to admin with: in production, that's a
+# provider of its own too.
 issuer: http://localhost:5556/dex
 
 storage:
@@ -20,6 +22,12 @@ staticClients:
     secret: pulse-dev-secret
     redirectURIs:
       - http://localhost:8080/v1/sso/callback
+  # admin, as Pulse's own provider knows it.
+  - id: pulse-admin
+    name: Pulse admin
+    secret: pulse-admin-dev-secret
+    redirectURIs:
+      - http://localhost:8089/auth/callback
 
 # Two people who work at Acme. Local test accounts: the password of both is
 # dex-password, and Dex wants it as a bcrypt hash.
@@ -32,4 +40,18 @@ staticPasswords:
   - email: ada@acme.test
     username: ada
     userID: 9b7e1c44-2a6d-4e3f-8c15-0e5a4d9c2f71
+    hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"
+  # Pulse's own staff. Somebody who leaves the company is taken off here,
+  # and can't sign in to admin from then on.
+  - email: bea@pulse.test
+    username: Bea Okafor
+    userID: 6d1e9f83-4a2b-4c7e-8f15-2a9b0c4d6e71
+    hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"
+  - email: lin@pulse.test
+    username: Lin Zhou
+    userID: 9a4f2c61-7e3d-4b8a-a1c5-5f6e7d8c9b02
+    hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"
+  - email: theo@pulse.test
+    username: Theo Brandt
+    userID: 3e8d5b17-2c6f-4a9e-b4d3-7c1a0f2e5d63
     hash: "$2a$10$9Plbq78CjBVn.Xmz38Oebewo7sRBMm8CLo9lped8ML4ftaKBkuZ0q"

@@ -17,6 +17,7 @@ func TestEveryCallNeedsAToken(t *testing.T) {
 	srv := server.New(log)
 	opts := rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{}))
 	Mount(srv, nil, nil, nil, nil, nil, nil, nil, nil, opts)
+	MountStaff(srv, nil, opts)
 	rpctest.RequireToken(t, srv, "pulse.identity.v1")
 }
 
@@ -27,13 +28,15 @@ func TestPermissionMatrix(t *testing.T) {
 	auth, mail := newAuth(t)
 	log := slog.New(slog.DiscardHandler)
 	members := NewMemberHandler(auth.store, mail, log, "http://pulse.test")
-	signer := authn.NewSigner(authn.NewKey())
+	signer, staff := authn.NewSigner(authn.NewKey()), authn.NewStaffSigner(authn.NewKey())
 	srv := server.New(log)
-	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()))
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()).WithStaff(staff.Keys()))
 	sso := NewSSOHandler(auth, true, everything{})
 	keys := NewAPIKeyHandler(auth.store)
 	life := NewLifecycleHandler(auth.store, nil)
 	exports := NewExportHandler(auth.store)
 	Mount(srv, auth.store, members, NewRoleHandler(auth.store), auth, sso, keys, life, exports, opts)
+	MountStaff(srv, NewStaffHandler(auth.store), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.identity.v1")
+	rpctest.StaffMatrix(t, srv, staff, "pulse.identity.v1")
 }

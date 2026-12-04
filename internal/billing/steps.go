@@ -52,6 +52,7 @@ var erasing = erasure.Plan{
 		"invoice_lines":    "the lines of those invoices",
 		"usage_statements": "what an invoice's usage line was worked out from",
 		"subscriptions":    "the plan and the dates those invoices were for",
+		"credits":          "money we owed them, and the invoices it went on",
 	},
 }
 
@@ -71,6 +72,7 @@ var exporting = export.Plan{
 		{Name: "invoice_lines", Key: "id"},
 		{Name: "usage_statements", Key: "id"},
 		{Name: "customers", Key: "id"},
+		{Name: "credits", Key: "id"},
 	},
 }
 

@@ -18,7 +18,7 @@ openapi:
 	oapi-codegen -config api/client.yaml api/openapi.yaml
 
 migrate:
-	go run ./cmd/migrate identity notify monitor billing entitlements metering audit analytics
+	go run ./cmd/migrate identity notify monitor billing entitlements metering audit analytics admin
 
 as ?= app
 

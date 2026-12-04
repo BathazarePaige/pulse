@@ -101,7 +101,8 @@ func run() error {
 	api := rpc.NewClient(entitlementsv1connect.NewEntitlementServiceClient, cfg.EntitlementsURL, log)
 	limits := entitled.New(api, log)
 	srv.Go("entitlements", limits.Watch(bus))
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	analytics.Mount(srv, analytics.NewHandler(store, limits), rpc.HandlerOptions(log, tokens))
 	analytics.MountStaff(srv, analytics.NewStaff(store), rpc.HandlerOptions(log, tokens))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

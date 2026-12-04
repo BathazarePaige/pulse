@@ -18,6 +18,8 @@ func TestActor(t *testing.T) {
 	ctx, org := t.Context(), uuid.NewV7()
 	ada := authn.Claims{Tenant: org, Subject: uuid.NewV7().String(), Name: "ada@acme.test"}
 	key := authn.Claims{Tenant: org, Subject: "key:pulse_abcdefghijkl", Name: "deploy script"}
+	theo := authn.Claims{Tenant: org, Subject: "staff:theo", Name: "Theo Brandt", Staff: true, Acting: "a1"}
+	lin := authn.Claims{Subject: "staff:lin", Name: "Lin Zhou", Staff: true}
 	for _, tt := range []struct {
 		name string
 		ctx  context.Context
@@ -26,6 +28,8 @@ func TestActor(t *testing.T) {
 		{"a person", authn.With(ctx, ada), party(Person, ada.Subject, "ada@acme.test")},
 		{"an API key", authn.With(ctx, key), party(Key, "pulse_abcdefghijkl", "deploy script")},
 		{"Pulse, in a workflow", AsPulse(ctx, "offboarding"), party(Pulse, "offboarding", "Pulse")},
+		{"staff, inside an account", authn.With(ctx, theo), party(Staff, "staff:theo", "Theo Brandt")},
+		{"staff, from admin", authn.With(ctx, lin), party(Staff, "staff:lin", "Lin Zhou")},
 		{"a token for nobody", authn.With(ctx, authn.Claims{Subject: "anonymous"}), nil},
 		{"no token at all", ctx, nil},
 	} {

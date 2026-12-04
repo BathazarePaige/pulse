@@ -85,8 +85,11 @@ func run() error {
 	}
 	srv.Go("worker", durable.Worker(flows, "audit", audit.NewSteps(store, copies).Register))
 
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
-	audit.Mount(srv, audit.NewHandler(store), rpc.HandlerOptions(log, tokens))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
+	opts := rpc.HandlerOptions(log, tokens)
+	audit.Mount(srv, audit.NewHandler(store), opts)
+	audit.MountStaff(srv, audit.NewStaff(store), opts)
 	// What audit's policy no longer keeps goes, once an hour, from one copy at a time.
 	srv.Go("retention", retention.Run(db, audit.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

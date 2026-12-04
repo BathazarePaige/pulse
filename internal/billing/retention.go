@@ -18,5 +18,6 @@ var Retention = retention.Policy{
 		"invoices":         "tax records: for as long as the law says",
 		"invoice_lines":    "the lines of those invoices",
 		"usage_statements": "what an invoice's usage line was worked out from",
+		"credits":          "money we owe a customer, and what it was spent on: as long as the invoices",
 	},
 }

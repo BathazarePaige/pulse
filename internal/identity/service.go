@@ -23,3 +23,8 @@ func Mount(
 	srv.Handle(identityv1connect.NewLifecycleServiceHandler(life, opts))
 	srv.Handle(identityv1connect.NewExportServiceHandler(exports, opts))
 }
+
+// MountStaff serves the calls only Pulse's staff can make.
+func MountStaff(srv *server.Server, staff *StaffHandler, opts connect.HandlerOption) {
+	srv.Handle(identityv1connect.NewStaffServiceHandler(staff, opts))
+}

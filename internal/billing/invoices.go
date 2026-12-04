@@ -92,10 +92,14 @@ func (s *Store) Invoice(ctx context.Context) (Invoice, error) {
 				return err
 			}
 		}
+		// What we owe the customer comes off what they owe us.
+		if total, err = applyCredits(ctx, tx, draft.ID, total); err != nil {
+			return err
+		}
 		open, err := q.FinalizeInvoice(ctx, db.FinalizeInvoiceParams{
 			TenantID: org, ID: draft.ID, Total: total.Amount,
 		})
-		if err == nil && total.Amount <= 0 {
+		if err == nil && total.Amount == 0 {
 			now := time.Now().UTC()
 			open, err = q.MarkPaid(ctx, db.MarkPaidParams{TenantID: org, ID: open.ID, At: &now})
 		}

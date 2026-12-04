@@ -86,6 +86,7 @@ var exporting = export.Plan{
 		{Name: "sso_connections", Key: "id"},
 		{Name: "sso_identities", Key: "id"},
 		{Name: "organization_moves", Key: "id"},
+		{Name: "holds", Key: "id"},
 		{Name: "exports", Key: "id"},
 	},
 	Left: map[string]string{

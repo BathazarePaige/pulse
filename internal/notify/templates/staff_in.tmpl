@@ -1,0 +1,19 @@
+{{define "subject"}}Pulse support is working in {{.Org}}{{end}}
+
+{{define "text" -}}
+{{.Staff}}, from Pulse's staff, is working inside {{.Org}} until {{.Until.Format "15:04 MST, January 2"}}.
+
+The reason they gave: {{.Reason}}
+
+Everything they do is in your audit trail, under their own name. If you didn't
+expect this, reply to this email.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Pulse support is working in {{.Org}}</h2>
+<p>{{.Staff}}, from Pulse's staff, is working inside {{.Org}} until
+{{.Until.Format "15:04 MST, January 2"}}.</p>
+<p>The reason they gave: {{.Reason}}</p>
+<p>Everything they do is in your audit trail, under their own name. If you didn't expect this,
+reply to this email.</p>
+{{- end}}

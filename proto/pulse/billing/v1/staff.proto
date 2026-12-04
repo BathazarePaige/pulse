@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package pulse.billing.v1;
+
+import "google/protobuf/timestamp.proto";
+import "pulse/authz/v1/options.proto";
+import "pulse/billing/v1/billing.proto";
+
+// What Pulse's own staff may see of any organization's account, and change by
+// hand. Every call names the organization, and needs a staff permission.
+service StaffService {
+  // DescribeAccount is the subscription, the latest invoices, and the credit
+  // that's left.
+  rpc DescribeAccount(DescribeAccountRequest) returns (DescribeAccountResponse) {
+    option (pulse.authz.v1.requires) = "tenants:read";
+  }
+  // GrantCredit is money we owe the customer, for a reason. The next invoices
+  // use it up.
+  rpc GrantCredit(GrantCreditRequest) returns (GrantCreditResponse) {
+    option (pulse.authz.v1.requires) = "billing:adjust";
+  }
+  // ChangePlan moves the organization to another price, the same way its
+  // owner would, recorded as staff.
+  rpc ChangePlan(ChangePlanRequest) returns (ChangePlanResponse) {
+    option (pulse.authz.v1.requires) = "billing:adjust";
+  }
+}
+
+// Credit is money we owe a customer, and how much of it is left.
+message Credit {
+  string id = 1;
+  Money amount = 2;
+  Money left = 3;
+  string reason = 4;
+  string granted_by = 5;
+  google.protobuf.Timestamp granted_at = 6;
+}
+
+message DescribeAccountRequest {
+  string organization_id = 1;
+}
+
+message DescribeAccountResponse {
+  Subscription subscription = 1;
+  repeated Invoice invoices = 2; // the newest first, without their lines
+  repeated Credit credits = 3; // the ones with something left
+}
+
+message GrantCreditRequest {
+  string organization_id = 1;
+  Money amount = 2;
+  string reason = 3;
+}
+
+message GrantCreditResponse {
+  Credit credit = 1;
+}
+
+message ChangePlanRequest {
+  string organization_id = 1;
+  string price_id = 2;
+  string reason = 3;
+}
+
+message ChangePlanResponse {
+  Subscription subscription = 1;
+}

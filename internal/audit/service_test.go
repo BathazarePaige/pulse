@@ -22,17 +22,23 @@ import (
 func TestEveryCallNeedsAToken(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	srv := server.New(log)
-	Mount(srv, NewHandler(nil), rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{})))
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(authn.Keys{}))
+	Mount(srv, NewHandler(nil), opts)
+	MountStaff(srv, NewStaff(nil), opts)
 	rpctest.RequireToken(t, srv, "pulse.audit.v1", "/pulse.audit.v1.AuditService/ListSigningKeys")
 }
 
 // Owners and admins read the trail, members don't, and nobody else does.
 func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	signer := authn.NewSigner(authn.NewKey())
+	signer, staff := authn.NewSigner(authn.NewKey()), authn.NewStaffSigner(authn.NewKey())
 	srv := server.New(log)
-	Mount(srv, NewHandler(newStore(t)), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys())))
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()).WithStaff(staff.Keys()))
+	store := newStore(t)
+	Mount(srv, NewHandler(store), opts)
+	MountStaff(srv, NewStaff(store), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.audit.v1")
+	rpctest.StaffMatrix(t, srv, staff, "pulse.audit.v1")
 }
 
 // Every tenant table keeps tenants apart, the trail and its checkpoints.

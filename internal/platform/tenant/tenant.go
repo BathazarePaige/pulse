@@ -15,7 +15,17 @@ import (
 // ErrNoTenant means somebody asked for tenant data without saying whose.
 var ErrNoTenant = errors.New("tenant: no tenant in the context")
 
-type key struct{}
+type (
+	key         struct{}
+	platformKey struct{}
+)
+
+// Platform returns a context that works for Pulse itself: the nil tenant,
+// whose rows are Pulse's own and no customer's, like the trail of changes
+// that belong to nobody. From still says there's no tenant in it.
+func Platform(ctx context.Context) context.Context {
+	return context.WithValue(With(ctx, uuid.Nil()), platformKey{}, true)
+}
 
 // With returns a context that works for the tenant with this ID.
 func With(ctx context.Context, id uuid.UUID) context.Context {
@@ -32,7 +42,7 @@ func From(ctx context.Context) (uuid.UUID, bool) {
 // Without a tenant it returns ErrNoTenant, and never touches the database.
 func InTx(ctx context.Context, db *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	id, ok := From(ctx)
-	if !ok {
+	if platform, _ := ctx.Value(platformKey{}).(bool); !ok && !platform {
 		return ErrNoTenant
 	}
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {

@@ -87,6 +87,7 @@ func run() error {
 		bus, db, "notify-dunning", events.AttemptFailed, notify.Money, log).Run)
 	srv.Go("accounts", events.NewConsumer(
 		bus, db, "notify-accounts", events.Accounts, notify.Money, log).Run)
+	srv.Go("staff", events.NewConsumer(bus, db, "notify-staff", events.Access, notify.Access, log).Run)
 	srv.Go("quotas", events.NewConsumer(
 		bus, db, "notify-quotas", events.QuotaReached, notify.Money, log).Run)
 	srv.Go("sender", notify.NewSender(db, notify.NewSMTPMailer(cfg.SMTPAddr, cfg.MailFrom), log).Run)
@@ -104,7 +105,8 @@ func run() error {
 	sender := hooks.NewSender(db, keys, egress.New(cfg.EgressAllow...), plan, log)
 	srv.Go("webhook sender", sender.Run)
 
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	opts := rpc.HandlerOptions(log, tokens)
 	notify.Mount(srv, notify.NewHandler(db, hub), opts)
 	// Notify's steps of every tenant's life, and its part of every copy.

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package pulse.audit.v1;
+
+import "pulse/audit/v1/audit.proto";
+import "pulse/authz/v1/options.proto";
+
+// What Pulse's own staff may read of the trails: an organization's latest
+// entries, or Pulse's own trail, for the changes that belong to no tenant.
+service StaffService {
+  // ListRecentEntries is the newest entries of one trail. Reading a
+  // customer's trail is itself an entry in it.
+  rpc ListRecentEntries(ListRecentEntriesRequest) returns (ListRecentEntriesResponse) {
+    option (pulse.authz.v1.requires) = "tenants:read";
+  }
+}
+
+message ListRecentEntriesRequest {
+  // The organization, or the nil UUID for Pulse's own trail.
+  string organization_id = 1;
+  int32 page_size = 2;
+}
+
+message ListRecentEntriesResponse {
+  repeated Entry entries = 1;
+}

@@ -85,7 +85,7 @@ func TestResolve(t *testing.T) {
 		return func() {
 			o := Override{Key: "monitors", Value: value, Reason: "a deal", GrantedBy: "sales"}
 			o.Expires = expires
-			if _, err := s.SetOverride(acme, o); err != nil {
+			if _, err := s.SetOverride(asStaff(acme), o); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -129,7 +129,7 @@ func TestOverrideNeedsAKnownKey(t *testing.T) {
 	for _, key := range []string{"monitor", "checks_in_flight"} {
 		o := Override{Key: key, Value: 1, Reason: "a deal", GrantedBy: "sales"}
 		o.Expires = time.Now().Add(time.Hour)
-		if _, err := s.SetOverride(acme, o); !errors.Is(err, ErrNotOverridable) {
+		if _, err := s.SetOverride(asStaff(acme), o); !errors.Is(err, ErrNotOverridable) {
 			t.Fatalf("%s: got %v, want ErrNotOverridable", key, err)
 		}
 	}

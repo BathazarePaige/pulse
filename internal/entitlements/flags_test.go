@@ -1,23 +1,32 @@
 package entitlements
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"uuid"
 
 	entitlementsv1 "github.com/dev-marker/pulse/gen/pulse/entitlements/v1"
+	"github.com/dev-marker/pulse/internal/platform/authn"
 	"github.com/dev-marker/pulse/internal/platform/events"
 )
 
 // A change to a flag takes the next version, keeps a record of who changed
 // it, from what, to what and why, and tells every service, all in one
 // transaction. Only a flag that a migration added can be changed.
+// asStaff is ctx with a member of Pulse's staff calling: a flag or an
+// override is recorded with whoever changed it.
+func asStaff(ctx context.Context) context.Context {
+	sam := authn.Claims{Subject: authn.StaffSubject + "sam", Name: "Sam Rivera", Staff: true}
+	return authn.With(ctx, sam)
+}
+
 func TestSetFlag(t *testing.T) {
 	s := newStore(t)
-	ctx := t.Context()
+	ctx := asStaff(t.Context())
 	before := flagOf(t, s, "head-checks")
 	t.Cleanup(func() {
-		_, _ = s.SetFlag(t.Context(), FlagChange{Key: "head-checks", Enabled: before.GetEnabled(),
+		_, _ = s.SetFlag(asStaff(t.Context()), FlagChange{Key: "head-checks", Enabled: before.GetEnabled(),
 			Percent: before.GetPercent(), By: "test", Reason: "the test puts it back"})
 	})
 	acme := uuid.NewV7()

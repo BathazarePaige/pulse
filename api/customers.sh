@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pulse's first customers, each on the plan it chose, paying with a card that
 # works: Acme and Globex, whose teams team.sh and consultant.sh made, and four
-# more who sign up now. Pied Piper is still in its trial.
+# more who sign up now. Pied Piper is still in its trial, and Vandelay's card
+# is declined, so it's past due.
 set -e
 gw=localhost:8080/v1
 # pays gives the organization $1 a card, ends its trial now, and moves it to
@@ -16,6 +17,17 @@ pays() {
     [ "$2" = pro-monthly-2026 ] ||
         curl -sf -o /dev/null -b tmp/$1.jar -X PUT --json "{\"price\": \"$2\"}" $gw/subscription/price
     echo "$1: $2"
+}
+# declined gives the organization $1 a card that's declined, and ends its
+# trial now: the first charge fails.
+declined() {
+    curl -sf -o /dev/null -b tmp/$1.jar -X PUT --json '{"token": "tok_declined"}' $gw/payment-method
+    curl -sf -o /dev/null -b tmp/$1.jar -X POST $gw/subscription/start
+    for i in $(seq 50); do
+        [ "$(curl -s -b tmp/$1.jar $gw/subscription | jq -r .status)" = past_due ] && break
+        sleep 0.2
+    done
+    echo "$1: past due"
 }
 # joins signs $1 up for the organization $3, called $2, and waits until it's set up.
 joins() {
@@ -36,7 +48,7 @@ until sh api/login.sh ada@acme.test acme; do sleep 1; done
 until sh api/login.sh hedy@globex.test globex; do sleep 1; done
 pays acme pro-monthly-2026
 pays globex business-monthly-2026
-pays vandelay pro-monthly-2026
+declined vandelay
 pays bluth business-yearly-2026
 pays initrode pro-yearly-2026
 echo "piedpiper: still in its trial"

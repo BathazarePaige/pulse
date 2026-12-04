@@ -152,7 +152,11 @@ func (j *Jobs) each(every time.Duration, do func(context.Context, uuid.UUID)) fu
 				j.log.WarnContext(ctx, "audit: couldn't list the trails", "err", err)
 			}
 			for _, org := range orgs {
-				do(tenant.With(ctx, org), org)
+				in := tenant.With(ctx, org)
+				if org == uuid.Nil() {
+					in = tenant.Platform(in) // Pulse's own trail is signed and walked like any other
+				}
+				do(in, org)
 			}
 		}
 	}

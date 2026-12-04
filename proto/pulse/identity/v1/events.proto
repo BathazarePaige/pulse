@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package pulse.identity.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // The facts identity publishes. An event is something other services may keep
 // forever: no tokens, no links and no passwords ever go into one.
 
@@ -34,4 +36,16 @@ message Membership {
   string user_id = 2;
   string email = 3;
   string role = 4;
+}
+
+// Access is published on pulse.identity.access.started when a member of
+// Pulse's staff starts working inside an organization, and on
+// pulse.identity.access.ended when they stop or their time runs out. The
+// tenant in the envelope is the organization: its owners hear about it.
+message Access {
+  string access_id = 1;
+  string staff = 2; // their name
+  string reason = 3;
+  google.protobuf.Timestamp until = 4;
+  repeated string permissions = 5;
 }

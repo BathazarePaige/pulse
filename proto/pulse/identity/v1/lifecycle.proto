@@ -39,6 +39,19 @@ message OrganizationState {
   google.protobuf.Timestamp kept_until = 6;
   // In a list of the caller's organizations: their role in this one.
   string role = 7;
+  // While it's suspended: every reason, in words chosen for the customer.
+  repeated Hold holds = 8;
+}
+
+// A Hold is one reason an organization is suspended. Each kind has an owner,
+// who puts it on and lifts it.
+message Hold {
+  string kind = 1; // unpaid, abuse, legal, requested
+  string explained = 2; // what the customer reads about it
+  // For staff only: why, in the words of whoever placed it, and who did.
+  string reason = 3;
+  string placed_by = 4;
+  google.protobuf.Timestamp placed_at = 5;
 }
 
 message GetOrganizationStateRequest {}

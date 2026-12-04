@@ -59,6 +59,8 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 			(tenant_id, name, prefix, secret_hash, scopes, created_by)
 			VALUES ($1, 'a key', 'pulse_' || left(md5(random()::text), 12), '\x00', '{monitors:read}',
 			'%s') RETURNING id`, ada.GetUserId()),
+		"holds": `INSERT INTO holds (tenant_id, kind, reason, placed_by)
+			VALUES ($1, 'abuse', 'ticket 4129', 'Lin Zhou') RETURNING id`,
 		"organization_moves": `INSERT INTO organization_moves (tenant_id, from_state, to_state, reason)
 			VALUES ($1, 'setting_up', 'active', 'set up') RETURNING id`,
 		"memberships": fmt.Sprintf(`INSERT INTO memberships (user_id, tenant_id, role)

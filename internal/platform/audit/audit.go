@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"uuid"
 
@@ -17,12 +18,12 @@ import (
 	"github.com/dev-marker/pulse/internal/platform/rpc"
 )
 
-// The kinds of actor. A member of our staff, working inside a customer's
-// account, will be a fourth kind, with their own name and the customer's.
+// The kinds of actor.
 const (
 	Person = "person" // somebody signed in to Pulse
 	Key    = "key"    // a program, with one of the organization's API keys
 	Pulse  = "pulse"  // Pulse itself, in a workflow or a job nobody started
+	Staff  = "staff"  // a member of Pulse's staff, by name, on the customer's behalf
 )
 
 // A Target is what an action was done to, named as it was at that moment.
@@ -52,19 +53,44 @@ var (
 // Record writes one entry for the audit trail into the service's outbox,
 // inside tx. The entry exists if the change commits, and never if it doesn't.
 func Record(ctx context.Context, tx pgx.Tx, subject, action string, t Target, changes ...Change) error {
-	actor, err := actorOf(ctx)
+	msg, err := entry(ctx, action, t, changes)
 	if err != nil {
 		return err
+	}
+	return events.Add(ctx, tx, subject, msg)
+}
+
+// RecordPlatform writes an entry for Pulse's own trail: a change that belongs
+// to no organization, like a flag turned on for everybody. The audit service
+// keeps it like any trail, under the nil tenant, and only staff can read it.
+func RecordPlatform(
+	ctx context.Context, tx pgx.Tx, subject, action string, t Target, changes ...Change,
+) error {
+	msg, err := entry(ctx, action, t, changes)
+	if err != nil {
+		return err
+	}
+	return events.AddPlatform(ctx, tx, subject, msg)
+}
+
+// entry is what Record writes: the action, who did it, to what, and how.
+func entry(ctx context.Context, action string, t Target, changes []Change) (*auditv1.Recorded, error) {
+	actor, err := actorOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if why, ok := ctx.Value(reasonKey{}).(string); ok && !slices.ContainsFunc(changes, isReason) {
+		changes = append(changes, Changed("reason", "", why))
 	}
 	var diff []*auditv1.Change
 	for _, c := range changes {
 		if secret(c.Field) {
-			return fmt.Errorf("%w: %s", ErrSecret, c.Field)
+			return nil, fmt.Errorf("%w: %s", ErrSecret, c.Field)
 		}
 		diff = append(diff, &auditv1.Change{Field: c.Field, Before: c.Before, After: c.After})
 	}
 	from := rpc.OriginOf(ctx)
-	return events.Add(ctx, tx, subject, &auditv1.Recorded{
+	return &auditv1.Recorded{
 		Action:    action,
 		Actor:     actor,
 		Target:    &auditv1.Party{Kind: t.Kind, Id: t.ID, Name: t.Name},
@@ -72,10 +98,21 @@ func Record(ctx context.Context, tx pgx.Tx, subject, action string, t Target, ch
 		RequestId: rpc.RequestID(ctx),
 		Address:   from.Address,
 		Client:    from.Client,
-	})
+	}, nil
 }
 
-type actorKey struct{}
+type (
+	actorKey  struct{}
+	reasonKey struct{}
+)
+
+// Because returns a context whose entries say why. Staff give a reason for
+// everything they do to a customer, and it's written beside the change.
+func Because(ctx context.Context, why string) context.Context {
+	return context.WithValue(ctx, reasonKey{}, why)
+}
+
+func isReason(c Change) bool { return c.Field == "reason" }
 
 // AsPulse returns a context in which Pulse itself is the actor: a workflow or
 // a job that no request started, named for what it is, like offboarding.
@@ -96,6 +133,8 @@ func actorOf(ctx context.Context) (*auditv1.Party, error) {
 	}
 	who, ok := authn.From(ctx)
 	switch {
+	case ok && who.Staff:
+		return &auditv1.Party{Kind: Staff, Id: who.Subject, Name: who.Name}, nil
 	case !ok || who.Tenant == uuid.Nil():
 		return nil, ErrNoActor
 	case who.Key():

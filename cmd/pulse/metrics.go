@@ -16,9 +16,10 @@ import (
 )
 
 // metrics prints Pulse's own numbers: this month's bridge of recurring
-// revenue, or with -months, one line a month. It signs a staff token with
-// the key the gateway signs with, the way the admin service will, and asks
-// analytics itself: the gateway has no route to these numbers.
+// revenue, or with -months, one line a month. On a laptop, it signs a staff
+// token with admin's key, the way admin does, and asks analytics itself: the
+// gateway has no route to these numbers. In production, admin's key never
+// leaves admin.
 func metrics(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("metrics", flag.ContinueOnError)
 	months := flags.Int("months", 0, "a line for each of the last months")
@@ -28,10 +29,10 @@ func metrics(ctx context.Context, args []string) error {
 	}
 	key, err := authn.ParseKey(signingKey())
 	if err != nil {
-		return fmt.Errorf("TOKEN_SIGNING_KEY: %w", err)
+		return fmt.Errorf("STAFF_SIGNING_KEY: %w", err)
 	}
-	token, err := authn.NewSigner(key).Sign(authn.Claims{
-		Subject: *as, Permissions: []string{authz.MetricsRead},
+	token, err := authn.NewStaffSigner(key).Sign(authn.Claims{
+		Subject: authn.StaffSubject + *as, Name: *as, Permissions: []string{authz.MetricsRead},
 	})
 	if err != nil {
 		return err
@@ -124,12 +125,12 @@ func percent(part, all int64) string {
 	return fmt.Sprintf("%.1f%%", 100*float64(part)/float64(all))
 }
 
-// signingKey is the key the gateway signs with: TOKEN_SIGNING_KEY, or on a
-// laptop, the file api/stack.sh keeps it in.
+// signingKey is the key admin signs with: STAFF_SIGNING_KEY, or on a laptop,
+// the file api/stack.sh keeps it in.
 func signingKey() string {
-	if key := os.Getenv("TOKEN_SIGNING_KEY"); key != "" {
+	if key := os.Getenv("STAFF_SIGNING_KEY"); key != "" {
 		return key
 	}
-	key, _ := os.ReadFile("tmp/signing.key")
+	key, _ := os.ReadFile("tmp/staff.key")
 	return strings.TrimSpace(string(key))
 }

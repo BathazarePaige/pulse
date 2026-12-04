@@ -81,9 +81,12 @@ func run() error {
 		return err
 	}
 	srv.Go("worker", billing.RunWorker(flows, store, provider, schedule, copies))
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	handler := billing.NewHandler(store, provider, cfg.WebhookSecret)
-	billing.Mount(srv, handler, rpc.HandlerOptions(log, tokens))
+	opts := rpc.HandlerOptions(log, tokens)
+	billing.Mount(srv, handler, opts)
+	billing.MountStaff(srv, billing.NewStaffHandler(store), opts)
 	// What billing's policy no longer keeps goes, once an hour, from one copy at a time.
 	srv.Go("retention", retention.Run(db, billing.Retention, cfg.RetentionEvery, log))
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)

@@ -34,7 +34,9 @@ type OrganizationState struct {
 	// While it's closed: until when it's kept, and can be brought back.
 	KeptUntil *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=kept_until,json=keptUntil,proto3" json:"kept_until,omitempty"`
 	// In a list of the caller's organizations: their role in this one.
-	Role          string `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
+	Role string `protobuf:"bytes,7,opt,name=role,proto3" json:"role,omitempty"`
+	// While it's suspended: every reason, in words chosen for the customer.
+	Holds         []*Hold `protobuf:"bytes,8,rep,name=holds,proto3" json:"holds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -118,6 +120,92 @@ func (x *OrganizationState) GetRole() string {
 	return ""
 }
 
+func (x *OrganizationState) GetHolds() []*Hold {
+	if x != nil {
+		return x.Holds
+	}
+	return nil
+}
+
+// A Hold is one reason an organization is suspended. Each kind has an owner,
+// who puts it on and lifts it.
+type Hold struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Kind      string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`           // unpaid, abuse, legal, requested
+	Explained string                 `protobuf:"bytes,2,opt,name=explained,proto3" json:"explained,omitempty"` // what the customer reads about it
+	// For staff only: why, in the words of whoever placed it, and who did.
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	PlacedBy      string                 `protobuf:"bytes,4,opt,name=placed_by,json=placedBy,proto3" json:"placed_by,omitempty"`
+	PlacedAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=placed_at,json=placedAt,proto3" json:"placed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Hold) Reset() {
+	*x = Hold{}
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Hold) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Hold) ProtoMessage() {}
+
+func (x *Hold) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Hold.ProtoReflect.Descriptor instead.
+func (*Hold) Descriptor() ([]byte, []int) {
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Hold) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Hold) GetExplained() string {
+	if x != nil {
+		return x.Explained
+	}
+	return ""
+}
+
+func (x *Hold) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Hold) GetPlacedBy() string {
+	if x != nil {
+		return x.PlacedBy
+	}
+	return ""
+}
+
+func (x *Hold) GetPlacedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PlacedAt
+	}
+	return nil
+}
+
 type GetOrganizationStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -126,7 +214,7 @@ type GetOrganizationStateRequest struct {
 
 func (x *GetOrganizationStateRequest) Reset() {
 	*x = GetOrganizationStateRequest{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[1]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -138,7 +226,7 @@ func (x *GetOrganizationStateRequest) String() string {
 func (*GetOrganizationStateRequest) ProtoMessage() {}
 
 func (x *GetOrganizationStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[1]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -151,7 +239,7 @@ func (x *GetOrganizationStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationStateRequest.ProtoReflect.Descriptor instead.
 func (*GetOrganizationStateRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{1}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{2}
 }
 
 type GetOrganizationStateResponse struct {
@@ -163,7 +251,7 @@ type GetOrganizationStateResponse struct {
 
 func (x *GetOrganizationStateResponse) Reset() {
 	*x = GetOrganizationStateResponse{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[2]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -175,7 +263,7 @@ func (x *GetOrganizationStateResponse) String() string {
 func (*GetOrganizationStateResponse) ProtoMessage() {}
 
 func (x *GetOrganizationStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[2]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -188,7 +276,7 @@ func (x *GetOrganizationStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationStateResponse.ProtoReflect.Descriptor instead.
 func (*GetOrganizationStateResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{2}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetOrganizationStateResponse) GetOrganization() *OrganizationState {
@@ -206,7 +294,7 @@ type ListMyOrganizationsRequest struct {
 
 func (x *ListMyOrganizationsRequest) Reset() {
 	*x = ListMyOrganizationsRequest{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[3]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -218,7 +306,7 @@ func (x *ListMyOrganizationsRequest) String() string {
 func (*ListMyOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[3]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -231,7 +319,7 @@ func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{3}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{4}
 }
 
 type ListMyOrganizationsResponse struct {
@@ -243,7 +331,7 @@ type ListMyOrganizationsResponse struct {
 
 func (x *ListMyOrganizationsResponse) Reset() {
 	*x = ListMyOrganizationsResponse{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[4]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +343,7 @@ func (x *ListMyOrganizationsResponse) String() string {
 func (*ListMyOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[4]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +356,7 @@ func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{4}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListMyOrganizationsResponse) GetOrganizations() []*OrganizationState {
@@ -288,7 +376,7 @@ type CloseOrganizationRequest struct {
 
 func (x *CloseOrganizationRequest) Reset() {
 	*x = CloseOrganizationRequest{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[5]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +388,7 @@ func (x *CloseOrganizationRequest) String() string {
 func (*CloseOrganizationRequest) ProtoMessage() {}
 
 func (x *CloseOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[5]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +401,7 @@ func (x *CloseOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*CloseOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{5}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CloseOrganizationRequest) GetConfirm() string {
@@ -332,7 +420,7 @@ type CloseOrganizationResponse struct {
 
 func (x *CloseOrganizationResponse) Reset() {
 	*x = CloseOrganizationResponse{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[6]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -344,7 +432,7 @@ func (x *CloseOrganizationResponse) String() string {
 func (*CloseOrganizationResponse) ProtoMessage() {}
 
 func (x *CloseOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[6]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -357,7 +445,7 @@ func (x *CloseOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*CloseOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{6}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CloseOrganizationResponse) GetOrganization() *OrganizationState {
@@ -375,7 +463,7 @@ type ReopenOrganizationRequest struct {
 
 func (x *ReopenOrganizationRequest) Reset() {
 	*x = ReopenOrganizationRequest{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +475,7 @@ func (x *ReopenOrganizationRequest) String() string {
 func (*ReopenOrganizationRequest) ProtoMessage() {}
 
 func (x *ReopenOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +488,7 @@ func (x *ReopenOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*ReopenOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{7}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{8}
 }
 
 type ReopenOrganizationResponse struct {
@@ -412,7 +500,7 @@ type ReopenOrganizationResponse struct {
 
 func (x *ReopenOrganizationResponse) Reset() {
 	*x = ReopenOrganizationResponse{}
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -424,7 +512,7 @@ func (x *ReopenOrganizationResponse) String() string {
 func (*ReopenOrganizationResponse) ProtoMessage() {}
 
 func (x *ReopenOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_pulse_identity_v1_lifecycle_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -437,7 +525,7 @@ func (x *ReopenOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*ReopenOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{8}
+	return file_pulse_identity_v1_lifecycle_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReopenOrganizationResponse) GetOrganization() *OrganizationState {
@@ -451,7 +539,7 @@ var File_pulse_identity_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_pulse_identity_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"!pulse/identity/v1/lifecycle.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\xe2\x01\n" +
+	"!pulse/identity/v1/lifecycle.proto\x12\x11pulse.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpulse/authz/v1/options.proto\"\x91\x02\n" +
 	"\x11OrganizationState\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -460,7 +548,14 @@ const file_pulse_identity_v1_lifecycle_proto_rawDesc = "" +
 	"\x05since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x129\n" +
 	"\n" +
 	"kept_until\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tkeptUntil\x12\x12\n" +
-	"\x04role\x18\a \x01(\tR\x04role\"\x1d\n" +
+	"\x04role\x18\a \x01(\tR\x04role\x12-\n" +
+	"\x05holds\x18\b \x03(\v2\x17.pulse.identity.v1.HoldR\x05holds\"\xa6\x01\n" +
+	"\x04Hold\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1c\n" +
+	"\texplained\x18\x02 \x01(\tR\texplained\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
+	"\tplaced_by\x18\x04 \x01(\tR\bplacedBy\x127\n" +
+	"\tplaced_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bplacedAt\"\x1d\n" +
 	"\x1bGetOrganizationStateRequest\"h\n" +
 	"\x1cGetOrganizationStateResponse\x12H\n" +
 	"\forganization\x18\x01 \x01(\v2$.pulse.identity.v1.OrganizationStateR\forganization\"\x1c\n" +
@@ -493,39 +588,42 @@ func file_pulse_identity_v1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_pulse_identity_v1_lifecycle_proto_rawDescData
 }
 
-var file_pulse_identity_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_pulse_identity_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_pulse_identity_v1_lifecycle_proto_goTypes = []any{
 	(*OrganizationState)(nil),            // 0: pulse.identity.v1.OrganizationState
-	(*GetOrganizationStateRequest)(nil),  // 1: pulse.identity.v1.GetOrganizationStateRequest
-	(*GetOrganizationStateResponse)(nil), // 2: pulse.identity.v1.GetOrganizationStateResponse
-	(*ListMyOrganizationsRequest)(nil),   // 3: pulse.identity.v1.ListMyOrganizationsRequest
-	(*ListMyOrganizationsResponse)(nil),  // 4: pulse.identity.v1.ListMyOrganizationsResponse
-	(*CloseOrganizationRequest)(nil),     // 5: pulse.identity.v1.CloseOrganizationRequest
-	(*CloseOrganizationResponse)(nil),    // 6: pulse.identity.v1.CloseOrganizationResponse
-	(*ReopenOrganizationRequest)(nil),    // 7: pulse.identity.v1.ReopenOrganizationRequest
-	(*ReopenOrganizationResponse)(nil),   // 8: pulse.identity.v1.ReopenOrganizationResponse
-	(*timestamppb.Timestamp)(nil),        // 9: google.protobuf.Timestamp
+	(*Hold)(nil),                         // 1: pulse.identity.v1.Hold
+	(*GetOrganizationStateRequest)(nil),  // 2: pulse.identity.v1.GetOrganizationStateRequest
+	(*GetOrganizationStateResponse)(nil), // 3: pulse.identity.v1.GetOrganizationStateResponse
+	(*ListMyOrganizationsRequest)(nil),   // 4: pulse.identity.v1.ListMyOrganizationsRequest
+	(*ListMyOrganizationsResponse)(nil),  // 5: pulse.identity.v1.ListMyOrganizationsResponse
+	(*CloseOrganizationRequest)(nil),     // 6: pulse.identity.v1.CloseOrganizationRequest
+	(*CloseOrganizationResponse)(nil),    // 7: pulse.identity.v1.CloseOrganizationResponse
+	(*ReopenOrganizationRequest)(nil),    // 8: pulse.identity.v1.ReopenOrganizationRequest
+	(*ReopenOrganizationResponse)(nil),   // 9: pulse.identity.v1.ReopenOrganizationResponse
+	(*timestamppb.Timestamp)(nil),        // 10: google.protobuf.Timestamp
 }
 var file_pulse_identity_v1_lifecycle_proto_depIdxs = []int32{
-	9,  // 0: pulse.identity.v1.OrganizationState.since:type_name -> google.protobuf.Timestamp
-	9,  // 1: pulse.identity.v1.OrganizationState.kept_until:type_name -> google.protobuf.Timestamp
-	0,  // 2: pulse.identity.v1.GetOrganizationStateResponse.organization:type_name -> pulse.identity.v1.OrganizationState
-	0,  // 3: pulse.identity.v1.ListMyOrganizationsResponse.organizations:type_name -> pulse.identity.v1.OrganizationState
-	0,  // 4: pulse.identity.v1.CloseOrganizationResponse.organization:type_name -> pulse.identity.v1.OrganizationState
-	0,  // 5: pulse.identity.v1.ReopenOrganizationResponse.organization:type_name -> pulse.identity.v1.OrganizationState
-	1,  // 6: pulse.identity.v1.LifecycleService.GetOrganizationState:input_type -> pulse.identity.v1.GetOrganizationStateRequest
-	3,  // 7: pulse.identity.v1.LifecycleService.ListMyOrganizations:input_type -> pulse.identity.v1.ListMyOrganizationsRequest
-	5,  // 8: pulse.identity.v1.LifecycleService.CloseOrganization:input_type -> pulse.identity.v1.CloseOrganizationRequest
-	7,  // 9: pulse.identity.v1.LifecycleService.ReopenOrganization:input_type -> pulse.identity.v1.ReopenOrganizationRequest
-	2,  // 10: pulse.identity.v1.LifecycleService.GetOrganizationState:output_type -> pulse.identity.v1.GetOrganizationStateResponse
-	4,  // 11: pulse.identity.v1.LifecycleService.ListMyOrganizations:output_type -> pulse.identity.v1.ListMyOrganizationsResponse
-	6,  // 12: pulse.identity.v1.LifecycleService.CloseOrganization:output_type -> pulse.identity.v1.CloseOrganizationResponse
-	8,  // 13: pulse.identity.v1.LifecycleService.ReopenOrganization:output_type -> pulse.identity.v1.ReopenOrganizationResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	10, // 0: pulse.identity.v1.OrganizationState.since:type_name -> google.protobuf.Timestamp
+	10, // 1: pulse.identity.v1.OrganizationState.kept_until:type_name -> google.protobuf.Timestamp
+	1,  // 2: pulse.identity.v1.OrganizationState.holds:type_name -> pulse.identity.v1.Hold
+	10, // 3: pulse.identity.v1.Hold.placed_at:type_name -> google.protobuf.Timestamp
+	0,  // 4: pulse.identity.v1.GetOrganizationStateResponse.organization:type_name -> pulse.identity.v1.OrganizationState
+	0,  // 5: pulse.identity.v1.ListMyOrganizationsResponse.organizations:type_name -> pulse.identity.v1.OrganizationState
+	0,  // 6: pulse.identity.v1.CloseOrganizationResponse.organization:type_name -> pulse.identity.v1.OrganizationState
+	0,  // 7: pulse.identity.v1.ReopenOrganizationResponse.organization:type_name -> pulse.identity.v1.OrganizationState
+	2,  // 8: pulse.identity.v1.LifecycleService.GetOrganizationState:input_type -> pulse.identity.v1.GetOrganizationStateRequest
+	4,  // 9: pulse.identity.v1.LifecycleService.ListMyOrganizations:input_type -> pulse.identity.v1.ListMyOrganizationsRequest
+	6,  // 10: pulse.identity.v1.LifecycleService.CloseOrganization:input_type -> pulse.identity.v1.CloseOrganizationRequest
+	8,  // 11: pulse.identity.v1.LifecycleService.ReopenOrganization:input_type -> pulse.identity.v1.ReopenOrganizationRequest
+	3,  // 12: pulse.identity.v1.LifecycleService.GetOrganizationState:output_type -> pulse.identity.v1.GetOrganizationStateResponse
+	5,  // 13: pulse.identity.v1.LifecycleService.ListMyOrganizations:output_type -> pulse.identity.v1.ListMyOrganizationsResponse
+	7,  // 14: pulse.identity.v1.LifecycleService.CloseOrganization:output_type -> pulse.identity.v1.CloseOrganizationResponse
+	9,  // 15: pulse.identity.v1.LifecycleService.ReopenOrganization:output_type -> pulse.identity.v1.ReopenOrganizationResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_pulse_identity_v1_lifecycle_proto_init() }
@@ -539,7 +637,7 @@ func file_pulse_identity_v1_lifecycle_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_identity_v1_lifecycle_proto_rawDesc), len(file_pulse_identity_v1_lifecycle_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

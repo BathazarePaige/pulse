@@ -11,6 +11,7 @@ import (
 
 	entitlementsv1 "github.com/dev-marker/pulse/gen/pulse/entitlements/v1"
 	"github.com/dev-marker/pulse/internal/entitlements/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 )
 
@@ -61,6 +62,14 @@ func (s *Store) SetFlag(ctx context.Context, c FlagChange) (*entitlementsv1.Flag
 			Key: c.Key, Version: after.Version, ChangedBy: c.By, Reason: c.Reason,
 			Before: rollout(before), After: rollout(after),
 		})
+		if err != nil {
+			return err
+		}
+		// A flag belongs to no customer, so the change goes in Pulse's own trail.
+		target := audit.Target{Kind: "flag", ID: c.Key, Name: c.Key}
+		err = audit.RecordPlatform(ctx, tx, events.EntitlementsAudit, "flag.changed", target,
+			audit.Changed("rollout", string(rollout(before)), string(rollout(after))),
+			audit.Changed("reason", "", c.Reason))
 		if err != nil {
 			return err
 		}

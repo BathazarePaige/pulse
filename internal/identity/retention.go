@@ -22,5 +22,6 @@ var Retention = retention.Policy{
 		"organization_moves": "an organization's own history: for the life of the account",
 		"exports":            "the record of every copy we gave out: for the life of the account",
 		"erasures":           "the evidence of an erasure: for good",
+		"holds":              "why an organization is suspended: for as long as it is",
 	},
 }

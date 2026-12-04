@@ -1,0 +1,12 @@
+{{define "subject"}}Pulse support has left {{.Org}}{{end}}
+
+{{define "text" -}}
+{{.Staff}}, from Pulse's staff, is no longer working inside {{.Org}}: {{.Reason}}.
+What they did is in your audit trail.
+{{- end}}
+
+{{define "html" -}}
+<h2 style="margin: 0 0 12px">Pulse support has left {{.Org}}</h2>
+<p>{{.Staff}}, from Pulse's staff, is no longer working inside {{.Org}}: {{.Reason}}.
+What they did is in your audit trail.</p>
+{{- end}}

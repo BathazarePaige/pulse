@@ -64,7 +64,8 @@ func run() error {
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	srv.Go("subscriptions", events.NewConsumer(
 		bus, db, "entitlements-subscriptions", events.Subscriptions, store.Subscribed, log).Run)
-	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log))
+	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).
+		WithStaff(authn.NewRemote(cfg.StaffJWKSURL, log))
 	opts := rpc.HandlerOptions(log, tokens)
 	entitlements.Mount(srv, entitlements.NewHandler(store), entitlements.NewFlagHandler(store), opts)
 	// Entitlements' steps of every tenant's life, and its part of every copy.

@@ -16,6 +16,7 @@ import (
 	billingv1 "github.com/dev-marker/pulse/gen/pulse/billing/v1"
 	entitlementsv1 "github.com/dev-marker/pulse/gen/pulse/entitlements/v1"
 	"github.com/dev-marker/pulse/internal/entitlements/db"
+	"github.com/dev-marker/pulse/internal/platform/audit"
 	"github.com/dev-marker/pulse/internal/platform/events"
 	"github.com/dev-marker/pulse/internal/platform/tenant"
 )
@@ -137,6 +138,14 @@ func (s *Store) SetOverride(ctx context.Context, o Override) (Entitlements, erro
 		})
 		if err != nil || n == 0 {
 			return cmp.Or(err, ErrNotOverridable)
+		}
+		// A value of its own is something we did to the customer: it's in their trail.
+		target := audit.Target{Kind: "entitlement", ID: o.Key, Name: o.Key}
+		err = audit.Record(ctx, tx, events.EntitlementsAudit, "entitlement.overridden", target,
+			audit.Changed("value", "", o.Value), audit.Changed("until", "", o.Expires.Format(time.RFC3339)),
+			audit.Changed("reason", "", o.Reason))
+		if err != nil {
+			return err
 		}
 		set, err = announce(ctx, q, tx, org)
 		return err

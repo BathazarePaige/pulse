@@ -279,3 +279,18 @@ func tenantOf(ctx context.Context) uuid.UUID {
 }
 
 var discard = slog.New(slog.DiscardHandler)
+
+// A checkpoint whose signature doesn't check out is a broken trail, said
+// plainly, and not a panic that takes the service down with it.
+func TestForgedSignatureIsABreak(t *testing.T) {
+	s := newStore(t)
+	ctx := withTrail(t, s, 3)
+	if signed, err := s.Checkpoint(ctx); err != nil || !signed {
+		t.Fatalf("got %v, %v, want a checkpoint", signed, err)
+	}
+	tamper(t, ctx, "UPDATE checkpoints SET signature = sha512(signature) WHERE tenant_id = :org")
+	v := verdict(t, s, ctx)
+	if v.Intact || v.BrokenAt != 3 || !strings.Contains(v.Problem, "signature") {
+		t.Fatalf("got %+v, want the signature at entry 3 refused", v)
+	}
+}

@@ -21,9 +21,11 @@ func TestEveryCallNeedsAToken(t *testing.T) {
 // Every role reads its own organization's set, and none may override it.
 func TestPermissionMatrix(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	signer := authn.NewSigner(authn.NewKey())
+	signer, staff := authn.NewSigner(authn.NewKey()), authn.NewStaffSigner(authn.NewKey())
 	srv := server.New(log)
-	store, opts := newStore(t), rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()))
+	store := newStore(t)
+	opts := rpc.HandlerOptions(log, authn.NewVerifier(signer.Keys()).WithStaff(staff.Keys()))
 	Mount(srv, NewHandler(store), NewFlagHandler(store), opts)
 	rpctest.Matrix(t, srv, signer, "pulse.entitlements.v1")
+	rpctest.StaffMatrix(t, srv, staff, "pulse.entitlements.v1")
 }
