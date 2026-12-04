@@ -287,8 +287,8 @@ func TestTenantTablesDoNotLeak(t *testing.T) {
 		"check_results": `WITH m AS (
 				INSERT INTO monitors (tenant_id, name, url, interval_seconds, timeout_seconds)
 				VALUES ($1, 'shop', 'https://shop.acme.test', 60, 10) RETURNING id)
-			INSERT INTO check_results (tenant_id, monitor_id, started_at, up)
-			SELECT $1, id, now(), true FROM m RETURNING id`,
+			INSERT INTO check_results (tenant_id, monitor_id, started_at, due_at, up)
+			SELECT $1, id, now(), now(), true FROM m RETURNING id`,
 		"idempotency_keys": `INSERT INTO idempotency_keys (tenant_id, key, fingerprint)
 			VALUES ($1, 'a key', '\x00') RETURNING id`,
 	}

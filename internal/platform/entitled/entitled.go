@@ -35,6 +35,8 @@ const (
 	APIBurst = "api_burst"     // how many of them at once
 	KeyRate  = "api_key_rate"  // API requests a second, for one key
 	KeyBurst = "api_key_burst" // how many of them at once
+
+	HistoryDays = "history_days" // how far back a report may look, in days
 )
 
 const (

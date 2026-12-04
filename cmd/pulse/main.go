@@ -49,6 +49,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "checks" {
 		return checks(context.Background(), args[1:])
 	}
+	if len(args) > 0 && args[0] == "report" {
+		return report(context.Background(), args[1:])
+	}
 	if len(args) > 0 && args[0] == "audit" {
 		return trail(context.Background(), args[1:])
 	}
@@ -58,6 +61,10 @@ func run(args []string) error {
 	}
 	if len(args) > 1 && args[0] == "prune" {
 		return prune(context.Background(), args[1], args[2:])
+	}
+	// The checks that were stored before analytics was, sent over once.
+	if len(args) > 0 && args[0] == "backfill" {
+		return backfill(args[1:])
 	}
 	// What the people who run Pulse do with a service's data keys.
 	if len(args) > 0 && args[0] == "keys" {

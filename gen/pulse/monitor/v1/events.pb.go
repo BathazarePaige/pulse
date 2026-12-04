@@ -173,6 +173,195 @@ func (x *MonitorUp) GetDownSince() *timestamppb.Timestamp {
 	return nil
 }
 
+// CheckBatch is a run of checks of every tenant, in the order of their IDs,
+// on pulse.monitor.checks.recorded. The envelope's ID is the ID of the batch's
+// last check, so a batch sent again is the same batch, with the same ID.
+type CheckBatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Which shipment it belongs to: live, or history.
+	Shipment      string         `protobuf:"bytes,1,opt,name=shipment,proto3" json:"shipment,omitempty"`
+	Checks        []*CheckResult `protobuf:"bytes,2,rep,name=checks,proto3" json:"checks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckBatch) Reset() {
+	*x = CheckBatch{}
+	mi := &file_pulse_monitor_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckBatch) ProtoMessage() {}
+
+func (x *CheckBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_monitor_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckBatch.ProtoReflect.Descriptor instead.
+func (*CheckBatch) Descriptor() ([]byte, []int) {
+	return file_pulse_monitor_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CheckBatch) GetShipment() string {
+	if x != nil {
+		return x.Shipment
+	}
+	return ""
+}
+
+func (x *CheckBatch) GetChecks() []*CheckResult {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+// CheckResult is one check, as analytics stores it. Times are in microseconds.
+type CheckResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TenantId      string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	MonitorId     string                 `protobuf:"bytes,3,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	Up            bool                   `protobuf:"varint,5,opt,name=up,proto3" json:"up,omitempty"`
+	StatusCode    int32                  `protobuf:"varint,6,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	Error         string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	DnsUs         int32                  `protobuf:"varint,8,opt,name=dns_us,json=dnsUs,proto3" json:"dns_us,omitempty"`
+	ConnectUs     int32                  `protobuf:"varint,9,opt,name=connect_us,json=connectUs,proto3" json:"connect_us,omitempty"`
+	TlsUs         int32                  `protobuf:"varint,10,opt,name=tls_us,json=tlsUs,proto3" json:"tls_us,omitempty"`
+	FirstByteUs   int32                  `protobuf:"varint,11,opt,name=first_byte_us,json=firstByteUs,proto3" json:"first_byte_us,omitempty"`
+	TotalUs       int32                  `protobuf:"varint,12,opt,name=total_us,json=totalUs,proto3" json:"total_us,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckResult) Reset() {
+	*x = CheckResult{}
+	mi := &file_pulse_monitor_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckResult) ProtoMessage() {}
+
+func (x *CheckResult) ProtoReflect() protoreflect.Message {
+	mi := &file_pulse_monitor_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckResult.ProtoReflect.Descriptor instead.
+func (*CheckResult) Descriptor() ([]byte, []int) {
+	return file_pulse_monitor_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CheckResult) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CheckResult) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *CheckResult) GetMonitorId() string {
+	if x != nil {
+		return x.MonitorId
+	}
+	return ""
+}
+
+func (x *CheckResult) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *CheckResult) GetUp() bool {
+	if x != nil {
+		return x.Up
+	}
+	return false
+}
+
+func (x *CheckResult) GetStatusCode() int32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+func (x *CheckResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *CheckResult) GetDnsUs() int32 {
+	if x != nil {
+		return x.DnsUs
+	}
+	return 0
+}
+
+func (x *CheckResult) GetConnectUs() int32 {
+	if x != nil {
+		return x.ConnectUs
+	}
+	return 0
+}
+
+func (x *CheckResult) GetTlsUs() int32 {
+	if x != nil {
+		return x.TlsUs
+	}
+	return 0
+}
+
+func (x *CheckResult) GetFirstByteUs() int32 {
+	if x != nil {
+		return x.FirstByteUs
+	}
+	return 0
+}
+
+func (x *CheckResult) GetTotalUs() int32 {
+	if x != nil {
+		return x.TotalUs
+	}
+	return 0
+}
+
 var File_pulse_monitor_v1_events_proto protoreflect.FileDescriptor
 
 const file_pulse_monitor_v1_events_proto_rawDesc = "" +
@@ -193,7 +382,29 @@ const file_pulse_monitor_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x129\n" +
 	"\n" +
-	"down_since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tdownSinceB\xc1\x01\n" +
+	"down_since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tdownSince\"_\n" +
+	"\n" +
+	"CheckBatch\x12\x1a\n" +
+	"\bshipment\x18\x01 \x01(\tR\bshipment\x125\n" +
+	"\x06checks\x18\x02 \x03(\v2\x1d.pulse.monitor.v1.CheckResultR\x06checks\"\xe7\x02\n" +
+	"\vCheckResult\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
+	"\n" +
+	"monitor_id\x18\x03 \x01(\tR\tmonitorId\x129\n" +
+	"\n" +
+	"started_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12\x0e\n" +
+	"\x02up\x18\x05 \x01(\bR\x02up\x12\x1f\n" +
+	"\vstatus_code\x18\x06 \x01(\x05R\n" +
+	"statusCode\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x15\n" +
+	"\x06dns_us\x18\b \x01(\x05R\x05dnsUs\x12\x1d\n" +
+	"\n" +
+	"connect_us\x18\t \x01(\x05R\tconnectUs\x12\x15\n" +
+	"\x06tls_us\x18\n" +
+	" \x01(\x05R\x05tlsUs\x12\"\n" +
+	"\rfirst_byte_us\x18\v \x01(\x05R\vfirstByteUs\x12\x19\n" +
+	"\btotal_us\x18\f \x01(\x05R\atotalUsB\xc1\x01\n" +
 	"\x14com.pulse.monitor.v1B\vEventsProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/monitor/v1;monitorv1\xa2\x02\x03PMX\xaa\x02\x10Pulse.Monitor.V1\xca\x02\x10Pulse\\Monitor\\V1\xe2\x02\x1cPulse\\Monitor\\V1\\GPBMetadata\xea\x02\x12Pulse::Monitor::V1b\x06proto3"
 
 var (
@@ -208,22 +419,26 @@ func file_pulse_monitor_v1_events_proto_rawDescGZIP() []byte {
 	return file_pulse_monitor_v1_events_proto_rawDescData
 }
 
-var file_pulse_monitor_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_pulse_monitor_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pulse_monitor_v1_events_proto_goTypes = []any{
 	(*MonitorDown)(nil),           // 0: pulse.monitor.v1.MonitorDown
 	(*MonitorUp)(nil),             // 1: pulse.monitor.v1.MonitorUp
-	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*CheckBatch)(nil),            // 2: pulse.monitor.v1.CheckBatch
+	(*CheckResult)(nil),           // 3: pulse.monitor.v1.CheckResult
+	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
 }
 var file_pulse_monitor_v1_events_proto_depIdxs = []int32{
-	2, // 0: pulse.monitor.v1.MonitorDown.checked_at:type_name -> google.protobuf.Timestamp
-	2, // 1: pulse.monitor.v1.MonitorDown.since:type_name -> google.protobuf.Timestamp
-	2, // 2: pulse.monitor.v1.MonitorUp.checked_at:type_name -> google.protobuf.Timestamp
-	2, // 3: pulse.monitor.v1.MonitorUp.down_since:type_name -> google.protobuf.Timestamp
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 0: pulse.monitor.v1.MonitorDown.checked_at:type_name -> google.protobuf.Timestamp
+	4, // 1: pulse.monitor.v1.MonitorDown.since:type_name -> google.protobuf.Timestamp
+	4, // 2: pulse.monitor.v1.MonitorUp.checked_at:type_name -> google.protobuf.Timestamp
+	4, // 3: pulse.monitor.v1.MonitorUp.down_since:type_name -> google.protobuf.Timestamp
+	3, // 4: pulse.monitor.v1.CheckBatch.checks:type_name -> pulse.monitor.v1.CheckResult
+	4, // 5: pulse.monitor.v1.CheckResult.started_at:type_name -> google.protobuf.Timestamp
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pulse_monitor_v1_events_proto_init() }
@@ -237,7 +452,7 @@ func file_pulse_monitor_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulse_monitor_v1_events_proto_rawDesc), len(file_pulse_monitor_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

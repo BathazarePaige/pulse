@@ -18,13 +18,15 @@ import (
 )
 
 // Tables finds every table in db that holds an organization's rows, the
-// mechanical way: each one with a tenant_id or an organization_id column.
+// mechanical way: each one with a tenant_id or an organization_id column. A
+// partition is part of its table, and isn't one of its own.
 func Tables(t testing.TB, db *pgxpool.Pool) map[string]string {
 	t.Helper()
 	const find = `SELECT c.table_name, c.column_name FROM information_schema.columns c
 		JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
-			AND c.column_name IN ('tenant_id', 'organization_id')`
+			AND c.column_name IN ('tenant_id', 'organization_id')
+			AND NOT (SELECT relispartition FROM pg_class WHERE oid = quote_ident(c.table_name)::regclass)`
 	rows, _ := db.Query(t.Context(), find)
 	found := map[string]string{}
 	var table, column string

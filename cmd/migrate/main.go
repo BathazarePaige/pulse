@@ -1,5 +1,5 @@
 // Command migrate brings a service's database up to date: migrate identity notify
-// monitor billing entitlements metering audit.
+// monitor billing entitlements metering audit analytics.
 package main
 
 import (
@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	analyticsch "github.com/dev-marker/pulse/internal/analytics/migrations"
 	audit "github.com/dev-marker/pulse/internal/audit/migrations"
 	billing "github.com/dev-marker/pulse/internal/billing/migrations"
 	entitlements "github.com/dev-marker/pulse/internal/entitlements/migrations"
@@ -40,7 +41,8 @@ var migrations = map[string]fs.FS{
 
 // analytics is the schema of every service that keeps its data in ClickHouse.
 var analytics = map[string]fs.FS{
-	"metering": metering.FS,
+	"metering":  metering.FS,
+	"analytics": analyticsch.FS,
 }
 
 func main() {

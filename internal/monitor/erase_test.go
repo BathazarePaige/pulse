@@ -16,8 +16,8 @@ var seed = []string{
 		VALUES (uuidv7(), $1, 'Checkout', 'https://acme.test/checkout', 60, 10)`,
 	`INSERT INTO schedule (monitor_id, tenant_id, every, due_at)
 		SELECT id, $1, interval '1 minute', now() FROM monitors WHERE tenant_id = $1`,
-	`INSERT INTO check_results (tenant_id, monitor_id, started_at, up)
-		SELECT $1, id, now() - n * interval '1 minute', true
+	`INSERT INTO check_results (tenant_id, monitor_id, started_at, due_at, up)
+		SELECT $1, id, now() - n * interval '1 minute', now() - n * interval '1 minute', true
 		FROM monitors, generate_series(1, 1001) AS n WHERE tenant_id = $1`,
 	`INSERT INTO idempotency_keys (tenant_id, key, fingerprint) VALUES ($1, 'k1', '\x00')`,
 	`INSERT INTO standings (tenant_id, suspended, changed_at) VALUES ($1, false, now())`,

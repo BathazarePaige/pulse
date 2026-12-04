@@ -15,10 +15,11 @@ var Retention = retention.Policy{
 	Rules: []retention.Rule{
 		{Table: "idempotency_keys", Column: "created_at", Keep: idempotency.Keep + time.Hour,
 			Why: "a request we answered: the day the API promises, and an hour more"},
+		{Table: "check_results", Column: "due_at", Keep: 7 * retention.Day, Whole: true,
+			Why: "a check, row by row: the week the product reads, and the long history is in analytics"},
 		retention.Handled,
 	},
 	Kept: map[string]string{
-		"check_results": "every check: they move to ClickHouse next, and go a month at a time",
-		"outbox":        "the sweeper clears it every minute",
+		"outbox": "the sweeper clears it every minute",
 	},
 }

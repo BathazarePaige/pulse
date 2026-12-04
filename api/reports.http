@@ -1,0 +1,56 @@
+@gateway = http://localhost:8080
+
+### Ada logs in to Acme
+# @name ada
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "ada@acme.test", "password": "correct-horse-battery", "organization": "acme" }
+
+### Acme's monitors
+# @name acmeMonitors
+GET {{gateway}}/v1/monitors
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The shop's last week, a point a day
+# @name shopWeek
+GET {{gateway}}/v1/monitors/{{acmeMonitors.response.body.monitors[0].id}}/report
+Cookie: {{ada.response.headers.set-cookie}}
+
+### The shop's latest checks, from Postgres
+# @name shopChecks
+GET {{gateway}}/v1/monitors/{{acmeMonitors.response.body.monitors[0].id}}/checks?limit=3
+Cookie: {{ada.response.headers.set-cookie}}
+
+### Hedy logs in to Globex
+# @name hedy
+POST {{gateway}}/v1/login
+Content-Type: application/json
+
+{ "email": "hedy@globex.test", "password": "correct-horse-battery", "organization": "globex" }
+
+### Hedy asks for Acme's shop
+# @name hedyShop
+GET {{gateway}}/v1/monitors/{{acmeMonitors.response.body.monitors[0].id}}/report
+Cookie: {{hedy.response.headers.set-cookie}}
+
+### Globex picks Starter, while it's still a trial
+# @name globexStarter
+PUT {{gateway}}/v1/subscription/price
+Cookie: {{hedy.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "price": "starter-monthly-2026" }
+
+### Globex since June
+# @name globexJune
+GET {{gateway}}/v1/report?from=2026-06-01T00:00:00Z
+Cookie: {{hedy.response.headers.set-cookie}}
+
+### A key for Acme's status dashboard
+# @name dashboard
+POST {{gateway}}/v1/api-keys
+Cookie: {{ada.response.headers.set-cookie}}
+Content-Type: application/json
+
+{ "name": "status dashboard", "scopes": ["monitors:read"] }

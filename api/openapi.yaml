@@ -41,6 +41,10 @@ tags:
     description: The addresses Pulse watches for you.
   - name: checks
     description: Every visit Pulse made to an address, and what it found.
+  - name: reports
+    description: |
+      What your checks add up to: uptime, how many, and how fast, over a
+      range, a point per hour or per day. Your plan says how far back.
   - name: audit
     description: |
       Who did what in your organization, when, and from where. Every entry
@@ -309,6 +313,66 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /v1/monitors/{monitor_id}/report:
+    parameters:
+      - $ref: "#/components/parameters/monitorId"
+    get:
+      operationId: getMonitorReport
+      summary: A monitor's uptime and latency over a range
+      description: |
+        Needs the permission monitors:read. From the start of the bucket that
+        holds from, the last seven days unless you say. A range that starts
+        before your plan's history is refused with a 402 that says how far
+        back it looks.
+      tags: [reports]
+      parameters:
+        - $ref: "#/components/parameters/from"
+        - $ref: "#/components/parameters/to"
+        - $ref: "#/components/parameters/bucket"
+      responses:
+        "200":
+          description: The report.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/report:
+    get:
+      operationId: getReport
+      summary: Your organization's uptime and latency over a range
+      description: |
+        Every monitor of your organization: the range in all, per bucket, and
+        per monitor. Needs monitors:read, and looks back as far as your plan does.
+      tags: [reports]
+      parameters:
+        - $ref: "#/components/parameters/from"
+        - $ref: "#/components/parameters/to"
+        - $ref: "#/components/parameters/bucket"
+      responses:
+        "200":
+          description: The report.
+          headers:
+            RateLimit-Policy: { $ref: "#/components/headers/RateLimitPolicy" }
+            RateLimit: { $ref: "#/components/headers/RateLimit" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
   /v1/audit/entries:
     get:
       operationId: listAuditEntries
@@ -418,6 +482,14 @@ components:
         type: boolean
 
   parameters:
+    bucket:
+      name: bucket
+      in: query
+      description: How much time each point covers. Days start at midnight UTC.
+      schema:
+        type: string
+        enum: [hour, day]
+        default: day
     from:
       name: from
       in: query
@@ -470,6 +542,62 @@ components:
         maxLength: 64
 
   schemas:
+    Report:
+      type: object
+      required: [from, to, bucket, total, points, monitors]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        bucket:
+          type: string
+          enum: [hour, day]
+        total:
+          $ref: "#/components/schemas/Stats"
+        points:
+          description: A point for every bucket that had checks, in order.
+          type: array
+          items:
+            $ref: "#/components/schemas/Point"
+        monitors:
+          description: The whole range, for each monitor.
+          type: array
+          items:
+            $ref: "#/components/schemas/MonitorStats"
+    Stats:
+      description: |
+        What a range of checks adds up to. Latency is of the checks that were
+        up, in milliseconds, within 1% of the exact percentile.
+      type: object
+      required: [checks, up, uptime, p50_ms, p95_ms, p99_ms]
+      properties:
+        checks: { type: integer, format: int64 }
+        up: { type: integer, format: int64 }
+        uptime: { type: number, description: "A percentage, like 99.95." }
+        p50_ms: { type: number }
+        p95_ms: { type: number }
+        p99_ms: { type: number }
+    Point:
+      type: object
+      required: [at, stats]
+      properties:
+        at:
+          type: string
+          format: date-time
+        stats:
+          $ref: "#/components/schemas/Stats"
+    MonitorStats:
+      type: object
+      required: [monitor_id, stats]
+      properties:
+        monitor_id:
+          type: string
+          format: uuid
+        stats:
+          $ref: "#/components/schemas/Stats"
     AuditEntry:
       type: object
       required: [seq, id, time, service, action, actor, target]

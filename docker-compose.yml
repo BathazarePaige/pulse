@@ -95,6 +95,7 @@ services:
       - "9000:9000"
     volumes:
       - ./deploy/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./deploy/clickhouse/analytics.sql:/docker-entrypoint-initdb.d/analytics.sql:ro
     ulimits:
       nofile: 262144
     # This laptop has 16 GB. ClickHouse reads the limit and keeps under it.

@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/dev-marker/pulse/gen/pulse/analytics/v1/analyticsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/audit/v1/auditv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
@@ -41,7 +42,8 @@ func main() {
 func run() error {
 	cfg, err := config.Load("gateway", ":8080", os.Getenv,
 		config.Identity, config.Monitor, config.Billing, config.Signing, config.Entitlements,
-		config.Metering, config.Notify, config.Audit, config.Redis, config.NATS, config.Files, config.Links)
+		config.Metering, config.Notify, config.Audit, config.Analytics, config.Redis, config.NATS,
+		config.Files, config.Links)
 	if err != nil {
 		return err
 	}
@@ -63,6 +65,7 @@ func run() error {
 	keys := rpc.NewClient(identityv1connect.NewAPIKeyServiceClient, cfg.IdentityURL, log)
 	life := rpc.NewClient(identityv1connect.NewLifecycleServiceClient, cfg.IdentityURL, log)
 	trails := rpc.NewClient(auditv1connect.NewAuditServiceClient, cfg.AuditURL, log)
+	reports := rpc.NewClient(analyticsv1connect.NewAnalyticsServiceClient, cfg.AnalyticsURL, log)
 	exports := rpc.NewClient(identityv1connect.NewExportServiceClient, cfg.IdentityURL, log)
 
 	// Customers' copies are read from the file store, through links signed with this key.
@@ -104,7 +107,7 @@ func run() error {
 	api := gateway.New(log, tokens, gateway.Clients{
 		Auth: auth, Members: members, Roles: roles, SSO: sso, Keys: keys, Monitors: monitors,
 		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
-		Lifecycle: life, Audit: trails, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
+		Lifecycle: life, Audit: trails, Reports: reports, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
 		Exports: exports, Files: copies, LinkKey: linkKey,
 	}, cfg.Env == "prod").Behind(cfg.TrustedProxies)
 	srv.Handle("/v1/", api.Handler())

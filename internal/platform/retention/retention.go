@@ -18,6 +18,7 @@ type Rule struct {
 	Column string        // the time that dates a row
 	Keep   time.Duration // how long after that time it's kept
 	Why    string        // the reason, the way we'd tell a customer
+	Whole  bool          // partitioned by day on Column: old days are dropped whole
 }
 
 // A Policy is every rule of one service, and what it keeps on purpose,
@@ -67,6 +68,15 @@ func Prune(ctx context.Context, db *pgxpool.Pool, p Policy) (map[string]int64, b
 	defer conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock(hashtext('retention'))")
 	removed := map[string]int64{}
 	for _, r := range p.Rules {
+		if r.Whole {
+			var n int64
+			err := conn.QueryRow(ctx, "SELECT rotate_partitions($1, $2)", r.Table, r.Keep).Scan(&n)
+			removed[r.Table] += n
+			if err != nil {
+				return removed, true, fmt.Errorf("retention: %s: %w", r.Table, err)
+			}
+			continue
+		}
 		for {
 			var n int64
 			err := conn.QueryRow(ctx, "SELECT prune($1, $2, $3)", r.Table, r.Keep, Batch).Scan(&n)

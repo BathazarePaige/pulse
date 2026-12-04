@@ -29,7 +29,8 @@ const (
 	Members             = "pulse.identity.member.>" // all three
 	MonitorDown         = "pulse.monitor.monitor.down"
 	MonitorUp           = "pulse.monitor.monitor.up"
-	MonitorAlerts       = "pulse.monitor.monitor.>" // both
+	MonitorAlerts       = "pulse.monitor.monitor.>"       // both
+	ChecksRecorded      = "pulse.monitor.checks.recorded" // checks of every tenant, in batches
 
 	SubscriptionCreated  = "pulse.billing.subscription.created"
 	SubscriptionChanged  = "pulse.billing.subscription.changed"
@@ -209,6 +210,13 @@ func decode(data []byte) (Event, error) {
 		ID: id, Type: env.GetType(), Tenant: tenant,
 		Time: env.GetTime().AsTime(), Payload: env.GetPayload(),
 	}, nil
+}
+
+// Publish sends an event that isn't in an outbox, because what it carries is
+// stored already, in a table that is its own outbox: monitor's checks. The
+// table keeps the caller's place, and only moves it once this returns nil.
+func (b *Bus) Publish(ctx context.Context, e Event) error {
+	return b.publish(ctx, e)
 }
 
 // publish sends one event to the stream, and waits until JetStream has stored

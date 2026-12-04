@@ -71,8 +71,10 @@ func deleteBatch(ctx context.Context, db *pgxpool.Pool, org uuid.UUID, table, co
 	var n int64
 	err := tenant.InTx(tenant.With(ctx, org), db, func(tx pgx.Tx) error {
 		t, c := pgx.Identifier{table}.Sanitize(), pgx.Identifier{column}.Sanitize()
-		del := fmt.Sprintf("DELETE FROM %s WHERE ctid IN (SELECT ctid FROM %s WHERE %s = $1 LIMIT %d)",
-			t, t, c, Batch)
+		// A row's place, ctid, is only unique inside one table, and a partitioned
+		// table is many: tableoid says which.
+		del := fmt.Sprintf("DELETE FROM %s WHERE (tableoid, ctid) IN "+
+			"(SELECT tableoid, ctid FROM %s WHERE %s = $1 LIMIT %d)", t, t, c, Batch)
 		tag, err := tx.Exec(ctx, del, org)
 		n = tag.RowsAffected()
 		return err

@@ -92,6 +92,7 @@ var (
 	EraseEntitlements = Step{"entitlements.Erase", "entitlements"}
 	EraseMetering     = Step{"metering.Erase", "metering"}
 	EraseAudit        = Step{"audit.Erase", "audit"}
+	EraseAnalytics    = Step{"analytics.Erase", "analytics"}
 
 	Erased = Step{"identity.Erased", Queue}
 )
@@ -100,7 +101,7 @@ var (
 var (
 	KeyHolders = []Step{DestroyIdentityKeys, DestroyNotifyKeys}
 	Erasers    = []Step{EraseIdentity, EraseNotify, EraseMonitor, EraseBilling,
-		EraseEntitlements, EraseMetering, EraseAudit}
+		EraseEntitlements, EraseMetering, EraseAudit, EraseAnalytics}
 )
 
 // Removed is what one step of an erasure did: the rows it deleted, by
@@ -127,6 +128,7 @@ var (
 	ExportEntitlements = Step{"entitlements.Export", "entitlements"}
 	ExportMetering     = Step{"metering.Export", "metering"}
 	ExportAudit        = Step{"audit.Export", "audit"}
+	ExportAnalytics    = Step{"analytics.Export", "analytics"}
 
 	StartExport  = Step{"identity.StartExport", Queue}
 	PackExport   = Step{"identity.PackExport", Queue}
@@ -137,7 +139,7 @@ var (
 
 // Exporters write every service's part of the copy, all at once.
 var Exporters = []Step{ExportIdentity, ExportNotify, ExportMonitor, ExportBilling,
-	ExportEntitlements, ExportMetering, ExportAudit}
+	ExportEntitlements, ExportMetering, ExportAudit, ExportAnalytics}
 
 // An Export is what every step of one export is given.
 type Export struct {

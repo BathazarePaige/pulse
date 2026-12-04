@@ -29,3 +29,28 @@ message MonitorUp {
   // When it went down: the first check that failed.
   google.protobuf.Timestamp down_since = 4;
 }
+
+// CheckBatch is a run of checks of every tenant, in the order of their IDs,
+// on pulse.monitor.checks.recorded. The envelope's ID is the ID of the batch's
+// last check, so a batch sent again is the same batch, with the same ID.
+message CheckBatch {
+  // Which shipment it belongs to: live, or history.
+  string shipment = 1;
+  repeated CheckResult checks = 2;
+}
+
+// CheckResult is one check, as analytics stores it. Times are in microseconds.
+message CheckResult {
+  string id = 1;
+  string tenant_id = 2;
+  string monitor_id = 3;
+  google.protobuf.Timestamp started_at = 4;
+  bool up = 5;
+  int32 status_code = 6;
+  string error = 7;
+  int32 dns_us = 8;
+  int32 connect_us = 9;
+  int32 tls_us = 10;
+  int32 first_byte_us = 11;
+  int32 total_us = 12;
+}

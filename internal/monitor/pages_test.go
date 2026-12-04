@@ -16,8 +16,9 @@ func addChecks(t *testing.T, h *Handler, ctx context.Context, monitorID string, 
 	t.Helper()
 	err := tenant.InTx(ctx, h.store.db, func(tx pgx.Tx) error {
 		org, _ := tenant.From(ctx)
-		_, err := tx.Exec(ctx, `INSERT INTO check_results (tenant_id, monitor_id, started_at, up)
-			SELECT $1, $2, now(), true FROM generate_series(1, $3)`, org, monitorID, n)
+		_, err := tx.Exec(ctx, `INSERT INTO check_results (tenant_id, monitor_id, started_at, due_at, up)
+			SELECT $1, $2, now(), now() - n * interval '1 millisecond', true
+			FROM generate_series(1, $3) AS n`, org, monitorID, n)
 		return err
 	})
 	if err != nil {

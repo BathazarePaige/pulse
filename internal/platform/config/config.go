@@ -25,6 +25,7 @@ type Config struct {
 	MeteringURL     string
 	NotifyURL       string
 	AuditURL        string
+	AnalyticsURL    string
 	ClickHouseURL   string // the analytics store, as the service's own user
 	ClickHouseOwner string // the same store, as the user that owns the tables
 	SigningKey      string // the gateway's private key, for internal tokens
@@ -91,6 +92,7 @@ const (
 	Keys         // a keys database, and the keeper's root keys
 	Files        // the file store
 	Links        // the key that signs download links
+	Analytics    // the analytics service: reports on checks
 )
 
 // Load reads one service's config through getenv. On a laptop everything has a default,
@@ -128,6 +130,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	c.MeteringURL = getenv("METERING_URL")
 	c.NotifyURL = getenv("NOTIFY_URL")
 	c.AuditURL = getenv("AUDIT_URL")
+	c.AnalyticsURL = getenv("ANALYTICS_URL")
 	c.AuditKey = getenv("AUDIT_SIGNING_KEY")
 	c.KeysURL = getenv("KEYS_DATABASE_URL")
 	c.RootKeys = getenv("ROOT_KEYS")
@@ -242,6 +245,7 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		c.MeteringURL = or(c.MeteringURL, "http://localhost:8085")
 		c.NotifyURL = or(c.NotifyURL, "http://localhost:8086")
 		c.AuditURL = or(c.AuditURL, "http://localhost:8087")
+		c.AnalyticsURL = or(c.AnalyticsURL, "http://localhost:8088")
 		c.KeysURL = or(c.KeysURL, devURL(service+"_keys", "app"))
 		// A root key for laptops only. It's in the source code, so it protects nothing.
 		c.RootKeys = or(c.RootKeys, "r1:YSByb290IGtleSBmb3IgbGFwdG9wcywgbm90IHByb2Q=")
@@ -249,9 +253,15 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		// that's in the source code: like the root key, it protects nothing.
 		c.FilesDir = or(c.FilesDir, "tmp/files")
 		c.LinkKey = or(c.LinkKey, "YSBsaW5rIGtleSBmb3IgbGFwdG9wcywgbm90IHByb2Q=")
-		// The service logs in as its own user, and migrations as pulse, which owns the tables.
-		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/pulse")
-		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/pulse")
+		// The service logs in as its own user, and migrations as pulse, which
+		// owns the tables. Each service has a database of its own, named after
+		// it, except metering, which came first and has pulse.
+		store := service
+		if service == "metering" {
+			store = "pulse"
+		}
+		c.ClickHouseURL = or(c.ClickHouseURL, "clickhouse://"+service+":"+service+"@localhost:9000/"+store)
+		c.ClickHouseOwner = or(c.ClickHouseOwner, "clickhouse://pulse:pulse@localhost:9000/"+store)
 		c.JWKSURL = or(c.JWKSURL, "http://localhost:8080/.well-known/jwks.json")
 		c.RedisURL = or(c.RedisURL, "redis://localhost:6379")
 		c.NATSURL = or(c.NATSURL, "nats://localhost:4222")
@@ -290,6 +300,9 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		}
 		if c.AuditURL == "" && slices.Contains(needs, Audit) {
 			errs = append(errs, errors.New("AUDIT_URL is required in prod"))
+		}
+		if c.AnalyticsURL == "" && slices.Contains(needs, Analytics) {
+			errs = append(errs, errors.New("ANALYTICS_URL is required in prod"))
 		}
 		if c.AuditKey == "" && slices.Contains(needs, AuditSigning) {
 			errs = append(errs, errors.New("AUDIT_SIGNING_KEY is required in prod"))

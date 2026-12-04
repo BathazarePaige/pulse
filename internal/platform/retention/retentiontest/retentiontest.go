@@ -51,6 +51,9 @@ func Indexed(t testing.TB, db *pgxpool.Pool, p retention.Policy) {
 		SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
 		WHERE i.indrelid = $1::regclass AND a.attname = $2 AND i.indisvalid)`
 	for _, r := range p.Rules {
+		if r.Whole {
+			continue // a partition is found by its bounds, not by an index
+		}
 		var ok bool
 		if err := db.QueryRow(t.Context(), lead, r.Table, r.Column).Scan(&ok); err != nil {
 			t.Fatal(err)

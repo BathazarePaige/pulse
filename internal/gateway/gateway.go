@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/dev-marker/pulse/api"
+	"github.com/dev-marker/pulse/gen/pulse/analytics/v1/analyticsv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/audit/v1/auditv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/billing/v1/billingv1connect"
 	"github.com/dev-marker/pulse/gen/pulse/entitlements/v1/entitlementsv1connect"
@@ -50,6 +51,8 @@ type API struct {
 	life   identityv1connect.LifecycleServiceClient
 	audit  auditv1connect.AuditServiceClient // who did what, for the organization to read
 	secure bool                              // cookies are for HTTPS only: everywhere but on a laptop
+	// what an organization's checks add up to
+	reports analyticsv1connect.AnalyticsServiceClient
 	// customers' copies of their data: who asks for one, the files, and the key that signs their links
 	exports identityv1connect.ExportServiceClient
 	files   files.Store
@@ -82,6 +85,8 @@ type Clients struct {
 	LinkKey       []byte                                // what signs the links to them
 	Limits        ratelimit.Limiter                     // every caller's bucket: none, and nobody is limited
 	Allowed       *entitled.Client                      // what each organization's plan allows
+	// reports on every organization's checks
+	Reports analyticsv1connect.AnalyticsServiceClient
 }
 
 // New returns the API. It signs internal tokens with tokens, and calls the
@@ -92,7 +97,7 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 		keys: c.Keys, monitors: c.Monitors, billing: c.Billing, plans: c.Plans, usage: c.Usage,
 		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, audit: c.Audit,
 		exports: c.Exports, files: c.Files, linkKey: c.LinkKey, secure: secure,
-		limits: c.Limits, allowed: c.Allowed,
+		limits: c.Limits, allowed: c.Allowed, reports: c.Reports,
 	}
 }
 

@@ -39,6 +39,78 @@ func (e MonitorStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReportBucket.
+const (
+	ReportBucketDay  ReportBucket = "day"
+	ReportBucketHour ReportBucket = "hour"
+)
+
+// Valid indicates whether the value is a known member of the ReportBucket enum.
+func (e ReportBucket) Valid() bool {
+	switch e {
+	case ReportBucketDay:
+		return true
+	case ReportBucketHour:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Bucket.
+const (
+	BucketDay  Bucket = "day"
+	BucketHour Bucket = "hour"
+)
+
+// Valid indicates whether the value is a known member of the Bucket enum.
+func (e Bucket) Valid() bool {
+	switch e {
+	case BucketDay:
+		return true
+	case BucketHour:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMonitorReportParamsBucket.
+const (
+	GetMonitorReportParamsBucketDay  GetMonitorReportParamsBucket = "day"
+	GetMonitorReportParamsBucketHour GetMonitorReportParamsBucket = "hour"
+)
+
+// Valid indicates whether the value is a known member of the GetMonitorReportParamsBucket enum.
+func (e GetMonitorReportParamsBucket) Valid() bool {
+	switch e {
+	case GetMonitorReportParamsBucketDay:
+		return true
+	case GetMonitorReportParamsBucketHour:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetReportParamsBucket.
+const (
+	GetReportParamsBucketDay  GetReportParamsBucket = "day"
+	GetReportParamsBucketHour GetReportParamsBucket = "hour"
+)
+
+// Valid indicates whether the value is a known member of the GetReportParamsBucket enum.
+func (e GetReportParamsBucket) Valid() bool {
+	switch e {
+	case GetReportParamsBucketDay:
+		return true
+	case GetReportParamsBucketHour:
+		return true
+	default:
+		return false
+	}
+}
+
 // AuditChange defines model for AuditChange.
 type AuditChange struct {
 	After  string `json:"after"`
@@ -178,6 +250,15 @@ type MonitorPage struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// MonitorStats defines model for MonitorStats.
+type MonitorStats struct {
+	MonitorId uuid.UUID `json:"monitor_id"`
+
+	// Stats What a range of checks adds up to. Latency is of the checks that were
+	// up, in milliseconds, within 1% of the exact percentile.
+	Stats Stats `json:"stats"`
+}
+
 // NewMonitor defines model for NewMonitor.
 type NewMonitor struct {
 	// ExpectedStatus The status code that counts as up. Zero, or left out, means any 2xx.
@@ -194,6 +275,15 @@ type NewMonitor struct {
 
 	// Url Example: https://shop.acme.test/health
 	Url string `json:"url"`
+}
+
+// Point defines model for Point.
+type Point struct {
+	At time.Time `json:"at"`
+
+	// Stats What a range of checks adds up to. Latency is of the checks that were
+	// up, in milliseconds, within 1% of the exact percentile.
+	Stats Stats `json:"stats"`
 }
 
 // Problem What went wrong, as RFC 9457 describes it.
@@ -234,6 +324,39 @@ type Problem struct {
 	Upgrade *string `json:"upgrade,omitempty"`
 }
 
+// Report defines model for Report.
+type Report struct {
+	Bucket ReportBucket `json:"bucket"`
+	From   time.Time    `json:"from"`
+
+	// Monitors The whole range, for each monitor.
+	Monitors []MonitorStats `json:"monitors"`
+
+	// Points A point for every bucket that had checks, in order.
+	Points []Point   `json:"points"`
+	To     time.Time `json:"to"`
+
+	// Total What a range of checks adds up to. Latency is of the checks that were
+	// up, in milliseconds, within 1% of the exact percentile.
+	Total Stats `json:"total"`
+}
+
+// ReportBucket defines model for Report.Bucket.
+type ReportBucket string
+
+// Stats What a range of checks adds up to. Latency is of the checks that were
+// up, in milliseconds, within 1% of the exact percentile.
+type Stats struct {
+	Checks int64   `json:"checks"`
+	P50Ms  float64 `json:"p50_ms"`
+	P95Ms  float64 `json:"p95_ms"`
+	P99Ms  float64 `json:"p99_ms"`
+	Up     int64   `json:"up"`
+
+	// Uptime A percentage, like 99.95.
+	Uptime float64 `json:"uptime"`
+}
+
 // Timings Where the time went, in milliseconds.
 type Timings struct {
 	Connect   float64 `json:"connect"`
@@ -242,6 +365,9 @@ type Timings struct {
 	Tls       float64 `json:"tls"`
 	Total     float64 `json:"total"`
 }
+
+// Bucket defines model for bucket.
+type Bucket string
 
 // Cursor defines model for cursor.
 type Cursor = string
@@ -344,6 +470,36 @@ type ListChecksParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetMonitorReportParams defines parameters for GetMonitorReport.
+type GetMonitorReportParams struct {
+	// From Only what happened at this time or later.
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only what happened before this time.
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+
+	// Bucket How much time each point covers. Days start at midnight UTC.
+	Bucket *GetMonitorReportParamsBucket `form:"bucket,omitempty" json:"bucket,omitempty"`
+}
+
+// GetMonitorReportParamsBucket defines parameters for GetMonitorReport.
+type GetMonitorReportParamsBucket string
+
+// GetReportParams defines parameters for GetReport.
+type GetReportParams struct {
+	// From Only what happened at this time or later.
+	From *From `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only what happened before this time.
+	To *To `form:"to,omitempty" json:"to,omitempty"`
+
+	// Bucket How much time each point covers. Days start at midnight UTC.
+	Bucket *GetReportParamsBucket `form:"bucket,omitempty" json:"bucket,omitempty"`
+}
+
+// GetReportParamsBucket defines parameters for GetReport.
+type GetReportParamsBucket string
+
 // CreateMonitorJSONRequestBody defines body for CreateMonitor for application/json ContentType.
 type CreateMonitorJSONRequestBody = NewMonitor
 
@@ -392,9 +548,15 @@ type ServerInterface interface {
 	// PauseMonitor Stop checking for now
 	// (POST /v1/monitors/{monitor_id}/pause)
 	PauseMonitor(w http.ResponseWriter, r *http.Request, monitorId MonitorId)
+	// GetMonitorReport A monitor's uptime and latency over a range
+	// (GET /v1/monitors/{monitor_id}/report)
+	GetMonitorReport(w http.ResponseWriter, r *http.Request, monitorId MonitorId, params GetMonitorReportParams)
 	// ResumeMonitor Start checking again
 	// (POST /v1/monitors/{monitor_id}/resume)
 	ResumeMonitor(w http.ResponseWriter, r *http.Request, monitorId MonitorId)
+	// GetReport Your organization's uptime and latency over a range
+	// (GET /v1/report)
+	GetReport(w http.ResponseWriter, r *http.Request, params GetReportParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -861,6 +1023,74 @@ func (siw *ServerInterfaceWrapper) PauseMonitor(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetMonitorReport operation middleware
+func (siw *ServerInterfaceWrapper) GetMonitorReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "monitor_id" -------------
+	var monitorId MonitorId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "monitor_id", r.PathValue("monitor_id"), &monitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "monitor_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMonitorReportParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bucket" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bucket", r.URL.Query(), &params.Bucket, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bucket"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bucket", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMonitorReport(w, r, monitorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResumeMonitor operation middleware
 func (siw *ServerInterfaceWrapper) ResumeMonitor(w http.ResponseWriter, r *http.Request) {
 
@@ -878,6 +1108,65 @@ func (siw *ServerInterfaceWrapper) ResumeMonitor(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResumeMonitor(w, r, monitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReport operation middleware
+func (siw *ServerInterfaceWrapper) GetReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetReportParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bucket" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bucket", r.URL.Query(), &params.Bucket, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bucket"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bucket", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReport(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1017,6 +1306,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/monitors/{monitor_id}/resume", wrapper.ResumeMonitor)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/monitors/{monitor_id}/checks", wrapper.ListChecks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/monitors/{monitor_id}/checks", wrapper.RunCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/monitors/{monitor_id}/report", wrapper.GetMonitorReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/report", wrapper.GetReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/audit/entries", wrapper.ListAuditEntries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/audit/export", wrapper.ExportAuditTrail)
 
@@ -2912,6 +3203,162 @@ func (response PauseMonitor429ApplicationProblemPlusJSONResponse) VisitPauseMoni
 	return err
 }
 
+type GetMonitorReportRequestObject struct {
+	MonitorId MonitorId `json:"monitor_id"`
+	Params    GetMonitorReportParams
+}
+
+type GetMonitorReportResponseObject interface {
+	VisitGetMonitorReportResponse(w http.ResponseWriter) error
+}
+
+type GetMonitorReport200ResponseHeaders struct {
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+type GetMonitorReport200JSONResponse struct {
+	Body    Report
+	Headers GetMonitorReport200ResponseHeaders
+}
+
+func (response GetMonitorReport200JSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMonitorReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetMonitorReport400ApplicationProblemPlusJSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMonitorReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMonitorReport401ApplicationProblemPlusJSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMonitorReport402ApplicationProblemPlusJSONResponse struct {
+	PaymentRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response GetMonitorReport402ApplicationProblemPlusJSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PaymentRequiredApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMonitorReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetMonitorReport403ApplicationProblemPlusJSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMonitorReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetMonitorReport429ApplicationProblemPlusJSONResponse) VisitGetMonitorReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResumeMonitorRequestObject struct {
 	MonitorId MonitorId `json:"monitor_id"`
 }
@@ -3083,6 +3530,161 @@ func (response ResumeMonitor429ApplicationProblemPlusJSONResponse) VisitResumeMo
 	return err
 }
 
+type GetReportRequestObject struct {
+	Params GetReportParams
+}
+
+type GetReportResponseObject interface {
+	VisitGetReportResponse(w http.ResponseWriter) error
+}
+
+type GetReport200ResponseHeaders struct {
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+type GetReport200JSONResponse struct {
+	Body    Report
+	Headers GetReport200ResponseHeaders
+}
+
+func (response GetReport200JSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport400ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport401ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport402ApplicationProblemPlusJSONResponse struct {
+	PaymentRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport402ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PaymentRequiredApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport403ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport429ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAuditEntries List your organization's audit trail, newest first
@@ -3120,9 +3722,15 @@ type StrictServerInterface interface {
 	// PauseMonitor Stop checking for now
 	// (POST /v1/monitors/{monitor_id}/pause)
 	PauseMonitor(ctx context.Context, request PauseMonitorRequestObject) (PauseMonitorResponseObject, error)
+	// GetMonitorReport A monitor's uptime and latency over a range
+	// (GET /v1/monitors/{monitor_id}/report)
+	GetMonitorReport(ctx context.Context, request GetMonitorReportRequestObject) (GetMonitorReportResponseObject, error)
 	// ResumeMonitor Start checking again
 	// (POST /v1/monitors/{monitor_id}/resume)
 	ResumeMonitor(ctx context.Context, request ResumeMonitorRequestObject) (ResumeMonitorResponseObject, error)
+	// GetReport Your organization's uptime and latency over a range
+	// (GET /v1/report)
+	GetReport(ctx context.Context, request GetReportRequestObject) (GetReportResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3475,6 +4083,33 @@ func (sh *strictHandler) PauseMonitor(w http.ResponseWriter, r *http.Request, mo
 	}
 }
 
+// GetMonitorReport operation middleware
+func (sh *strictHandler) GetMonitorReport(w http.ResponseWriter, r *http.Request, monitorId MonitorId, params GetMonitorReportParams) {
+	var request GetMonitorReportRequestObject
+
+	request.MonitorId = monitorId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMonitorReport(ctx, request.(GetMonitorReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMonitorReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMonitorReportResponseObject); ok {
+		if err := validResponse.VisitGetMonitorReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResumeMonitor operation middleware
 func (sh *strictHandler) ResumeMonitor(w http.ResponseWriter, r *http.Request, monitorId MonitorId) {
 	var request ResumeMonitorRequestObject
@@ -3494,6 +4129,32 @@ func (sh *strictHandler) ResumeMonitor(w http.ResponseWriter, r *http.Request, m
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResumeMonitorResponseObject); ok {
 		if err := validResponse.VisitResumeMonitorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReport operation middleware
+func (sh *strictHandler) GetReport(w http.ResponseWriter, r *http.Request, params GetReportParams) {
+	var request GetReportRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetReport(ctx, request.(GetReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReportResponseObject); ok {
+		if err := validResponse.VisitGetReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

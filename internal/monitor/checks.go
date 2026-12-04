@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -46,8 +47,11 @@ func (s *Store) Record(
 		if err != nil {
 			return err
 		}
+		// A check run by hand is due the moment it starts: the table is
+		// partitioned by due_at, so every row needs one.
+		turn := cmp.Or(due, &res.StartedAt)
 		row, err := q.AddCheckResult(ctx, db.AddCheckResultParams{
-			TenantID: org, MonitorID: monitorID, DueAt: due, StartedAt: res.StartedAt, Up: res.Up,
+			TenantID: org, MonitorID: monitorID, DueAt: turn, StartedAt: res.StartedAt, Up: res.Up,
 			StatusCode: int32(res.StatusCode), Error: res.Error, RemoteAddress: res.RemoteAddr,
 			DnsUs: micros(res.DNS), ConnectUs: micros(res.Connect), TlsUs: micros(res.TLS),
 			FirstByteUs: micros(res.FirstByte), TotalUs: micros(res.Total), Method: res.Method,
