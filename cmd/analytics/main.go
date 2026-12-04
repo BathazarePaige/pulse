@@ -65,7 +65,8 @@ func run() error {
 	}
 	defer bus.Close()
 
-	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
+		server.Drain(cfg.ShutdownDelay))
 	srv.AddCheck("clickhouse", conn.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	store := analytics.NewStore(conn, log)

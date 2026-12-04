@@ -1,0 +1,141 @@
+# Every service in values.yaml becomes a Deployment, its pods, and a Service.
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  {{- if not $svc.autoscale }}
+  replicas: {{ $svc.copies }}
+  {{- end }}
+  # A new copy starts and stays ready before an old one is asked to stop.
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  minReadySeconds: 5
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        # New settings make new pods, so every copy reads them.
+        checksum/settings: {{ include (print $.Template.BasePath "/settings.yaml") $ | sha256sum }}
+    spec:
+      # Longer than the drain and the grace together.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $name }}
+          image: {{ $.Values.image.repository }}:{{ required "image.tag is the release" $.Values.image.tag }}
+          command: [{{ $svc.command | default $name }}]
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          env:
+            - name: HTTP_ADDR
+              value: ":{{ $svc.port }}"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SHUTDOWN_DELAY
+              value: 5s
+            # Profiles on the pod's own loopback, for a port-forward only.
+            - name: DEBUG_ADDR
+              value: 127.0.0.1:6060
+            # Go collects harder as it nears this, and stays under the limit.
+            - name: GOMEMLIMIT
+              value: {{ div (mul ($svc.memory | default 256) 9) 10 }}MiB
+          envFrom:
+            - configMapRef:
+                name: pulse-settings
+            - secretRef:
+                name: pulse-secrets
+            - secretRef:
+                name: pulse-{{ $name }}
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 1
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: {{ $svc.cpu | default "50m" }}
+              memory: 64Mi
+            limits:
+              memory: {{ $svc.memory | default 256 }}Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  # Headless: the name answers with every ready copy, and callers take turns.
+  clusterIP: None
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+{{- if $svc.nodePort }}
+---
+# The way in from outside: a port on the node. Production puts an ingress here, with TLS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-public
+spec:
+  type: NodePort
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      nodePort: {{ $svc.nodePort }}
+{{- end }}
+{{- if gt (int $svc.copies) 1 }}
+---
+# When a node is drained, its copies leave one at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+{{- end }}
+{{- end }}

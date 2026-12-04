@@ -1,0 +1,33 @@
+# The image every service runs. The tag is the release, and a new tag is a new
+# rollout, so it's never latest: helm upgrade --set image.tag=v2.
+image:
+  repository: pulse
+  tag: ""
+
+# How the services run: prod, unless a values file for a laptop says dev.
+env: prod
+
+# Every service: its port, how many copies, and its pool of Postgres connections.
+services:
+  gateway: { port: 8080, copies: 2, pool: 0, nodePort: 30080, cpu: 400m }
+  identity: { port: 8081, copies: 2, pool: 6, keys: 2, memory: 768, cpu: 200m }
+  monitor: { port: 8082, copies: 2, pool: 8, cpu: 200m, autoscale: { max: 3, cpu: 70 } }
+  prober: { port: 8092, copies: 2, pool: 4, database: monitor }
+  billing: { port: 8083, copies: 2, pool: 3 }
+  entitlements: { port: 8084, copies: 2, pool: 4 }
+  metering: { port: 8085, copies: 1, pool: 3 }
+  notify: { port: 8086, copies: 2, pool: 3, keys: 2 }
+  audit: { port: 8087, copies: 2, pool: 3 }
+  analytics: { port: 8088, copies: 2, pool: 0 }
+  admin: { port: 8089, copies: 2, pool: 2 }
+  payfake: { port: 8090, copies: 1, pool: 0 }
+
+# Postgres allows 200 connections. Twenty are kept for migrations, psql and the superuser.
+postgres:
+  connections: 180
+
+# What isn't secret, the same for every service.
+settings: {}
+
+# Where the stores are. Outside the cluster, and the chart only knows their names.
+stores: {}

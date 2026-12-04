@@ -1,0 +1,44 @@
+# What every service reads: the settings in a ConfigMap, the secrets in a Secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pulse-settings
+data:
+  PULSE_ENV: {{ .Values.env | quote }}
+  # Services find each other by name: http://identity:8081.
+  {{- range $name, $svc := .Values.services }}
+  {{ upper $name }}_URL: http://{{ $name }}:{{ $svc.port }}
+  {{- end }}
+  {{- range $key, $value := .Values.settings }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pulse-secrets
+stringData:
+  {{- range $key, $value := .Values.secrets }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- range $name, $svc := .Values.services }}
+---
+# {{ $name }}'s own: its database as its app role, with its pool, and its analytics store.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pulse-{{ $name }}
+stringData:
+  {{- $db := $svc.database | default $name }}
+  {{- with index $.Values.databases $db }}
+  DATABASE_URL: postgres://{{ .app }}@postgres:5432/{{ $db }}?pool_max_conns={{ $svc.pool }}
+  {{- end }}
+  {{- if $svc.keys }}
+  {{- with index $.Values.databases (printf "%s_keys" $db) }}
+  KEYS_DATABASE_URL: postgres://{{ .app }}@postgres:5432/{{ $db }}_keys?pool_max_conns={{ $svc.keys }}
+  {{- end }}
+  {{- end }}
+  {{- with index $.Values.clickhouse $name }}
+  CLICKHOUSE_URL: clickhouse://{{ .app }}@clickhouse:9000/{{ .database }}
+  {{- end }}
+{{- end }}

@@ -103,7 +103,8 @@ func run() error {
 	defer bus.Close()
 	allowed := entitled.New(plans, log)
 
-	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
+		server.Drain(cfg.ShutdownDelay))
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
 	srv.Go("entitlements", allowed.Watch(bus))
 	api := gateway.New(log, tokens, gateway.Clients{

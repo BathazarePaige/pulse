@@ -1,0 +1,55 @@
+# This laptop's cluster. Every secret in here is a throwaway, made for this
+# file. A real cluster's come from its secret store, and never from git.
+env: dev
+
+# The stores run in Docker Compose, and the node is on their network: each name
+# here is a store's container.
+stores:
+  postgres: pulse-postgres-1
+  nats: pulse-nats-1
+  redis: pulse-redis-1
+  temporal: pulse-temporal-1
+  clickhouse: pulse-clickhouse-1
+  mailpit: pulse-mailpit-1
+  lgtm: pulse-lgtm-1
+
+settings:
+  NATS_URL: nats://nats:4222
+  REDIS_URL: redis://redis:6379
+  TEMPORAL_ADDR: temporal:7233
+  SMTP_ADDR: mailpit:1025
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+  # One request in ten is traced, like production: a laptop can't keep them all.
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
+  JWKS_URL: http://gateway:8080/.well-known/jwks.json
+  STAFF_JWKS_URL: http://admin:8089/.well-known/jwks.json
+  PAYMENTS_URL: http://payfake:8090
+  PAYFAKE_WEBHOOK_URL: http://gateway:8080/v1/webhooks/payfake
+  # The load test says where each customer comes from, through the node's port.
+  TRUSTED_PROXIES: 10.244.0.0/16
+  FILES_DIR: /data/files
+
+secrets:
+  TOKEN_SIGNING_KEY: Hmin6yKFOOIIeVsKuuteP0v9BWMoNUmWmWte7GoC/aY=
+  STAFF_SIGNING_KEY: HA4SvHjtV3ukjYPeKpvHOJIRWzN5y3PVv+sDL1WMaC8=
+  AUDIT_SIGNING_KEY: 9IdTGpvx1AC7DpOBMexBmVKEYdeCJdQhVKYqGQACwL4=
+  LINK_SIGNING_KEY: IB2rCBbPOASmtP3/mN/AqMiiFXjoAe3EEcjiSbczZ8c=
+
+# Each database's two roles, as user and password: the service runs as the
+# first, and the migrations as the owner.
+databases:
+  identity: { app: identity_app:identity_app, owner: identity_owner:identity_owner }
+  identity_keys: { app: identity_keys_app:identity_keys_app, owner: identity_keys_owner:identity_keys_owner }
+  monitor: { app: monitor_app:monitor_app, owner: monitor_owner:monitor_owner }
+  billing: { app: billing_app:billing_app, owner: billing_owner:billing_owner }
+  entitlements: { app: entitlements_app:entitlements_app, owner: entitlements_owner:entitlements_owner }
+  metering: { app: metering_app:metering_app, owner: metering_owner:metering_owner }
+  notify: { app: notify_app:notify_app, owner: notify_owner:notify_owner }
+  notify_keys: { app: notify_keys_app:notify_keys_app, owner: notify_keys_owner:notify_keys_owner }
+  audit: { app: audit_app:audit_app, owner: audit_owner:audit_owner }
+  admin: { app: admin_app:admin_app, owner: admin_owner:admin_owner }
+
+# The analytics store: each service's user, the owner, and its database.
+clickhouse:
+  metering: { app: metering:metering, owner: pulse:pulse, database: pulse }
+  analytics: { app: analytics:analytics, owner: pulse:pulse, database: analytics }

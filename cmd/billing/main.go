@@ -61,7 +61,8 @@ func run() error {
 	}
 	defer flows.Close()
 
-	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight),
+		server.Drain(cfg.ShutdownDelay))
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)
 	srv.AddCheck("temporal", durable.Ping(flows))

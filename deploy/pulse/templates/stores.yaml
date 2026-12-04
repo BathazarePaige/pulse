@@ -1,0 +1,12 @@
+# The stores live outside the cluster, the way a team uses managed databases.
+# Each gets a name in here, so the services say postgres and never a host.
+{{- range $name, $host := .Values.stores }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ExternalName
+  externalName: {{ $host }}
+{{- end }}

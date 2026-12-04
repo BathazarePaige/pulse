@@ -50,6 +50,7 @@ type Config struct {
 	StaffEmail      string // notify: where Pulse's own numbers go, every Monday
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+	ShutdownDelay   time.Duration    // how long a stopping service keeps serving, before it drains
 	TrialLength     time.Duration    // billing: how long a new organization's trial lasts
 	PeriodLength    time.Duration    // billing: a period's length, when it isn't its price's interval
 	QuotaEvery      time.Duration    // metering: how often quota counters are checked against the meter
@@ -77,6 +78,7 @@ type Config struct {
 	DebugAddr       string           // where Go's profiles are served, never the public port: none, none
 	RequestTimeout  time.Duration    // gateway: how long a request may take, from the door to its answer
 	MaxInFlight     int              // the most requests a service serves at once: 0, no limit
+	Instance        string           // which copy of the service this is: in a cluster, the pod's name
 }
 
 // A Need is something a service can't start without in prod.
@@ -142,6 +144,10 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 		errs = append(errs, fmt.Errorf("SHUTDOWN_TIMEOUT: %w", err))
 	}
 	c.ShutdownTimeout = d
+	// On a laptop a service stops at once. In a cluster it waits for its callers to move on.
+	if c.ShutdownDelay, err = time.ParseDuration(or(getenv("SHUTDOWN_DELAY"), "0s")); err != nil {
+		errs = append(errs, fmt.Errorf("SHUTDOWN_DELAY: %w", err))
+	}
 	c.EntitlementsURL = getenv("ENTITLEMENTS_URL")
 	c.MeteringURL = getenv("METERING_URL")
 	c.NotifyURL = getenv("NOTIFY_URL")
@@ -173,6 +179,8 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	if c.TraceRatio, err = strconv.ParseFloat(ratio, 64); err != nil || c.TraceRatio < 0 || c.TraceRatio > 1 {
 		errs = append(errs, fmt.Errorf("OTEL_TRACES_SAMPLER_ARG: %q is not a share from 0 to 1", ratio))
 	}
+	// In a cluster, every copy says which one it is. On a laptop there's one.
+	c.Instance = getenv("POD_NAME")
 	// Profiles are off unless a private address is given for them.
 	c.DebugAddr = getenv("DEBUG_ADDR")
 	// Without a limit, a service takes every request it's sent, however late they'll be.

@@ -1,0 +1,13 @@
+# A Kubernetes cluster on this laptop: one node, which is a Docker container.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: pulse
+nodes:
+  - role: control-plane
+    # The node's image, pinned like every other image we run.
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    # The gateway's node port, on this laptop's port 8080: the only way in.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: 127.0.0.1

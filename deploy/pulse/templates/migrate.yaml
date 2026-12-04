@@ -1,0 +1,56 @@
+# The owners, for the migration Job only: the services never see these. It's
+# made just before the Job, as part of the same hook.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pulse-migrate
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-weight": "-1"
+    "helm.sh/hook-delete-policy": before-hook-creation
+stringData:
+  {{- range $db, $roles := .Values.databases }}
+  {{ $db }}: postgres://{{ $roles.owner }}@postgres:5432/{{ $db }}
+  {{- end }}
+  {{- range $name, $store := .Values.clickhouse }}
+  {{ $name }}-clickhouse: clickhouse://{{ $store.owner }}@clickhouse:9000/{{ $store.database }}
+  {{- end }}
+---
+# Every database is brought up to date before a new version starts: a Job that
+# runs before each upgrade, as the owner of the tables. If it fails, the upgrade
+# stops there, and the old version keeps serving.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        {{- range $db := concat (keys .Values.databases) (keys .Values.clickhouse) | uniq | sortAlpha }}
+        - name: {{ $db | replace "_" "-" }}
+          image: {{ $.Values.image.repository }}:{{ $.Values.image.tag }}
+          command: [migrate, {{ $db }}]
+          env:
+            - name: PULSE_ENV
+              value: {{ $.Values.env }}
+            - name: MIGRATE_URL
+              valueFrom:
+                secretKeyRef: { name: pulse-migrate, key: {{ $db }}, optional: true }
+            - name: CLICKHOUSE_OWNER_URL
+              valueFrom:
+                secretKeyRef: { name: pulse-migrate, key: {{ $db }}-clickhouse, optional: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+        {{- end }}

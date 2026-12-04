@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,9 @@ type Server struct {
 	tasks  []task
 	debug  string        // where the profiles are served: nowhere, unless it's set
 	places chan struct{} // one for every request being served: no limit without
+
+	delay    time.Duration // how long a stopping server keeps serving
+	stopping atomic.Bool   // set when it starts to stop: it isn't ready any more
 }
 
 // An Option changes how a server runs.
@@ -55,6 +59,10 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 
 // readyz runs every check. It answers 503, and says what's down, when one fails.
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
+	if s.stopping.Load() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"server": "stopping"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	status, res := http.StatusOK, make(map[string]string, len(s.checks))
@@ -163,6 +171,9 @@ func (s *Server) Run(ctx context.Context, addr string, grace time.Duration) erro
 
 	s.log.Info("shutting down", "grace", grace.String())
 	stopDebug()
+	if failed == nil {
+		s.drain(srv)
+	}
 	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil {

@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -56,12 +57,13 @@ func NewClient[T any](
 			retrying(baseURL), deadline(DefaultTimeout)))
 }
 
-// httpClient speaks HTTP/2 without TLS, so every call to a service shares one connection.
+// httpClient speaks HTTP/2 without TLS: every call to one copy of a service
+// shares a connection, and calls take turns between the copies.
 var httpClient = newHTTPClient()
 
 func newHTTPClient() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Protocols = new(http.Protocols)
 	t.Protocols.SetUnencryptedHTTP2(true)
-	return &http.Client{Transport: t}
+	return &http.Client{Transport: &spread{next: t, lookup: net.DefaultResolver.LookupHost, every: LookupEvery}}
 }

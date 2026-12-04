@@ -52,11 +52,24 @@ func TestACollectorThatIsAway(t *testing.T) {
 // Who we are is the service and its version, and nothing about the computer.
 func TestIdentitySaysNothingAboutTheComputer(t *testing.T) {
 	got := map[string]bool{}
-	for _, kv := range identity("billing").Attributes() {
+	for _, kv := range identity("billing", "").Attributes() {
 		got[string(kv.Key)] = true
 	}
 	if len(got) != 2 || !got["service.name"] || !got["service.version"] {
 		t.Fatalf("got %v, want service.name and service.version only", got)
+	}
+}
+
+// In a cluster, each copy says which one it is, and the release comes from the build.
+func TestIdentityOfACopy(t *testing.T) {
+	Version = "v1.4.0"
+	defer func() { Version = "" }()
+	got := map[string]string{}
+	for _, kv := range identity("billing", "billing-7d9f-x2k4q").Attributes() {
+		got[string(kv.Key)] = kv.Value.AsString()
+	}
+	if got["service.instance.id"] != "billing-7d9f-x2k4q" || got["service.version"] != "v1.4.0" {
+		t.Fatalf("got %v", got)
 	}
 }
 

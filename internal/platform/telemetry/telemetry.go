@@ -13,6 +13,7 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
@@ -48,7 +49,7 @@ func Start(cfg config.Config, log *slog.Logger) (stop func()) {
 	}
 	otel.SetErrorHandler(quiet(log))
 
-	who := identity(cfg.Service)
+	who := identity(cfg.Service, cfg.Instance)
 	traces := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(who),
 		sdktrace.WithBatcher(spans),
@@ -80,10 +81,15 @@ func Start(cfg config.Config, log *slog.Logger) (stop func()) {
 	}
 }
 
-// identity is who we say we are on every span, point and line: the service
-// and its version, and nothing else. No host, no user, no path on this disk.
-func identity(service string) *resource.Resource {
-	return resource.NewSchemaless(semconv.ServiceName(service), semconv.ServiceVersion(version()))
+// identity is who we say we are on every span, point and line: the service,
+// its version, and which copy, when there's more than one. No host, no user,
+// no path on this disk.
+func identity(service, instance string) *resource.Resource {
+	who := []attribute.KeyValue{semconv.ServiceName(service), semconv.ServiceVersion(version())}
+	if instance != "" {
+		who = append(who, semconv.ServiceInstanceID(instance))
+	}
+	return resource.NewSchemaless(who...)
 }
 
 // quiet logs what goes wrong with telemetry at most once a minute. A collector
@@ -98,8 +104,15 @@ func quiet(log *slog.Logger) otel.ErrorHandler {
 	})
 }
 
-// version is the commit the program was built from, as Go stamped it in.
+// Version is the release this program belongs to, stamped in by the build.
+// Without it, version falls back to the commit Go stamped in.
+var Version string
+
+// version is the release, or the commit the program was built from, as Go stamped it in.
 func version() string {
+	if Version != "" {
+		return Version
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"

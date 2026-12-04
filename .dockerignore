@@ -1,0 +1,8 @@
+# Only what the build reads goes to Docker: no history, no build outputs, no
+# keys made on this laptop, and no tests, so a new test doesn't rebuild the image.
+.git
+bin
+tmp
+load
+deploy
+**/*_test.go

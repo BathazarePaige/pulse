@@ -1,0 +1,13 @@
+{{- /*
+Every copy's pools share Postgres's connections, during a rollout too, when one
+more copy of each service starts beside the old ones. Asking for more fails.
+*/}}
+{{- $asked := 0 }}
+{{- range $name, $svc := .Values.services }}
+{{- $copies := max $svc.copies (dig "autoscale" "max" 0 $svc) }}
+{{- $asked = add $asked (mul (add $copies 1) (add $svc.pool ($svc.keys | default 0))) }}
+{{- end }}
+{{- $room := int .Values.postgres.connections }}
+{{- if gt $asked $room }}
+{{- fail (printf "the pools ask Postgres for %d connections, and there are %d" $asked $room) }}
+{{- end }}
