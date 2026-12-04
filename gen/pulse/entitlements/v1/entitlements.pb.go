@@ -369,9 +369,9 @@ const file_pulse_entitlements_v1_entitlements_proto_rawDesc = "" +
 	"\x13SetOverrideResponse\x12G\n" +
 	"\fentitlements\x18\x01 \x01(\v2#.pulse.entitlements.v1.EntitlementsR\fentitlements\"\x1f\n" +
 	"\vNotEntitled\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key2\x8d\x02\n" +
-	"\x12EntitlementService\x12v\n" +
-	"\x0fGetEntitlements\x12-.pulse.entitlements.v1.GetEntitlementsRequest\x1a..pulse.entitlements.v1.GetEntitlementsResponse\"\x04\x90\xb5\x18\x01\x12\x7f\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key2\x90\x02\n" +
+	"\x12EntitlementService\x12y\n" +
+	"\x0fGetEntitlements\x12-.pulse.entitlements.v1.GetEntitlementsRequest\x1a..pulse.entitlements.v1.GetEntitlementsResponse\"\a\x90\xb5\x18\x01\x90\x02\x01\x12\x7f\n" +
 	"\vSetOverride\x12).pulse.entitlements.v1.SetOverrideRequest\x1a*.pulse.entitlements.v1.SetOverrideResponse\"\x19\x8a\xb5\x18\x15entitlements:overrideB\xea\x01\n" +
 	"\x19com.pulse.entitlements.v1B\x11EntitlementsProtoP\x01ZDgithub.com/dev-marker/pulse/gen/pulse/entitlements/v1;entitlementsv1\xa2\x02\x03PEX\xaa\x02\x15Pulse.Entitlements.V1\xca\x02\x15Pulse\\Entitlements\\V1\xe2\x02!Pulse\\Entitlements\\V1\\GPBMetadata\xea\x02\x17Pulse::Entitlements::V1b\x06proto3"
 

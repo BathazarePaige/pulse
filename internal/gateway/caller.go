@@ -61,16 +61,20 @@ func (a *API) caller(next http.Handler) http.Handler {
 func (a *API) keyed(
 	r *http.Request, key string,
 ) (context.Context, *identityv1.LookupAPIKeyResponse, error) {
-	ctx, err := a.signed(r.Context(), authn.Claims{Subject: anonymous})
-	if err != nil {
-		return nil, nil, err
-	}
-	res, err := a.keys.LookupAPIKey(ctx, &identityv1.LookupAPIKeyRequest{Key: key})
-	if connect.CodeOf(err) == connect.CodeNotFound {
-		return nil, nil, errBadKey
-	}
-	if err != nil {
-		return nil, nil, err
+	res, ok := a.known.get(key)
+	if !ok {
+		ctx, err := a.signed(r.Context(), authn.Claims{Subject: anonymous})
+		if err != nil {
+			return nil, nil, err
+		}
+		res, err = a.keys.LookupAPIKey(ctx, &identityv1.LookupAPIKeyRequest{Key: key})
+		if connect.CodeOf(err) == connect.CodeNotFound {
+			return nil, nil, errBadKey
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		a.known.put(key, res)
 	}
 	// A key only works while the organization is active or suspended: identity
 	// says it isn't valid in any other state. A suspended one may pay.
@@ -81,7 +85,7 @@ func (a *API) keyed(
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx, err = a.signed(r.Context(), authn.Claims{
+	ctx, err := a.signed(r.Context(), authn.Claims{
 		Tenant: org, Subject: authn.KeySubject + res.GetPrefix(), Name: res.GetName(),
 		Permissions: res.GetScopes(),
 	})

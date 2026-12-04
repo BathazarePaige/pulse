@@ -77,7 +77,7 @@ func run() error {
 	}
 	defer bus.Close()
 
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	srv.AddCheck("clickhouse", conn.Ping)
 	srv.AddCheck("postgres", db.Ping)
 	srv.AddCheck("nats", bus.Ping)

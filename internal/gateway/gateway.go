@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -63,6 +64,9 @@ type API struct {
 	proxies []netip.Prefix // the load balancers in front of us
 	warned  atomic.Int64   // when we last said the limits are off
 	told    sync.Map       // an API key, and until when we told it to wait
+	known   *known         // the API keys identity told us about lately
+	routes  *http.ServeMux // every route, to know a request's before it's served
+	timeout time.Duration  // how long a request may take, from the door to its answer
 }
 
 // Clients is every service the gateway calls. A test fills in the ones it needs.
@@ -98,6 +102,7 @@ func New(log *slog.Logger, tokens *authn.Signer, c Clients, secure bool) *API {
 		notifications: c.Notifications, webhooks: c.Webhooks, life: c.Lifecycle, audit: c.Audit,
 		exports: c.Exports, files: c.Files, linkKey: c.LinkKey, secure: secure,
 		limits: c.Limits, allowed: c.Allowed, reports: c.Reports,
+		known: newKnown(10 * time.Second), timeout: 2 * time.Second,
 	}
 }
 
@@ -202,6 +207,7 @@ func (a *API) Handler() http.Handler {
 		err := errors.New("this request came from another site")
 		a.fail(w, r, connect.NewError(connect.CodePermissionDenied, err))
 	}))
+	a.routes = mux
 	return a.observe(csrf.Handler(routed(mux)))
 }
 

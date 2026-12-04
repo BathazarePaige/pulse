@@ -74,6 +74,9 @@ type Config struct {
 	RetentionEvery  time.Duration    // how often a service deletes what it no longer keeps
 	TelemetryURL    string           // the collector that takes our traces, metrics and logs: none, none sent
 	TraceRatio      float64          // the share of new traces we keep, from 0 to 1
+	DebugAddr       string           // where Go's profiles are served, never the public port: none, none
+	RequestTimeout  time.Duration    // gateway: how long a request may take, from the door to its answer
+	MaxInFlight     int              // the most requests a service serves at once: 0, no limit
 }
 
 // A Need is something a service can't start without in prod.
@@ -169,6 +172,17 @@ func Load(service, addr string, getenv func(string) string, needs ...Need) (Conf
 	ratio = or(getenv("OTEL_TRACES_SAMPLER_ARG"), ratio)
 	if c.TraceRatio, err = strconv.ParseFloat(ratio, 64); err != nil || c.TraceRatio < 0 || c.TraceRatio > 1 {
 		errs = append(errs, fmt.Errorf("OTEL_TRACES_SAMPLER_ARG: %q is not a share from 0 to 1", ratio))
+	}
+	// Profiles are off unless a private address is given for them.
+	c.DebugAddr = getenv("DEBUG_ADDR")
+	// Without a limit, a service takes every request it's sent, however late they'll be.
+	limit := or(getenv("MAX_IN_FLIGHT"), "0")
+	if c.MaxInFlight, err = strconv.Atoi(limit); err != nil || c.MaxInFlight < 0 {
+		errs = append(errs, fmt.Errorf("MAX_IN_FLIGHT: %q is not a number of requests", limit))
+	}
+	// A request that takes longer than this has lost its customer already.
+	if c.RequestTimeout, err = time.ParseDuration(or(getenv("REQUEST_TIMEOUT"), "2s")); err != nil {
+		errs = append(errs, fmt.Errorf("REQUEST_TIMEOUT: %w", err))
 	}
 	// Two weeks, unless a demo needs a trial it can watch end.
 	if c.TrialLength, err = time.ParseDuration(or(getenv("TRIAL_LENGTH"), "336h")); err != nil {

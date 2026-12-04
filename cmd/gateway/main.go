@@ -103,7 +103,7 @@ func run() error {
 	defer bus.Close()
 	allowed := entitled.New(plans, log)
 
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	srv.Handle("GET "+authn.JWKSPath, tokens.Keys())
 	srv.Go("entitlements", allowed.Watch(bus))
 	api := gateway.New(log, tokens, gateway.Clients{
@@ -111,7 +111,8 @@ func run() error {
 		Billing: billing, Plans: plans, Usage: usage, Notifications: notifications, Webhooks: webhooks,
 		Lifecycle: life, Audit: trails, Reports: reports, Limits: ratelimit.NewRedis(rdb), Allowed: allowed,
 		Exports: exports, Files: copies, LinkKey: linkKey,
-	}, cfg.Env == "prod").Behind(cfg.TrustedProxies)
+	}, cfg.Env == "prod").Behind(cfg.TrustedProxies).Within(cfg.RequestTimeout)
+	srv.Go("api keys", api.Watch(bus))
 	srv.Handle("/v1/", api.Handler())
 	return srv.Run(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout)
 }

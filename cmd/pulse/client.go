@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"strconv"
@@ -58,7 +59,9 @@ func (p *patient) RoundTrip(req *http.Request) (*http.Response, error) {
 		if res != nil {
 			res.Body.Close()
 		}
-		fmt.Fprintf(os.Stderr, "pulse: %s, so trying again in %s\n", why, pause)
+		// Up to half of it again, at random, so a crowd of clients spreads out.
+		pause += rand.N(pause/2 + 1)
+		fmt.Fprintf(os.Stderr, "pulse: %s, so trying again in %s\n", why, pause.Round(time.Millisecond))
 		select {
 		case <-time.After(pause):
 		case <-req.Context().Done():

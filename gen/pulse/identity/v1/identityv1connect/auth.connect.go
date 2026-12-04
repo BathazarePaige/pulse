@@ -144,6 +144,7 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+AuthServiceLookupSessionProcedure,
 			connect.WithSchema(authServiceMethods.ByName("LookupSession")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
 		verifyEmail: connect.NewClient[v1.VerifyEmailRequest, v1.VerifyEmailResponse](
@@ -432,6 +433,7 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceLookupSessionProcedure,
 		svc.LookupSession,
 		connect.WithSchema(authServiceMethods.ByName("LookupSession")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceVerifyEmailHandler := connect.NewUnaryHandlerSimple(

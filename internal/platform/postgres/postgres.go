@@ -4,6 +4,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,7 +19,11 @@ func Open(ctx context.Context, url, service string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("database url: %w", err)
 	}
-	cfg.MaxConns = 8
+	// Every copy of every service shares Postgres's connections, so a pool is
+	// small, unless the URL asks for more with pgx's own pool_max_conns.
+	if !strings.Contains(url, "pool_max_conns=") {
+		cfg.MaxConns = 8
+	}
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.ConnConfig.ConnectTimeout = 3 * time.Second

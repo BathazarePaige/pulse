@@ -1,4 +1,4 @@
-.PHONY: up down proto sqlc openapi migrate test test-race
+.PHONY: up down proto sqlc openapi migrate test test-race load
 
 up:
 	docker compose up -d --wait
@@ -34,3 +34,8 @@ test:
 
 test-race:
 	go test -race ./...
+
+# The load test, in k6's own container: RATES=100,200 HOLD=30 NOISY=20 make load
+load:
+	@echo "load: steps of $${RATES:-100} a second, $${HOLD:-30} seconds each"
+	@docker compose --progress quiet run --rm -e RATES -e HOLD -e NOISY k6 run -q --log-output none pulse.js

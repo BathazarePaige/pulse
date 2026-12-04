@@ -73,7 +73,7 @@ func run() error {
 	for _, addr := range cfg.EgressAllow {
 		log.Warn("egress: letting through an address that isn't public", "addr", addr.String())
 	}
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	api := rpc.NewClient(entitlementsv1connect.NewFlagServiceClient, cfg.EntitlementsURL, log)
 	set := flags.New(api, log)
 	srv.Go("flags", set.Run(bus))

@@ -708,13 +708,13 @@ const file_pulse_identity_v1_api_keys_proto_rawDesc = "" +
 	"\x06prefix\x18\x02 \x01(\tR\x06prefix\x12\x16\n" +
 	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x1c\n" +
 	"\tsuspended\x18\x04 \x01(\bR\tsuspended\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name2\xc7\x04\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name2\xca\x04\n" +
 	"\rAPIKeyService\x12s\n" +
 	"\fCreateAPIKey\x12&.pulse.identity.v1.CreateAPIKeyRequest\x1a'.pulse.identity.v1.CreateAPIKeyResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12p\n" +
 	"\vListAPIKeys\x12%.pulse.identity.v1.ListAPIKeysRequest\x1a&.pulse.identity.v1.ListAPIKeysResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12s\n" +
 	"\fRotateAPIKey\x12&.pulse.identity.v1.RotateAPIKeyRequest\x1a'.pulse.identity.v1.RotateAPIKeyResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12s\n" +
-	"\fRevokeAPIKey\x12&.pulse.identity.v1.RevokeAPIKeyRequest\x1a'.pulse.identity.v1.RevokeAPIKeyResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12e\n" +
-	"\fLookupAPIKey\x12&.pulse.identity.v1.LookupAPIKeyRequest\x1a'.pulse.identity.v1.LookupAPIKeyResponse\"\x04\x90\xb5\x18\x01B\xc9\x01\n" +
+	"\fRevokeAPIKey\x12&.pulse.identity.v1.RevokeAPIKeyRequest\x1a'.pulse.identity.v1.RevokeAPIKeyResponse\"\x12\x8a\xb5\x18\x0eapikeys:manage\x12h\n" +
+	"\fLookupAPIKey\x12&.pulse.identity.v1.LookupAPIKeyRequest\x1a'.pulse.identity.v1.LookupAPIKeyResponse\"\a\x90\xb5\x18\x01\x90\x02\x02B\xc9\x01\n" +
 	"\x15com.pulse.identity.v1B\fApiKeysProtoP\x01Z<github.com/dev-marker/pulse/gen/pulse/identity/v1;identityv1\xa2\x02\x03PIX\xaa\x02\x11Pulse.Identity.V1\xca\x02\x11Pulse\\Identity\\V1\xe2\x02\x1dPulse\\Identity\\V1\\GPBMetadata\xea\x02\x13Pulse::Identity::V1b\x06proto3"
 
 var (

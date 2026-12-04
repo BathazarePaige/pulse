@@ -1314,19 +1314,19 @@ const file_pulse_monitor_v1_monitors_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"m\n" +
 	"\x12ListChecksResponse\x12/\n" +
 	"\x06checks\x18\x01 \x03(\v2\x17.pulse.monitor.v1.CheckR\x06checks\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\x8c\b\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\x95\b\n" +
 	"\x0eMonitorService\x12t\n" +
-	"\rCreateMonitor\x12&.pulse.monitor.v1.CreateMonitorRequest\x1a'.pulse.monitor.v1.CreateMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12j\n" +
+	"\rCreateMonitor\x12&.pulse.monitor.v1.CreateMonitorRequest\x1a'.pulse.monitor.v1.CreateMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12m\n" +
 	"\n" +
-	"GetMonitor\x12#.pulse.monitor.v1.GetMonitorRequest\x1a$.pulse.monitor.v1.GetMonitorResponse\"\x11\x8a\xb5\x18\rmonitors:read\x12p\n" +
-	"\fListMonitors\x12%.pulse.monitor.v1.ListMonitorsRequest\x1a&.pulse.monitor.v1.ListMonitorsResponse\"\x11\x8a\xb5\x18\rmonitors:read\x12t\n" +
+	"GetMonitor\x12#.pulse.monitor.v1.GetMonitorRequest\x1a$.pulse.monitor.v1.GetMonitorResponse\"\x14\x8a\xb5\x18\rmonitors:read\x90\x02\x01\x12s\n" +
+	"\fListMonitors\x12%.pulse.monitor.v1.ListMonitorsRequest\x1a&.pulse.monitor.v1.ListMonitorsResponse\"\x14\x8a\xb5\x18\rmonitors:read\x90\x02\x01\x12t\n" +
 	"\rUpdateMonitor\x12&.pulse.monitor.v1.UpdateMonitorRequest\x1a'.pulse.monitor.v1.UpdateMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12q\n" +
 	"\fPauseMonitor\x12%.pulse.monitor.v1.PauseMonitorRequest\x1a&.pulse.monitor.v1.PauseMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12t\n" +
 	"\rResumeMonitor\x12&.pulse.monitor.v1.ResumeMonitorRequest\x1a'.pulse.monitor.v1.ResumeMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12t\n" +
 	"\rDeleteMonitor\x12&.pulse.monitor.v1.DeleteMonitorRequest\x1a'.pulse.monitor.v1.DeleteMonitorResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12e\n" +
-	"\bRunCheck\x12!.pulse.monitor.v1.RunCheckRequest\x1a\".pulse.monitor.v1.RunCheckResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12j\n" +
+	"\bRunCheck\x12!.pulse.monitor.v1.RunCheckRequest\x1a\".pulse.monitor.v1.RunCheckResponse\"\x12\x8a\xb5\x18\x0emonitors:write\x12m\n" +
 	"\n" +
-	"ListChecks\x12#.pulse.monitor.v1.ListChecksRequest\x1a$.pulse.monitor.v1.ListChecksResponse\"\x11\x8a\xb5\x18\rmonitors:readB\xc3\x01\n" +
+	"ListChecks\x12#.pulse.monitor.v1.ListChecksRequest\x1a$.pulse.monitor.v1.ListChecksResponse\"\x14\x8a\xb5\x18\rmonitors:read\x90\x02\x01B\xc3\x01\n" +
 	"\x14com.pulse.monitor.v1B\rMonitorsProtoP\x01Z:github.com/dev-marker/pulse/gen/pulse/monitor/v1;monitorv1\xa2\x02\x03PMX\xaa\x02\x10Pulse.Monitor.V1\xca\x02\x10Pulse\\Monitor\\V1\xe2\x02\x1cPulse\\Monitor\\V1\\GPBMetadata\xea\x02\x12Pulse::Monitor::V1b\x06proto3"
 
 var (

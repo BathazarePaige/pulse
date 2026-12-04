@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ func (a *API) observe(next http.Handler) http.Handler {
 		w.Header().Set(rpc.HeaderRequestID, id)
 		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 		ctx = rpc.WithOrigin(ctx, a.origin(r))
+		// One deadline for the whole request: every call it makes carries what's left.
+		ctx, cancel := context.WithTimeout(ctx, a.budget(r))
+		defer cancel()
 		r = r.WithContext(rpc.WithRequestID(ctx, id))
 		next.ServeHTTP(rec, r)
 

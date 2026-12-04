@@ -66,6 +66,7 @@ func NewEntitlementServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			httpClient,
 			baseURL+EntitlementServiceGetEntitlementsProcedure,
 			connect.WithSchema(entitlementServiceMethods.ByName("GetEntitlements")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		setOverride: connect.NewClient[v1.SetOverrideRequest, v1.SetOverrideResponse](
@@ -123,6 +124,7 @@ func NewEntitlementServiceHandler(svc EntitlementServiceHandler, opts ...connect
 		EntitlementServiceGetEntitlementsProcedure,
 		svc.GetEntitlements,
 		connect.WithSchema(entitlementServiceMethods.ByName("GetEntitlements")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	entitlementServiceSetOverrideHandler := connect.NewUnaryHandlerSimple(

@@ -107,6 +107,7 @@ func NewAPIKeyServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+APIKeyServiceLookupAPIKeyProcedure,
 			connect.WithSchema(aPIKeyServiceMethods.ByName("LookupAPIKey")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -219,6 +220,7 @@ func NewAPIKeyServiceHandler(svc APIKeyServiceHandler, opts ...connect.HandlerOp
 		APIKeyServiceLookupAPIKeyProcedure,
 		svc.LookupAPIKey,
 		connect.WithSchema(aPIKeyServiceMethods.ByName("LookupAPIKey")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/pulse.identity.v1.APIKeyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

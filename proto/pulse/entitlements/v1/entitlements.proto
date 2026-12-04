@@ -11,6 +11,7 @@ service EntitlementService {
   // GetEntitlements is the calling organization's set. Every member may ask,
   // because the product asks on their behalf, and the UI shows it to them.
   rpc GetEntitlements(GetEntitlementsRequest) returns (GetEntitlementsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (pulse.authz.v1.open) = true;
   }
   // SetOverride gives the organization a value of its own for one key, until a

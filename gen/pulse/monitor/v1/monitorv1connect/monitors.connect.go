@@ -103,12 +103,14 @@ func NewMonitorServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+MonitorServiceGetMonitorProcedure,
 			connect.WithSchema(monitorServiceMethods.ByName("GetMonitor")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listMonitors: connect.NewClient[v1.ListMonitorsRequest, v1.ListMonitorsResponse](
 			httpClient,
 			baseURL+MonitorServiceListMonitorsProcedure,
 			connect.WithSchema(monitorServiceMethods.ByName("ListMonitors")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		updateMonitor: connect.NewClient[v1.UpdateMonitorRequest, v1.UpdateMonitorResponse](
@@ -145,6 +147,7 @@ func NewMonitorServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+MonitorServiceListChecksProcedure,
 			connect.WithSchema(monitorServiceMethods.ByName("ListChecks")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -282,12 +285,14 @@ func NewMonitorServiceHandler(svc MonitorServiceHandler, opts ...connect.Handler
 		MonitorServiceGetMonitorProcedure,
 		svc.GetMonitor,
 		connect.WithSchema(monitorServiceMethods.ByName("GetMonitor")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	monitorServiceListMonitorsHandler := connect.NewUnaryHandlerSimple(
 		MonitorServiceListMonitorsProcedure,
 		svc.ListMonitors,
 		connect.WithSchema(monitorServiceMethods.ByName("ListMonitors")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	monitorServiceUpdateMonitorHandler := connect.NewUnaryHandlerSimple(
@@ -324,6 +329,7 @@ func NewMonitorServiceHandler(svc MonitorServiceHandler, opts ...connect.Handler
 		MonitorServiceListChecksProcedure,
 		svc.ListChecks,
 		connect.WithSchema(monitorServiceMethods.ByName("ListChecks")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/pulse.monitor.v1.MonitorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

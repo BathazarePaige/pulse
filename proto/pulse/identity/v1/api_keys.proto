@@ -30,6 +30,7 @@ service APIKeyService {
   // LookupAPIKey is the gateway asking whose key a request carries. Like a
   // session lookup, it comes before anybody knows the tenant.
   rpc LookupAPIKey(LookupAPIKeyRequest) returns (LookupAPIKeyResponse) {
+    option idempotency_level = IDEMPOTENT;
     option (pulse.authz.v1.open) = true;
   }
 }

@@ -69,7 +69,7 @@ func run() error {
 	}
 	defer flows.Close()
 
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	srv.AddCheck("postgres", db.Ping)
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)
 	tokens := authn.NewVerifier(authn.NewRemote(cfg.JWKSURL, log)).

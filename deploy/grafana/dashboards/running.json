@@ -521,7 +521,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "go_memory_used_bytes",
+          "expr": "sum by (job) (go_memory_used_bytes)",
           "legendFormat": "{{job}}"
         }
       ],

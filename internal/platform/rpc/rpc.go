@@ -42,16 +42,18 @@ func traced() *otelconnect.Interceptor {
 	return i
 }
 
-// DefaultTimeout is how long a call to another service may take.
+// DefaultTimeout is how long a call may take when nobody set a deadline for it.
 const DefaultTimeout = 2 * time.Second
 
 // NewClient builds a generated client for the service at baseURL. Its calls carry
-// the request ID and the token on, give up after DefaultTimeout, and log when they fail.
+// the request ID, the token and the deadline on, are tried again when that's
+// safe, and log when they fail.
 func NewClient[T any](
 	newClient func(connect.HTTPClient, string, ...connect.ClientOption) T, baseURL string, log *slog.Logger,
 ) T {
 	return newClient(httpClient, baseURL,
-		connect.WithInterceptors(traced(), passRequestID(), bearer(), logging{log}, deadline(DefaultTimeout)))
+		connect.WithInterceptors(traced(), passRequestID(), bearer(), logging{log},
+			retrying(baseURL), deadline(DefaultTimeout)))
 }
 
 // httpClient speaks HTTP/2 without TLS, so every call to a service shares one connection.

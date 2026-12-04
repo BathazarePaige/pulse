@@ -1763,13 +1763,13 @@ const file_pulse_identity_v1_auth_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\"I\n" +
 	"\x11FinishSSOResponse\x124\n" +
-	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession2\x87\f\n" +
+	"\asession\x18\x01 \x01(\v2\x1a.pulse.identity.v1.SessionR\asession2\x8a\f\n" +
 	"\vAuthService\x12S\n" +
 	"\x06SignUp\x12 .pulse.identity.v1.SignUpRequest\x1a!.pulse.identity.v1.SignUpResponse\"\x04\x90\xb5\x18\x01\x12P\n" +
 	"\x05LogIn\x12\x1f.pulse.identity.v1.LogInRequest\x1a .pulse.identity.v1.LogInResponse\"\x04\x90\xb5\x18\x01\x12b\n" +
 	"\vFinishLogIn\x12%.pulse.identity.v1.FinishLogInRequest\x1a&.pulse.identity.v1.FinishLogInResponse\"\x04\x90\xb5\x18\x01\x12S\n" +
-	"\x06LogOut\x12 .pulse.identity.v1.LogOutRequest\x1a!.pulse.identity.v1.LogOutResponse\"\x04\x90\xb5\x18\x01\x12h\n" +
-	"\rLookupSession\x12'.pulse.identity.v1.LookupSessionRequest\x1a(.pulse.identity.v1.LookupSessionResponse\"\x04\x90\xb5\x18\x01\x12b\n" +
+	"\x06LogOut\x12 .pulse.identity.v1.LogOutRequest\x1a!.pulse.identity.v1.LogOutResponse\"\x04\x90\xb5\x18\x01\x12k\n" +
+	"\rLookupSession\x12'.pulse.identity.v1.LookupSessionRequest\x1a(.pulse.identity.v1.LookupSessionResponse\"\a\x90\xb5\x18\x01\x90\x02\x02\x12b\n" +
 	"\vVerifyEmail\x12%.pulse.identity.v1.VerifyEmailRequest\x1a&.pulse.identity.v1.VerifyEmailResponse\"\x04\x90\xb5\x18\x01\x12}\n" +
 	"\x14RequestPasswordReset\x12..pulse.identity.v1.RequestPasswordResetRequest\x1a/.pulse.identity.v1.RequestPasswordResetResponse\"\x04\x90\xb5\x18\x01\x12h\n" +
 	"\rResetPassword\x12'.pulse.identity.v1.ResetPasswordRequest\x1a(.pulse.identity.v1.ResetPasswordResponse\"\x04\x90\xb5\x18\x01\x12q\n" +

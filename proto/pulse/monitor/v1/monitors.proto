@@ -13,10 +13,12 @@ service MonitorService {
     option (pulse.authz.v1.requires) = "monitors:write";
   }
   rpc GetMonitor(GetMonitorRequest) returns (GetMonitorResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (pulse.authz.v1.requires) = "monitors:read";
   }
   // ListMonitors returns a page of the organization's monitors, oldest first.
   rpc ListMonitors(ListMonitorsRequest) returns (ListMonitorsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (pulse.authz.v1.requires) = "monitors:read";
   }
   // UpdateMonitor changes a monitor's settings: the ones named in fields, or
@@ -42,6 +44,7 @@ service MonitorService {
   }
   // ListChecks returns a page of a monitor's checks, newest first.
   rpc ListChecks(ListChecksRequest) returns (ListChecksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (pulse.authz.v1.requires) = "monitors:read";
   }
 }

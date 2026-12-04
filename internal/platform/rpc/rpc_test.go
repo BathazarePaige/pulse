@@ -157,30 +157,46 @@ func TestDeadline(t *testing.T) {
 	}
 }
 
-// A call that waits on somebody else's server asks for more time. That call
-// gets it, and the next one is back to the default.
-func TestWithTimeout(t *testing.T) {
+// A request's deadline goes with its calls: the server on the other side
+// sees what its caller had left, and not two seconds of its own.
+func TestDeadlineCarried(t *testing.T) {
 	var left time.Duration
 	url, _ := serve(t, func(ctx context.Context) error {
-		deadline, _ := ctx.Deadline()
-		left = time.Until(deadline)
+		end, _ := ctx.Deadline()
+		left = time.Until(end)
 		return nil
 	})
 	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
-	patient := 25 * time.Second
-	for _, tt := range []struct {
-		ctx  context.Context
-		want time.Duration
-	}{
-		{signed(t), DefaultTimeout},
-		{WithTimeout(signed(t), patient), patient},
-		{signed(t), DefaultTimeout},
-	} {
-		if _, err := client.GetOrganization(tt.ctx, &identityv1.GetOrganizationRequest{}); err != nil {
-			t.Fatal(err)
-		}
-		if left > tt.want || left < tt.want-time.Second {
-			t.Fatalf("the handler had %v left, want about %v", left, tt.want)
-		}
+	ctx, cancel := context.WithTimeout(signed(t), 700*time.Millisecond)
+	defer cancel()
+	time.Sleep(200 * time.Millisecond) // the request spent some of it already
+	if _, err := client.GetOrganization(ctx, &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if left > 500*time.Millisecond || left < 300*time.Millisecond {
+		t.Fatalf("the handler had %v left, want what the caller had: about 500ms", left)
+	}
+	// A call with no deadline at all, like a background job's, gets the default.
+	if _, err := client.GetOrganization(signed(t), &identityv1.GetOrganizationRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if left > DefaultTimeout || left < DefaultTimeout-time.Second {
+		t.Fatalf("the handler had %v left, want about %v", left, DefaultTimeout)
+	}
+}
+
+// A call with too little time left isn't made: the server never hears of it.
+func TestDeadlineTooLate(t *testing.T) {
+	called := false
+	url, _ := serve(t, func(ctx context.Context) error {
+		called = true
+		return nil
+	})
+	client := NewClient(identityv1connect.NewOrganizationServiceClient, url, quiet)
+	ctx, cancel := context.WithTimeout(signed(t), MinLeft/2)
+	defer cancel()
+	_, err := client.GetOrganization(ctx, &identityv1.GetOrganizationRequest{})
+	if connect.CodeOf(err) != connect.CodeDeadlineExceeded || called {
+		t.Fatalf("got %v, and the server was called: %v; want deadline_exceeded, and no call", err, called)
 	}
 }

@@ -24,7 +24,12 @@ type Server struct {
 	mux    *http.ServeMux
 	checks map[string]Check
 	tasks  []task
+	debug  string        // where the profiles are served: nowhere, unless it's set
+	places chan struct{} // one for every request being served: no limit without
 }
+
+// An Option changes how a server runs.
+type Option func(*Server)
 
 // A task is background work that runs next to the HTTP server.
 type task struct {
@@ -33,10 +38,13 @@ type task struct {
 }
 
 // New returns a server that already answers /healthz and /readyz.
-func New(log *slog.Logger) *Server {
+func New(log *slog.Logger, opts ...Option) *Server {
 	s := &Server{log: log, mux: http.NewServeMux(), checks: map[string]Check{}}
 	s.mux.HandleFunc("GET /healthz", s.healthz)
 	s.mux.HandleFunc("GET /readyz", s.readyz)
+	for _, opt := range opts {
+		opt(s)
+	}
 	return s
 }
 
@@ -90,6 +98,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/connect+") {
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	}
+	if s.places != nil && counted(r) {
+		select {
+		case s.places <- struct{}{}:
+			defer func() { <-s.places }()
+		default:
+			refuse(w, r)
+			return
+		}
+	}
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -114,6 +131,15 @@ func (s *Server) Run(ctx context.Context, addr string, grace time.Duration) erro
 		return err
 	}
 	s.log.Info("listening", "addr", ln.Addr().String())
+	// The profiles' own listener, when there is one. It's let go of first when
+	// the service stops, like the service's port, so a new copy can take both.
+	stopDebug := func() {}
+	if s.debug != "" {
+		if stopDebug, err = s.serveDebug(); err != nil {
+			ln.Close()
+			return err
+		}
+	}
 
 	// The server and the background work stop together, whoever goes first.
 	ctx, stop := context.WithCancel(ctx)
@@ -136,6 +162,7 @@ func (s *Server) Run(ctx context.Context, addr string, grace time.Duration) erro
 	}
 
 	s.log.Info("shutting down", "grace", grace.String())
+	stopDebug()
 	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil {

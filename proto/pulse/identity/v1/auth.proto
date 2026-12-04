@@ -26,6 +26,7 @@ service AuthService {
   }
   // LookupSession says whose session a token is. The gateway asks on every request.
   rpc LookupSession(LookupSessionRequest) returns (LookupSessionResponse) {
+    option idempotency_level = IDEMPOTENT;
     option (pulse.authz.v1.open) = true;
   }
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse) {

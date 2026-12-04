@@ -86,7 +86,7 @@ func run() error {
 	}
 	defer flows.Close()
 
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	srv.AddCheck("postgres", db.Ping)
 	// No check for NATS: identity serves without it, and the outbox waits.
 	srv.Go("outbox relay", events.NewRelay(db, bus, log).Run)

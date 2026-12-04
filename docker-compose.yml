@@ -164,3 +164,16 @@ services:
       test: ["CMD-SHELL", "curl -sf localhost:13133/ready && curl -sf localhost:3200/ready && curl -sf localhost:3100/ready && curl -sf localhost:9090/-/ready"]
       interval: 2s
       retries: 90
+  # The load test, from its image, against the services on this host. It's
+  # under a profile, so make up never starts it: docker compose run k6 does.
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    working_dir: /load
+    volumes:
+      - ./load:/load:ro
+      - ./tmp:/data:ro
+    environment:
+      K6_NO_USAGE_REPORT: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

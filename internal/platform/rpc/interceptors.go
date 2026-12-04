@@ -183,26 +183,28 @@ func (lifetime) WrapStreamingClient(next connect.StreamingClientFunc) connect.St
 	return next
 }
 
-type timeoutKey struct{}
+// MinLeft is the least time worth starting a call with. With less, the
+// server on the other side would start work that nobody waits for.
+const MinLeft = 20 * time.Millisecond
 
-// WithTimeout returns a context whose calls may take up to d, in place of
-// DefaultTimeout. It's for the rare call that waits on somebody else's server.
-func WithTimeout(ctx context.Context, d time.Duration) context.Context {
-	return context.WithValue(ctx, timeoutKey{}, d)
-}
+// errLate is a call we didn't make, because its time was nearly up.
+var errLate = errors.New("not started: too little time left")
 
-// deadline gives a unary call at most d, or what WithTimeout asked for. A
-// caller with less time left keeps its own deadline. A stream gets none: it
-// ends when its token does.
+// deadline keeps a unary call inside its request's time. A call made for a
+// request has what's left of the request's deadline, and no more: Connect
+// sends it along, and the server works to it. A call with no deadline, like a
+// background job's, gets d. A stream gets none: it ends when its token does.
 func deadline(d time.Duration) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			limit := d
-			if own, ok := ctx.Value(timeoutKey{}).(time.Duration); ok {
-				limit = own
+			end, ok := ctx.Deadline()
+			if !ok {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, d)
+				defer cancel()
+			} else if time.Until(end) < MinLeft {
+				return nil, connect.NewError(connect.CodeDeadlineExceeded, errLate)
 			}
-			ctx, cancel := context.WithTimeout(ctx, limit)
-			defer cancel()
 			return next(ctx, req)
 		}
 	}

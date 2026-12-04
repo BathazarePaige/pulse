@@ -78,7 +78,7 @@ func run() error {
 	}
 	api := admin.NewServer(store, authn.NewStaffSigner(key), login, clients, log)
 
-	srv := server.New(log)
+	srv := server.New(log, server.Debug(cfg.DebugAddr), server.Limit(cfg.MaxInFlight))
 	srv.AddCheck("postgres", db.Ping)
 	srv.Handle("/", api.Handler())
 	srv.Go("accesses", api.Ender(5*time.Second))

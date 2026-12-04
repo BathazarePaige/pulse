@@ -2,14 +2,12 @@ package gateway
 
 import (
 	"context"
-	"time"
 	"uuid"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/dev-marker/pulse/api"
 	monitorv1 "github.com/dev-marker/pulse/gen/pulse/monitor/v1"
-	"github.com/dev-marker/pulse/internal/platform/rpc"
 )
 
 // publicCheck is a check the way the contract says it. Its durations are in
@@ -44,15 +42,10 @@ func (a *API) ListChecks(
 	return api.ListChecks200JSONResponse{Body: page}, nil
 }
 
-// checkPatience is what a check by hand may take: the longest timeout a
-// monitor can have, and a little more. Every other call gets the kit's two seconds.
-const checkPatience = 25 * time.Second
-
 // RunCheck visits a monitor's address now, and answers with what it found.
 func (a *API) RunCheck(
 	ctx context.Context, req api.RunCheckRequestObject,
 ) (api.RunCheckResponseObject, error) {
-	ctx = rpc.WithTimeout(ctx, checkPatience)
 	res, err := a.monitors.RunCheck(ctx, &monitorv1.RunCheckRequest{MonitorId: req.MonitorId.String()})
 	if err != nil {
 		return nil, err
