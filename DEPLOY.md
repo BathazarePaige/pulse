@@ -1,7 +1,7 @@
 # Mettre Pulse en production
 
 Pulse en production, c'est trois choses : **une base Postgres**, **l'application**
-(Next.js) et **le worker** (vérifications, alertes, ménage). L'application et le worker
+(Next.js) et **le worker** (vérifications, alertes, webhooks, rapports, ménage). L'application et le worker
 peuvent tourner chez n'importe quel hébergeur de conteneurs ou de Node : Railway, Render,
 Fly.io, un VPS… Ce guide se concentre sur la base, qui demande le plus de soin.
 

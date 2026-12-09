@@ -1,6 +1,7 @@
-// Le worker : les vérifications planifiées, l'envoi des alertes et le ménage. npm run worker
+// Le worker : les vérifications planifiées, l'envoi des alertes et des webhooks, et le ménage. npm run worker
 import { runScheduler } from "../src/lib/monitor/scheduler";
 import { runSender } from "../src/lib/notify/sender";
+import { runWebhookSender } from "../src/lib/webhooks/sender";
 import { runMaintenanceLoop } from "../src/lib/maintenance";
 import { sql } from "../src/lib/db";
 
@@ -22,6 +23,7 @@ console.info(`[worker] démarré (${JSON.stringify(opts)})`);
 await Promise.all([
   runScheduler(opts, ac.signal),
   runSender(ac.signal, opts.log),
+  runWebhookSender(ac.signal, opts.log),
   runMaintenanceLoop(ac.signal, (m) => console.info(`[worker] ${m}`)),
 ]);
 await sql.end();

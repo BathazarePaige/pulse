@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { myOrganizations } from "@/lib/identity/auth";
 import { logOutAction, switchOrganizationAction } from "@/app/actions/auth";
-import { MembersRead, APIKeysManage, OrganizationManage, AuditRead } from "@/lib/authz";
+import { MembersRead, APIKeysManage, OrganizationManage, AuditRead, WebhooksManage } from "@/lib/authz";
 import { unreadCount } from "@/lib/notify/inbox";
 import { InboxBadge } from "@/components/inbox-badge";
 
@@ -27,6 +27,7 @@ async function Header() {
     { href: "/team", label: "Équipe", show: s.permissions.includes(MembersRead) },
     { href: "/api-keys", label: "Clés API", show: s.permissions.includes(APIKeysManage) },
     { href: "/audit", label: "Journal", show: s.permissions.includes(AuditRead) },
+    { href: "/settings/webhooks", label: "Webhooks", show: s.permissions.includes(WebhooksManage) },
     { href: "/settings/sso", label: "SSO", show: s.permissions.includes(OrganizationManage) },
     { href: "/billing", label: "Facturation", show: s.permissions.includes(OrganizationManage) },
   ];

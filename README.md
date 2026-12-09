@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (70 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (75 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -40,6 +40,39 @@ et dans Pulse (page Notifications, avec un compteur dans l'en-tête).
   10 s, 30 s, 2 min, 10 min, 30 min puis 1 h, avant d'être marquée en échec.
 - **Préférences** : chacun coupe l'email ou la notification dans Pulse pour lui-même,
   dans Notifications → Réglages.
+
+## Autres messages
+
+Par le même système (email + Pulse, mêmes reprises), chacun à ceux qu'il concerne :
+
+- **Facturation** (owners, ne se coupe pas) : paiement Stripe échoué, organisation
+  suspendue pour impayé puis rétablie, et pour le Mobile Money, rappels 7 jours et la veille
+  de la fin de la période payée.
+- **Quotas et intégrations** (owners et admins) : 80 % et 100 % du quota de vérifications,
+  webhook désactivé.
+- **Rapport hebdomadaire** (tous, se coupe) : le lundi à partir de 7 h UTC, disponibilité,
+  temps de réponse moyen et pannes de la semaine, moniteur par moniteur.
+
+Chacun part une seule fois (table `reminders_sent` pour les rappels et le rapport).
+
+## Webhooks sortants
+
+Page **Webhooks** (owners et admins, permission `webhooks:manage`) : jusqu'à 10 URL par organisation.
+
+- **Événements** : `monitor.down`, `monitor.up`, `monitor.created`, `monitor.updated`,
+  `monitor.deleted`, `quota.reached`, au choix (aucun coché : tous). Émis dans la transaction
+  du changement : un événement existe si et seulement si le changement a eu lieu.
+- **Signature [Standard Webhooks](https://www.standardwebhooks.com/)** : en-têtes `webhook-id`,
+  `webhook-timestamp`, `webhook-signature` (`v1,` + HMAC-SHA256 en base64, secret `whsec_…`).
+  Les bibliothèques Standard Webhooks ou Svix les vérifient telles quelles. Le secret est
+  chiffré en base et montré une seule fois ; une rotation garde l'ancien 24 h (deux signatures).
+- **Reprises** : 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h, avec le même `webhook-id`.
+  Un endpoint qui perd 5 livraisons de suite et échoue depuis 5 jours est désactivé, et les
+  owners et admins prévenus.
+- **Journal des livraisons** (30 jours) : réponse, erreur, corps envoyé, bouton Renvoyer, et
+  un événement `webhook.test` pour essayer.
+- **Garde anti-SSRF** : https obligatoire, adresses privées refusées à la création et à
+  chaque envoi, aucune redirection suivie, 5 s au plus.
 
 ## Double authentification
 
@@ -149,6 +182,7 @@ sont dans `src/lib/billing/plans.ts`.
 | `internal/audit` (chaîne de hash, points de contrôle Ed25519, export, vérification) et `internal/platform/audit` | `src/lib/audit/*`, `scripts/audit-verify.mts`, écrit dans la transaction de l'action au lieu de passer par NATS |
 | `internal/billing` (catalogue, abonnements, essais, prorata, factures, relances, Temporal) | Stripe Billing : `src/lib/billing/*`, `src/app/api/stripe/webhook` |
 | `internal/entitlements`, `internal/metering`, limites de la gateway (Redis) | `src/lib/billing/entitlements.ts`, `usage.ts`, `src/lib/api/ratelimit.ts`, tout dans Postgres |
+| `internal/webhooks` (Standard Webhooks, reprises, désactivation) | `src/lib/webhooks/*`, envoyé par le worker |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
@@ -156,7 +190,6 @@ sont dans `src/lib/billing/plans.ts`.
 Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - rôles personnalisés (seuls owner, admin et member existent) ;
-- webhooks sortants ;
 - rapports et analytics (ClickHouse dans le Go), export et effacement des données (RGPD) ;
 - dépassement de quota facturé (le quota bloque, il ne facture pas encore) ;
 - administration interne, flags, observabilité OpenTelemetry.

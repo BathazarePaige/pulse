@@ -8,7 +8,9 @@ import { OrganizationManage } from "../authz";
 import { baseUrl } from "../identity/mail";
 import type { Session } from "../identity/auth";
 import { accountIn, applySnapshot, getAccount, type Status } from "./account";
-import { PAID, TRIAL_DAYS, isPlan, lookupKey, planOfLookupKey, type Interval, type PlanId } from "./plans";
+import { PAID, PLANS, TRIAL_DAYS, isPlan, lookupKey, planOfLookupKey, type Interval, type PlanId } from "./plans";
+import { notify } from "../notify/alerts";
+import { PAYMENT_FAILED } from "../notify/kinds";
 
 // Stripe Billing : Checkout pour s'abonner, le portail client pour tout le reste
 // (carte, changement de plan, résiliation, factures), et les webhooks pour savoir.
@@ -214,6 +216,13 @@ async function dispatch(event: Stripe.Event): Promise<void> {
       const action = event.type === "invoice.paid" ? "invoice.paid" : "invoice.payment_failed";
       await audit.recordNow(tenantId, pulse("stripe"), action, { kind: "invoice", id: inv.id!, name: inv.number ?? undefined },
         audit.changed("amount", "", `${inv.total} ${inv.currency}`), audit.changed("attempt", "", inv.attempt_count));
+      if (event.type === "invoice.payment_failed") {
+        await withTenant(tenantId, async (tx) => {
+          const a = await accountIn(tx, tenantId);
+          const amount = new Intl.NumberFormat("fr-FR", { style: "currency", currency: inv.currency.toUpperCase() }).format(inv.total / 100);
+          await notify(tx, tenantId, PAYMENT_FAILED, { plan: PLANS[a.plan].name, amount, attempt: inv.attempt_count });
+        });
+      }
       const sub = idOf(inv.parent?.subscription_details?.subscription);
       if (sub) await syncSubscription(sub);
       return;

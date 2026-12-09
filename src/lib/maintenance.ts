@@ -1,6 +1,7 @@
 import { sql, withTenant } from "./db";
 import { signCheckpoints } from "./audit/trail";
 import { expireInvoices } from "./billing/mobile-money";
+import { mobileMoneyReminders, weeklyReports } from "./notify/scheduled";
 
 // Le ménage, fait par le worker une fois par heure : les partitions de
 // vérifications à venir et celles qui ont dépassé la rétention, et tout ce qui a expiré.
@@ -13,14 +14,23 @@ export interface MaintenanceReport {
   idempotencyKeys: number;
   inbox: number;
   auditCheckpoints: number;
+  reminders: number;
+  weeklyReports: number;
 }
 
 /** Combien de jours on garde les vérifications brutes. 7 par défaut, comme le projet Go. */
 export const retentionDays = () => Math.max(1, Number(process.env.CHECK_RETENTION_DAYS ?? 7));
 /** Combien de jours on garde les messages lus de la boîte de réception. */
 const INBOX_DAYS = 90;
+/** Combien de jours on garde le journal des livraisons de webhooks. */
+const WEBHOOK_LOG_DAYS = 30;
 
 export async function runMaintenance(): Promise<MaintenanceReport> {
+  // Le rapport de la semaine d'abord : il lit des vérifications que la rétention va effacer.
+  const reports = await weeklyReports().catch((err) => {
+    console.error("[rapport] non envoyé :", err);
+    return 0;
+  });
   const [{ dropped }] = await sql<{ dropped: number }[]>`
     SELECT maintain_check_partitions(${retentionDays()}, 3) AS dropped`;
   // Ces tables n'appartiennent à aucune organisation : un seul DELETE chacune.
@@ -40,10 +50,12 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
     await withTenant(id, async (tx) => {
       idempotencyKeys += (await tx`DELETE FROM idempotency_keys WHERE created_at < now() - interval '1 day'`).count;
       inbox += (await tx`DELETE FROM inbox WHERE read_at < now() - ${INBOX_DAYS + " days"}::interval`).count;
+      await tx`DELETE FROM webhook_deliveries WHERE status <> 'queued' AND created_at < now() - ${WEBHOOK_LOG_DAYS + " days"}::interval`;
     });
   }
   // Un point de contrôle signé par jour sur chaque journal d'audit qui a avancé.
   await expireInvoices();
+  const reminders = await mobileMoneyReminders();
   let auditCheckpoints = 0;
   try {
     auditCheckpoints = await signCheckpoints();
@@ -52,6 +64,8 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
   }
   return {
     auditCheckpoints,
+    reminders,
+    weeklyReports: reports,
     partitionsDropped: dropped,
     sessions: sessions.count,
     emailTokens: emailTokens.count,

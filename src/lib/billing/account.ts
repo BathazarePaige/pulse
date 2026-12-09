@@ -2,6 +2,8 @@ import { withTenant, type Tx } from "../db";
 import * as audit from "../audit/trail";
 import { pulse, type Actor } from "../audit/actor";
 import { PLANS, isPlan, type Limits, type Plan, type PlanId } from "./plans";
+import { notify } from "../notify/alerts";
+import { REACTIVATED, SUSPENDED } from "../notify/kinds";
 
 // L'abonnement d'une organisation, tel que Pulse le connaît. Stripe (ou le Mobile
 // Money) le fait vivre ; ici on décide ce que l'organisation a le droit de faire.
@@ -116,8 +118,10 @@ export async function applySnapshotIn(tx: Tx, tenantId: string, snap: Snapshot, 
     if (!before.suspendedAt && after.suspendedAt) {
       await audit.record(tx, tenantId, actor, "organization.suspended", { kind: "organization", id: tenantId },
         audit.changed("reason", "", "impayé"));
+      await notify(tx, tenantId, SUSPENDED, { plan: PLANS[after.plan].name });
     } else if (before.suspendedAt && !after.suspendedAt) {
       await audit.record(tx, tenantId, actor, "organization.reactivated", { kind: "organization", id: tenantId });
+      await notify(tx, tenantId, REACTIVATED, { plan: PLANS[after.plan].name });
     }
     return after;
   }

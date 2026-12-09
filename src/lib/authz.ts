@@ -9,12 +9,14 @@ export const MonitorsRead = "monitors:read";
 export const MonitorsWrite = "monitors:write";
 export const APIKeysManage = "api_keys:manage";
 export const AuditRead = "audit:read";
+export const WebhooksManage = "webhooks:manage";
 // Réservée aux propriétaires : renommer l'organisation. Elle tient aussi la place des
 // permissions de facturation du projet Go, pour qu'un admin ne puisse pas nommer un owner.
 export const OrganizationManage = "organization:manage";
 
 export const ALL = [
-  MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite, APIKeysManage, AuditRead, OrganizationManage,
+  MembersRead, MembersInvite, MembersRemove, RolesManage, MonitorsRead, MonitorsWrite, APIKeysManage, AuditRead, WebhooksManage,
+  OrganizationManage,
 ] as const;
 
 /** Les permissions qu'une clé API peut porter. */

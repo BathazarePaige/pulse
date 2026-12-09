@@ -18,6 +18,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | 4. Journal d'audit : même transaction, chaîne de hash, points de contrôle signés, API, export vérifiable | ✅ fait |
 | 5. Facturation : Stripe Billing (Checkout, portail, webhooks, suspension) + Mobile Money par Tara | ✅ fait (code) · comptes Stripe et Tara à brancher |
 | 6. Droits par plan, usage, quota mensuel, limites de débit de l'API, exceptions à la main | ✅ fait · dépassement facturé reporté |
+| 7. Webhooks sortants signés, emails de facturation et de quota, rappels Mobile Money, rapport hebdomadaire | ✅ fait · email de bienvenue et SSE laissés de côté |
 
 ## L'ordre proposé
 
@@ -134,7 +135,7 @@ avec un équivalent de Temporal (Inngest, Trigger.dev ou des tâches Postgres).
 - Limites de débit de l'API publique (en-têtes `RateLimit`, `429` avec `Retry-After`).
 - Exceptions par organisation, posées à la main.
 
-## 7. Notifications (suite) · 5 à 6 jours
+## 7. Notifications (suite) · 5 à 6 jours · ✅ fait
 
 **Dépend de :** 5 et 6 pour les emails qui les concernent. Les webhooks peuvent commencer avant.
 

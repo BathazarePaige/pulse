@@ -2,6 +2,9 @@ import { withTenant, type Tx } from "../db";
 import * as audit from "../audit/trail";
 import { pulse } from "../audit/actor";
 import { limitsIn } from "./entitlements";
+import { notify } from "../notify/alerts";
+import { QUOTA_REACHED } from "../notify/kinds";
+import { emit } from "../webhooks/events";
 
 // La mesure d'usage : des compteurs par heure dans Postgres, écrits dans la
 // transaction du résultat. Et le quota du mois : alertes à 80 % et 100 %, et au-delà
@@ -49,7 +52,7 @@ export const dailyUsage = (tenantId: string, days = 30) => withTenant(tenantId, 
 
 /**
  * Avant une vérification : peut-elle se faire ? Au passage, note les seuils franchis
- * (une fois par mois et par seuil, dans le journal d'audit ; l'étape 7 en fera des emails).
+ * (une fois par mois et par seuil : journal d'audit, email et webhook).
  */
 export async function admitCheck(tx: Tx, tenantId: string, now = new Date()): Promise<boolean> {
   const u = await usageIn(tx, tenantId, now);
@@ -60,6 +63,8 @@ export async function admitCheck(tx: Tx, tenantId: string, now = new Date()): Pr
     if (fresh) {
       await audit.record(tx, tenantId, pulse("metering"), "quota.reached", { kind: "quota", id: "checks_per_month", name: u.period },
         audit.changed("percent", "", level), audit.changed("checks", "", u.checks), audit.changed("quota", "", u.quota));
+      await notify(tx, tenantId, QUOTA_REACHED, { level, checks: u.checks, quota: u.quota, period: u.period });
+      await emit(tx, tenantId, "quota.reached", { period: u.period, level, checks: u.checks, quota: u.quota });
     }
   }
   return u.checks * 100 < u.quota * HARD_PERCENT;

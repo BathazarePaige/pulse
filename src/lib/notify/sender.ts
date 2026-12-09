@@ -2,7 +2,7 @@ import { sql, withTenant } from "../db";
 import { newId } from "../ids";
 import { sendMail } from "../mailer";
 import { render } from "./templates";
-import { MONITOR_DOWN, MONITOR_UP, type Alerts } from "./kinds";
+import { KINDS, type KindName } from "./kinds";
 
 // L'expéditeur : il réclame les livraisons dues, les envoie, et réessaie celles qui
 // échouent, de plus en plus tard. Après la dernière tentative, la livraison est en échec.
@@ -12,7 +12,6 @@ const LEASE_S = 60; // une livraison réclamée et pas finie d'ici là redevient
 const EMAIL_TIMEOUT_MS = 10_000;
 export const RETRY_AFTER_S = [10, 30, 120, 600, 1800, 3600];
 
-const KINDS = { monitor_down: MONITOR_DOWN, monitor_up: MONITOR_UP };
 
 /** Réclame et traite un lot. Renvoie combien de livraisons ont été traitées. */
 export async function sendDue(log: (m: string) => void = console.warn): Promise<number> {
@@ -29,7 +28,7 @@ export async function sendDue(log: (m: string) => void = console.warn): Promise<
 async function deliver(tenantId: string, deliveryId: string): Promise<void> {
   const [d] = await withTenant(tenantId, (tx) => tx<
     { user_id: string; notification_id: string; channel: "email" | "inbox"; address: string; attempts: number;
-      status: string; kind: keyof typeof KINDS; data: Alerts; open_until: Date | null }[]
+      status: string; kind: KindName; data: unknown; open_until: Date | null }[]
   >`SELECT d.user_id, d.notification_id, d.channel, d.address, d.attempts, d.status, n.kind, n.data, n.open_until
     FROM deliveries d JOIN notifications n ON n.id = d.notification_id WHERE d.id = ${deliveryId}`);
   if (!d || d.status !== "queued") {

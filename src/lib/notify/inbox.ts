@@ -1,7 +1,7 @@
 import { withTenant } from "../db";
 import { invalid, notFound } from "../errors";
 import { isUuid } from "../ids";
-import { CHANNELS, TOPICS, type Channel } from "./kinds";
+import { CHANNELS, TOPICS, topicsFor, type Channel } from "./kinds";
 import type { Session } from "../identity/auth";
 
 export interface InboxItem {
@@ -47,7 +47,7 @@ export async function getPreferences(who: Session): Promise<Preference[]> {
   const rows = await withTenant(who.organizationId, (tx) => tx<{ topic: string; channel: string; enabled: boolean }[]>`
     SELECT topic, channel, enabled FROM preferences WHERE user_id = ${who.userId}`);
   const off = new Set(rows.filter((r) => !r.enabled).map((r) => `${r.topic}/${r.channel}`));
-  return TOPICS.flatMap((t) => CHANNELS.map((c) => ({
+  return topicsFor(who.role).flatMap((t) => CHANNELS.map((c) => ({
     topic: t.name, label: t.label, channel: c, required: t.required,
     enabled: t.required || !off.has(`${t.name}/${c}`),
   })));

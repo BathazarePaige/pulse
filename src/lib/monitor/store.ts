@@ -9,6 +9,7 @@ import { pageSize, encodeCursor, decodeCursor } from "../paging";
 import { validSettings, DEFAULT_INTERVAL, type Monitor, type Settings } from "./monitor";
 import { check, type ProbeResult } from "./probe";
 import { group } from "../notify/alerts";
+import { emit } from "../webhooks/events";
 import { MONITOR_DOWN, MONITOR_UP } from "../notify/kinds";
 
 // Les opérations du service MonitorService (monitors.proto), pour une organisation.
@@ -41,6 +42,11 @@ async function one(tx: Tx, monitorId: string): Promise<Monitor> {
   return m;
 }
 
+/** Un moniteur, tel que les webhooks le décrivent (comme l'API). */
+const hook = (m: Monitor) => ({
+  id: m.id, name: m.name, url: m.url, interval_seconds: m.intervalSeconds, paused: m.paused, status: m.status,
+});
+
 export function createMonitor(tenantId: string, input: Partial<Settings>, actor: Actor, tx?: Tx): Promise<Monitor> {
   const run = async (tx: Tx) => {
     // Sans intervalle demandé, le plus court que permet le plan (au moins le défaut).
@@ -59,6 +65,7 @@ export function createMonitor(tenantId: string, input: Partial<Settings>, actor:
     await tx`INSERT INTO schedule (monitor_id, tenant_id, due_at) VALUES (${monitorId}, ${tenantId}, now())`;
     await audit.record(tx, tenantId, actor, "monitor.created", { kind: "monitor", id: m.id, name: m.name },
       ...diff(null, s));
+    await emit(tx, tenantId, "monitor.created", { monitor: hook(m) });
     return m;
   };
   return tx ? run(tx) : withTenant(tenantId, run);
@@ -99,7 +106,10 @@ export function updateMonitor(tenantId: string, monitorId: string, changes: Part
                WHERE monitor_id = ${m.id}`;
     }
     const d = diff(current, s);
-    if (d.length) await audit.record(tx, tenantId, actor, "monitor.changed", { kind: "monitor", id: m.id, name: m.name }, ...d);
+    if (d.length) {
+      await audit.record(tx, tenantId, actor, "monitor.changed", { kind: "monitor", id: m.id, name: m.name }, ...d);
+      await emit(tx, tenantId, "monitor.updated", { monitor: hook(m), changed: d.map((c) => c.field) });
+    }
     return m;
   });
 }
@@ -115,6 +125,7 @@ export function setPaused(tenantId: string, monitorId: string, paused: boolean, 
     if (!m) throw notFound("pas de moniteur de ce nom");
     await audit.record(tx, tenantId, actor, "monitor.changed", { kind: "monitor", id: m.id, name: m.name },
       audit.changed("paused", !paused, paused));
+    await emit(tx, tenantId, "monitor.updated", { monitor: hook(m), changed: ["paused"] });
     if (paused) {
       await tx`DELETE FROM schedule WHERE monitor_id = ${m.id}`;
     } else {
@@ -131,6 +142,7 @@ export async function deleteMonitor(tenantId: string, monitorId: string, actor: 
       DELETE FROM monitors WHERE id = ${id(monitorId)} RETURNING id, name, url`;
     if (!m) throw notFound("pas de moniteur de ce nom");
     await audit.record(tx, tenantId, actor, "monitor.deleted", { kind: "monitor", id: m.id, name: m.name }, audit.changed("url", m.url, ""));
+    await emit(tx, tenantId, "monitor.deleted", { monitor: { id: m.id, name: m.name, url: m.url } });
   });
 }
 
@@ -178,8 +190,8 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
     VALUES (${checkId}, ${tenantId}, ${monitorId}, ${r.startedAt}, ${r.method}, ${r.up}, ${r.statusCode},
       ${r.error}, ${r.remoteAddress}, ${us(r.timings.dns)}, ${us(r.timings.connect)}, ${us(r.timings.tls)},
       ${us(r.timings.firstByte)}, ${us(r.timings.total)})`;
-  const [m] = await tx<(State & { name: string; confirmAfter: number; checkedAt: Date | null })[]>`
-    SELECT name, status, failures, failing_since AS "failingSince", confirm_after AS "confirmAfter",
+  const [m] = await tx<(State & { name: string; url: string; confirmAfter: number; checkedAt: Date | null })[]>`
+    SELECT name, url, status, failures, failing_since AS "failingSince", confirm_after AS "confirmAfter",
            checked_at AS "checkedAt"
     FROM monitors WHERE id = ${monitorId} FOR UPDATE`;
   // Un résultat plus ancien que le dernier connu ne change rien à l'état.
@@ -192,10 +204,18 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
       await group(tx, tenantId, MONITOR_DOWN, {
         monitorId, name: m.name, error: r.error, since: next.failingSince!.toISOString(),
       }, r.startedAt);
+      await emit(tx, tenantId, "monitor.down", {
+        monitor: { id: monitorId, name: m.name, url: m.url }, error: r.error, since: next.failingSince!.toISOString(),
+        status_code: r.statusCode || null,
+      }, r.startedAt);
     } else if (next.status === "up" && m.status === "down") {
       const since = m.failingSince ?? r.startedAt;
       await group(tx, tenantId, MONITOR_UP, {
         monitorId, name: m.name, downForMs: r.startedAt.getTime() - since.getTime(),
+      }, r.startedAt);
+      await emit(tx, tenantId, "monitor.up", {
+        monitor: { id: monitorId, name: m.name, url: m.url }, since: since.toISOString(),
+        down_for_seconds: Math.round((r.startedAt.getTime() - since.getTime()) / 1000),
       }, r.startedAt);
     }
   }

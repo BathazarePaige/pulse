@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/session";
 import { getPreferences } from "@/lib/notify/inbox";
-import { CHANNELS, CHANNEL_LABEL, TOPICS } from "@/lib/notify/kinds";
+import { CHANNELS, CHANNEL_LABEL, topicsFor } from "@/lib/notify/kinds";
 import { Toggle } from "./toggle";
 
 export default async function NotificationSettingsPage() {
@@ -20,7 +20,7 @@ export default async function NotificationSettingsPage() {
             <tr><th>Sujet</th>{CHANNELS.map((c) => <th key={c} className="text-center">{CHANNEL_LABEL[c]}</th>)}</tr>
           </thead>
           <tbody>
-            {TOPICS.map((t) => (
+            {topicsFor(s.role).map((t) => (
               <tr key={t.name}>
                 <td>{t.label}</td>
                 {CHANNELS.map((c) => {
@@ -39,7 +39,8 @@ export default async function NotificationSettingsPage() {
       </section>
       <p className="text-sm text-muted">
         Un moniteur est déclaré down après plusieurs échecs de suite (réglable sur chaque moniteur), et les
-        pannes qui arrivent ensemble sont regroupées en un seul message.
+        pannes qui arrivent ensemble sont regroupées en un seul message. La facturation ne se coupe pas :
+        un paiement raté ou une échéance proche doit être su. Le rapport hebdomadaire part le lundi matin.
       </p>
     </div>
   );
