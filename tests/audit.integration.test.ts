@@ -1,4 +1,5 @@
 // Journal d'audit de bout en bout, contre une vraie base.
+import { unlimited } from "./helpers";
 import { afterAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { sql, withTenant } from "../src/lib/db";
@@ -30,6 +31,7 @@ describe("journal d'audit", () => {
   it("trace les actions, s'enchaîne, se signe et s'exporte vérifiable", async () => {
     const a = await auth.signUp({ email: email("ada"), password: PW, organizationName: "Acme", organizationSlug: `acme-${run}` });
     const ada = await session(a.token);
+    await unlimited(ada.organizationId);
     const b = await auth.signUp({ email: email("bob"), password: PW, organizationName: "Bobco", organizationSlug: `bob-${run}` });
     const bob = await session(b.token);
 

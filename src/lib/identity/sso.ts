@@ -9,6 +9,7 @@ import { baseUrl } from "./mail";
 import { startSession } from "./auth";
 import type { Session } from "./auth";
 import { record, changed } from "../audit/trail";
+import { mayAddMember, mayUseSSO } from "../billing/entitlements";
 import { ofSession, person, type Origin } from "../audit/actor";
 
 // Connexion par le fournisseur d'identité d'une organisation (OpenID Connect) :
@@ -130,6 +131,9 @@ export async function setConnection(s: Session, input: {
   const allowedDomains = validDomains(input.allowedDomains);
 
   const before = await withTenant(s.organizationId, rowOf);
+  // Seule une nouvelle connexion demande le plan : une connexion en place continue de
+  // marcher après un passage à un plan plus petit, ses membres n'ont peut-être pas de mot de passe.
+  if (!before) await withTenant(s.organizationId, (tx) => mayUseSSO(tx, s.organizationId));
   const clientSecret = input.clientSecret.trim() || (before ? open(before.client_secret_sealed, s.organizationId) : "");
   if (!clientSecret) throw invalid("le client secret est obligatoire", "client_secret");
 
@@ -201,6 +205,7 @@ export const SSO_ERRORS = {
   expired: "la connexion a expiré, recommencez",
   domain: "votre adresse n'a pas un domaine accepté par cette organisation",
   exists: "cette adresse a déjà un compte Pulse : demandez une invitation à l'organisation",
+  full: "l'organisation a atteint le nombre de membres de son plan : prévenez un owner",
 } as const;
 export type SSOErrorKey = keyof typeof SSO_ERRORS;
 
@@ -325,6 +330,7 @@ export async function ssoLogin(orgId: string, row: Pick<Row, "issuer" | "default
       }
       const [isMember] = await tx`SELECT 1 FROM members WHERE user_id = ${userId}`;
       if (!isMember) {
+        await mayAddMember(tx, orgId).catch(() => { throw forbidden(SSO_ERRORS.full); });
         const [m] = await tx<{ id: string }[]>`INSERT INTO members (id, tenant_id, user_id, email, role)
                  VALUES (${newId()}, ${orgId}, ${userId}, ${email}, ${row.default_role})
                  ON CONFLICT (tenant_id, email) DO UPDATE SET user_id = excluded.user_id RETURNING id`;

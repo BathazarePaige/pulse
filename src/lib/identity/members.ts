@@ -1,5 +1,6 @@
 import { withTenant, isUniqueViolation, type Tx } from "../db";
 import { record, changed } from "../audit/trail";
+import { mayAddMember } from "../billing/entitlements";
 import { ofSession } from "../audit/actor";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { newId, newToken, isUuid } from "../ids";
@@ -66,6 +67,7 @@ export async function inviteMember(who: Session, rawEmail: string, rawRole: stri
       if (m) throw conflict("cette adresse est déjà membre");
       // Inviter à nouveau la même adresse remplace l'ancien lien.
       await tx`DELETE FROM invitations WHERE email = ${email}`;
+      await mayAddMember(tx, who.organizationId);
       await tx`INSERT INTO invitations (id, tenant_id, email, role, token_hash, invited_by, expires_at)
                VALUES (${id}, ${who.organizationId}, ${email}, ${r}, ${hash}, ${who.userId}, ${expiresAt})`;
       await record(tx, who.organizationId, ofSession(who), "member.invited", { kind: "invitation", id, name: email },

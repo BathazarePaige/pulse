@@ -14,4 +14,4 @@ export const GET = route(AuditRead, async (_req, who) => {
       "Cache-Control": "no-store",
     },
   });
-});
+}, "GET /v1/audit/export");

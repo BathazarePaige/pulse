@@ -1,10 +1,12 @@
 import { withTenant, type Tx } from "../db";
 import * as audit from "../audit/trail";
+import { admitCheck, count } from "../billing/usage";
+import { mayAddMonitor, mayUseInterval, limitsIn, limitsOf, refuse } from "../billing/entitlements";
 import type { Actor } from "../audit/actor";
 import { notFound, invalid } from "../errors";
 import { newId, isUuid } from "../ids";
 import { pageSize, encodeCursor, decodeCursor } from "../paging";
-import { validSettings, type Monitor, type Settings } from "./monitor";
+import { validSettings, DEFAULT_INTERVAL, type Monitor, type Settings } from "./monitor";
 import { check, type ProbeResult } from "./probe";
 import { group } from "../notify/alerts";
 import { MONITOR_DOWN, MONITOR_UP } from "../notify/kinds";
@@ -40,8 +42,12 @@ async function one(tx: Tx, monitorId: string): Promise<Monitor> {
 }
 
 export function createMonitor(tenantId: string, input: Partial<Settings>, actor: Actor, tx?: Tx): Promise<Monitor> {
-  const s = validSettings(input);
   const run = async (tx: Tx) => {
+    // Sans intervalle demandé, le plus court que permet le plan (au moins le défaut).
+    const min = (await limitsIn(tx, tenantId)).minIntervalSeconds;
+    const s = validSettings(input.intervalSeconds === undefined ? { ...input, intervalSeconds: Math.max(DEFAULT_INTERVAL, min) } : input);
+    await mayAddMonitor(tx, tenantId);
+    await mayUseInterval(tx, tenantId, s.intervalSeconds);
     const monitorId = newId();
     const [m] = await tx<Monitor[]>`
       INSERT INTO monitors (id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status,
@@ -81,6 +87,7 @@ export function updateMonitor(tenantId: string, monitorId: string, changes: Part
   return withTenant(tenantId, async (tx) => {
     const current = await one(tx, id(monitorId));
     const s = validSettings({ ...current, ...stripUndefined(changes) });
+    if (s.intervalSeconds !== current.intervalSeconds) await mayUseInterval(tx, tenantId, s.intervalSeconds);
     const [m] = await tx<Monitor[]>`
       UPDATE monitors SET name = ${s.name}, url = ${s.url}, interval_seconds = ${s.intervalSeconds},
         timeout_seconds = ${s.timeoutSeconds}, expected_status = ${s.expectedStatus},
@@ -192,6 +199,7 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
       }, r.startedAt);
     }
   }
+  await count(tx, tenantId, r.startedAt, { up: r.up });
   return {
     id: checkId, monitorId, startedAt: r.startedAt, method: r.method, up: r.up, skipped: false,
     statusCode: r.statusCode, error: r.error, remoteAddress: r.remoteAddress, timings: r.timings,
@@ -201,6 +209,12 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
 /** Vérifie un moniteur tout de suite, et garde le résultat. */
 export async function runCheck(tenantId: string, monitorId: string): Promise<Check> {
   const m = await getMonitor(tenantId, monitorId);
+  const allowed = await withTenant(tenantId, (tx) => admitCheck(tx, tenantId));
+  if (!allowed) {
+    const { checksPerMonth: quota } = await limitsOf(tenantId);
+    throw refuse("checksPerMonth", `le quota de ${quota} vérifications du mois est dépassé`, quota,
+      (x) => x.checksPerMonth > quota);
+  }
   const r = await check({ url: m.url, timeoutMs: m.timeoutSeconds * 1000, expectStatus: m.expectedStatus });
   return withTenant(tenantId, (tx) => record(tx, tenantId, m.id, r));
 }

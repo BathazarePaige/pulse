@@ -16,4 +16,4 @@ export const GET = route<P>(MonitorsRead, async (req, who, { monitor_id }) => {
 // Lance une vérification tout de suite (RunCheck dans monitors.proto).
 export const POST = route<P>(MonitorsWrite, async (_req, who, { monitor_id }) =>
   json(checkJSON(await runCheck(who.organizationId, monitor_id)), 201),
-);
+"POST /v1/monitors/[monitor_id]/checks");

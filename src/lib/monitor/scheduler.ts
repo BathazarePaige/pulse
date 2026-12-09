@@ -1,4 +1,7 @@
 import { sql, withTenant } from "../db";
+import { admitCheck, count } from "../billing/usage";
+import { limitsIn } from "../billing/entitlements";
+import type { Tx } from "../db";
 import { check } from "./probe";
 import { record } from "./store";
 import type { Monitor } from "./monitor";
@@ -50,13 +53,28 @@ export async function runTurn(turn: Turn): Promise<void> {
     await sql`DELETE FROM schedule WHERE monitor_id = ${turn.monitor_id}`;
     return;
   }
+  // Le quota du mois, et l'intervalle que permet le plan (il a pu baisser depuis le réglage).
+  const { allowed, minInterval } = await withTenant(turn.tenant_id, async (tx) => ({
+    allowed: await admitCheck(tx, turn.tenant_id),
+    minInterval: (await limitsIn(tx, turn.tenant_id)).minIntervalSeconds,
+  }));
+  const interval = Math.max(m.intervalSeconds, minInterval);
+  const next = (tx: Tx) => tx`UPDATE schedule SET claimed_until = NULL,
+               due_at = greatest(due_at + ${interval + " seconds"}::interval, now())
+             WHERE monitor_id = ${m.id}`;
+  if (!allowed) {
+    // Au-delà du quota : on saute, on le compte, et on repasse au tour suivant.
+    await withTenant(turn.tenant_id, async (tx) => {
+      await count(tx, turn.tenant_id, new Date(), "skipped");
+      await next(tx);
+    });
+    return;
+  }
   const r = await check({ url: m.url, timeoutMs: m.timeoutSeconds * 1000, expectStatus: m.expectedStatus });
   await withTenant(turn.tenant_id, async (tx) => {
     await record(tx, turn.tenant_id, m.id, r);
     // Le prochain tour part de l'heure prévue, pas de la fin de celui-ci : pas de dérive.
-    await tx`UPDATE schedule SET claimed_until = NULL,
-               due_at = greatest(due_at + ${m.intervalSeconds + " seconds"}::interval, now())
-             WHERE monitor_id = ${m.id}`;
+    await next(tx);
   });
 }
 

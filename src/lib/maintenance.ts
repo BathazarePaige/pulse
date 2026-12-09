@@ -29,6 +29,8 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
   const loginAttempts = await sql`DELETE FROM login_attempts WHERE expires_at < now()`;
   await sql`DELETE FROM pending_logins WHERE expires_at < now()`;
   await sql`DELETE FROM sso_states WHERE expires_at < now()`;
+  // Un seau intact depuis une heure est plein de toute façon : il revient tout seul.
+  await sql`DELETE FROM rate_buckets WHERE updated_at < now() - interval '1 hour'`;
   // Celles-ci sont sous Row-Level Security : on passe organisation par organisation,
   // ce qui garde le worker dans les mêmes règles que l'application.
   let idempotencyKeys = 0;

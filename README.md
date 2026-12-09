@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (67 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (70 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -109,6 +109,25 @@ sont dans `src/lib/billing/plans.ts`.
   prolonge le plan ; à l'échéance (plus 3 jours de grâce), l'organisation repasse au plan gratuit.
 - Configuration : DEPLOY.md, sections 6 et 7.
 
+## Droits par plan, usage et quotas
+
+- **Limites du plan** (moniteurs, intervalle minimum, membres et invitations, SSO) :
+  vérifiées côté serveur à chaque création ou modification. Un refus est un `402` dont le
+  problem+json dit la limite (`entitlement`, `limit`) et le plan qui la lève (`upgrade`).
+- **Usage** : chaque vérification compte une fois, dans des compteurs par heure écrits dans
+  la transaction du résultat. La page Facturation montre le mois en cours face au plan,
+  et les vérifications jour par jour ; l'API aussi : `GET /v1/usage`.
+- **Quota mensuel de vérifications** : au journal d'audit à 80 % et 100 % (`quota.reached`),
+  10 % de marge, puis les vérifications sont sautées jusqu'au mois suivant ou à un plan au-dessus.
+  Une vérification lancée à la main reçoit alors un `402`.
+- **Limites de débit de l'API** : un seau de jetons par clé et un par organisation, selon
+  le plan, dans Postgres. En-têtes `RateLimit-Policy` et `RateLimit` sur chaque réponse,
+  `429` avec `Retry-After` au-delà. Lancer une vérification coûte 10 jetons, exporter le
+  journal 50. Si le limiteur tombe, l'API continue sans limite plutôt que de s'arrêter.
+- **Exceptions par organisation**, posées à la main et notées au journal d'audit :
+  `npm run entitlements:set -- <slug> monitors 500 "client pilote"` (`--remove` pour l'enlever,
+  sans clé pour lister). Passe par `MIGRATION_DATABASE_URL` : l'application ne peut que les lire.
+
 ## Ce qui a été porté, et où
 
 | Go | Next.js |
@@ -129,6 +148,7 @@ sont dans `src/lib/billing/plans.ts`.
 | `internal/identity` SSO (`StartSSO`/`FinishSSO`, connexions, `PasswordAllowed`) | `src/lib/identity/sso.ts`, `src/app/sso/*` |
 | `internal/audit` (chaîne de hash, points de contrôle Ed25519, export, vérification) et `internal/platform/audit` | `src/lib/audit/*`, `scripts/audit-verify.mts`, écrit dans la transaction de l'action au lieu de passer par NATS |
 | `internal/billing` (catalogue, abonnements, essais, prorata, factures, relances, Temporal) | Stripe Billing : `src/lib/billing/*`, `src/app/api/stripe/webhook` |
+| `internal/entitlements`, `internal/metering`, limites de la gateway (Redis) | `src/lib/billing/entitlements.ts`, `usage.ts`, `src/lib/api/ratelimit.ts`, tout dans Postgres |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
@@ -137,9 +157,9 @@ Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
-- droits par plan et quotas (étape 6) ;
-- mesure d'usage et rapports (ClickHouse), export et effacement des données (RGPD) ;
-- administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.
+- rapports et analytics (ClickHouse dans le Go), export et effacement des données (RGPD) ;
+- dépassement de quota facturé (le quota bloque, il ne facture pas encore) ;
+- administration interne, flags, observabilité OpenTelemetry.
 
 Les services Go utilisaient NATS, Temporal, Redis et ClickHouse. Cette version n'a besoin
 que de Postgres. Les parties qui restent à porter pourront en réintroduire certains si

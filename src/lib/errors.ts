@@ -8,7 +8,8 @@ export type ErrorCode =
   | "not_found"
   | "conflict"
   | "too_many"
-  | "unavailable";
+  | "unavailable"
+  | "payment_required";
 
 export class AppError extends Error {
   constructor(
@@ -16,6 +17,7 @@ export class AppError extends Error {
     message: string,
     public field?: string,
     public retryAfter?: number,
+    public extra?: Record<string, unknown>, // des champs de plus pour le problem+json
   ) {
     super(message);
   }
@@ -34,4 +36,5 @@ export const STATUS: Record<ErrorCode, number> = {
   conflict: 409,
   too_many: 429,
   unavailable: 503,
+  payment_required: 402,
 };

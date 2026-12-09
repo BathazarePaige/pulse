@@ -1,5 +1,6 @@
 // Parcours de bout en bout contre une vraie base Postgres (DATABASE_URL).
 // Lancer après npm run migrate. Chaque exécution crée ses propres organisations.
+import { unlimited } from "./helpers";
 import { afterAll, describe, expect, it } from "vitest";
 import { sql, withTenant } from "../src/lib/db";
 import * as auth from "../src/lib/identity/auth";
@@ -29,6 +30,7 @@ describe("identité", () => {
   it("inscription, connexion, refus, choix d'organisation", async () => {
     const a = await auth.signUp({ email: email("ada"), password: PW, organizationName: "Acme", organizationSlug: `acme-${run}` });
     const ada = await session(a.token);
+    await unlimited(ada.organizationId);
     expect(ada).toMatchObject({ email: email("ada"), role: "owner", organizationSlug: `acme-${run}`, verified: false });
 
     await expect(auth.signUp({ email: email("ADA"), password: PW, organizationName: "X", organizationSlug: `x-${run}` }))

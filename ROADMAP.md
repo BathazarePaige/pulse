@@ -17,6 +17,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | 3. SSO par organisation : OIDC + PKCE, première connexion, domaines, SSO obligatoire, garde anti-SSRF | ✅ fait |
 | 4. Journal d'audit : même transaction, chaîne de hash, points de contrôle signés, API, export vérifiable | ✅ fait |
 | 5. Facturation : Stripe Billing (Checkout, portail, webhooks, suspension) + Mobile Money par Tara | ✅ fait (code) · comptes Stripe et Tara à brancher |
+| 6. Droits par plan, usage, quota mensuel, limites de débit de l'API, exceptions à la main | ✅ fait · dépassement facturé reporté |
 
 ## L'ordre proposé
 
@@ -115,7 +116,7 @@ prorata, les factures, les relances et le portail client. C'est 2 à 3 fois moin
 **Si tu préfères garder la logique maison du projet Go**, compter plutôt 20 à 25 jours,
 avec un équivalent de Temporal (Inngest, Trigger.dev ou des tâches Postgres).
 
-## 6. Droits par plan, mesure d'usage et quotas · 6 à 7 jours
+## 6. Droits par plan, mesure d'usage et quotas · 6 à 7 jours · ✅ fait
 
 **Dépend de :** 5.
 
@@ -127,7 +128,9 @@ avec un équivalent de Temporal (Inngest, Trigger.dev ou des tâches Postgres).
 - Quotas par période : limite douce (alerte à 80 % et 100 %) et limite dure (on saute
   les vérifications, marquées `skipped`). Le Go les tient dans Redis ; Postgres suffit
   tant qu'on reste sous quelques centaines de vérifications par seconde.
-- Dépassement facturé sur la facture suivante (usage reporté à Stripe).
+- Dépassement facturé sur la facture suivante (usage reporté à Stripe). **Reporté** : le
+  quota bloque au-delà de 110 % mais ne facture pas. Pour un vrai paiement à l'usage, la
+  voie que Stripe recommande aujourd'hui est Metronome ; à décider quand le besoin existe.
 - Limites de débit de l'API publique (en-têtes `RateLimit`, `429` avec `Retry-After`).
 - Exceptions par organisation, posées à la main.
 

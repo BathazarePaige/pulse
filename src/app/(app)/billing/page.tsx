@@ -7,6 +7,7 @@ import { PLANS, PAID, TRIAL_DAYS, eur, xaf } from "@/lib/billing/plans";
 import { PlanButton, PortalButton, MobileMoneyForm, CheckPaymentButton } from "./forms";
 import { listInvoices, MONTHS } from "@/lib/billing/mobile-money";
 import { taraConfigured } from "@/lib/billing/tara";
+import { dailyUsage, usageSummary, HARD_PERCENT, type UsageSummary } from "@/lib/billing/usage";
 
 const STATUS: Record<string, string> = {
   none: "Pas d'abonnement", trialing: "Essai gratuit", active: "Actif", past_due: "Paiement en retard",
@@ -18,8 +19,9 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
   const s = await requireSession();
   if (!s.permissions.includes(OrganizationManage)) redirect("/monitors");
   const { checkout, mm } = await searchParams;
-  const [a, invoices, mmInvoices] = await Promise.all([
+  const [a, invoices, mmInvoices, usage, days] = await Promise.all([
     getAccount(s.organizationId), recentInvoices(s.organizationId).catch(() => []), listInvoices(s.organizationId),
+    usageSummary(s.organizationId), dailyUsage(s.organizationId),
   ]);
   const mmOn = taraConfigured();
   const plan = effectivePlan(a);
@@ -58,6 +60,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
         </div>
         {a.stripeCustomerId && configured && <PortalButton />}
       </section>
+      <UsageCard u={usage} days={days} />
 
       {!configured && (
         <p className="rounded-md bg-background px-3 py-2 text-sm text-muted">
@@ -152,5 +155,59 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
         )}
       </section>
     </div>
+  );
+}
+
+const nf = new Intl.NumberFormat("fr-FR");
+
+function Meter({ label, used, limit, note }: { label: string; used: number; limit: number; note?: string }) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used * 100) / limit)) : 100;
+  const tone = pct >= 100 ? "bg-down" : pct >= 80 ? "bg-amber-500" : "bg-up";
+  return (
+    <div>
+      <div className="flex justify-between text-sm">
+        <span>{label}</span>
+        <span className="tabular-nums text-muted">{nf.format(used)} / {nf.format(limit)}</span>
+      </div>
+      <div className="mt-1 h-2 rounded-full bg-muted/20" role="meter" aria-label={label}
+        aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used}>
+        <div className={`h-2 rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+    </div>
+  );
+}
+
+function UsageCard({ u, days }: { u: UsageSummary; days: { day: string; checks: number; skipped: number }[] }) {
+  const max = Math.max(1, ...days.map((d) => d.checks + d.skipped));
+  const month = new Date(u.period + "-01T00:00:00Z").toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+  const note = u.skipped > 0
+    ? `${nf.format(u.skipped)} vérifications sautées ce mois-ci, le quota étant dépassé de plus de ${HARD_PERCENT - 100} %. Un plan au-dessus les fait reprendre tout de suite.`
+    : u.percent >= 100 ? `Quota atteint. Encore ${HARD_PERCENT - 100} % de marge avant que les vérifications soient sautées.`
+    : undefined;
+  return (
+    <section className="card space-y-4" aria-labelledby="usage-title">
+      <h2 id="usage-title" className="font-semibold">Usage de {month}</h2>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Meter label="Vérifications" used={u.checks} limit={u.quota} note={note} />
+        <Meter label="Moniteurs" used={u.monitors} limit={u.limits.monitors} />
+        <Meter label="Membres et invitations" used={u.members} limit={u.limits.members} />
+      </div>
+      {days.length > 0 && (
+        <figure>
+          <div className="flex h-24 items-end gap-0.5" aria-hidden>
+            {days.map((d) => (
+              <div key={d.day} className="flex flex-1 flex-col justify-end" title={`${d.day} : ${nf.format(d.checks)} vérifications`}>
+                {d.skipped > 0 && <div className="bg-down/60" style={{ height: `${(d.skipped * 96) / max}px` }} />}
+                <div className="rounded-t-sm bg-accent/70" style={{ height: `${(d.checks * 96) / max}px` }} />
+              </div>
+            ))}
+          </div>
+          <figcaption className="mt-1 text-xs text-muted">
+            Vérifications par jour, 30 derniers jours (max {nf.format(max)} un jour)
+          </figcaption>
+        </figure>
+      )}
+    </section>
   );
 }

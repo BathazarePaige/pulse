@@ -1,4 +1,5 @@
 // SSO OIDC de bout en bout, contre une vraie base et un faux fournisseur local.
+import { unlimited } from "./helpers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql, withTenant } from "../src/lib/db";
 import * as auth from "../src/lib/identity/auth";
@@ -33,6 +34,7 @@ describe("SSO", () => {
   it("réglage, première connexion, SSO obligatoire, refus", async () => {
     const a = await auth.signUp({ email: email("owner"), password: PW, organizationName: "Acme", organizationSlug: `acme-${run}` });
     const owner = await session(a.token);
+    await unlimited(owner.organizationId);
     const b = await auth.signUp({ email: email("other"), password: PW, organizationName: "Other", organizationSlug: `other-${run}` });
 
     await expect(sso.startSSO(`acme-${run}`)).rejects.toMatchObject({ code: "not_found" });
