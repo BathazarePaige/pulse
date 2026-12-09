@@ -9,11 +9,21 @@ import { updateMonitorAction } from "@/app/actions/monitors";
 import { MonitorForm } from "@/components/monitor-form";
 import { StatusBadge, ago, ms } from "@/components/status";
 import { ActionsBar } from "./actions-bar";
+import { report } from "@/lib/analytics/report";
+import { ReportCharts } from "@/components/report-charts";
+
+const RANGES = {
+  "24h": { label: "24 heures", ms: 86_400_000, bucket: "hour" },
+  "7d": { label: "7 jours", ms: 7 * 86_400_000, bucket: "hour" },
+  "30d": { label: "30 jours", ms: 30 * 86_400_000, bucket: "day" },
+} as const;
+type RangeKey = keyof typeof RANGES;
 
 export default async function MonitorPage({ params, searchParams }: PageProps<"/monitors/[id]">) {
   const s = await requireSession();
   const { id } = await params;
-  const { cursor } = await searchParams;
+  const { cursor, range: rawRange } = await searchParams;
+  const range: RangeKey = typeof rawRange === "string" && rawRange in RANGES ? (rawRange as RangeKey) : "24h";
   if (!isUuid(id)) notFound();
   let monitor;
   try {
@@ -26,8 +36,12 @@ export default async function MonitorPage({ params, searchParams }: PageProps<"/
     limit: 30, cursor: typeof cursor === "string" ? cursor : null,
   });
   const canWrite = s.permissions.includes(MonitorsWrite);
-  const ups = checks.filter((c) => c.up).length;
-  const avg = checks.length ? checks.reduce((n, c) => n + c.timings.total, 0) / checks.length : 0;
+  const now = new Date();
+  const r = RANGES[range];
+  // Les créneaux entiers : la période finit à la fin de l'heure (ou du jour) en cours.
+  const end = new Date(now);
+  if (r.bucket === "hour") end.setUTCMinutes(60, 0, 0); else end.setUTCHours(24, 0, 0, 0);
+  const rep = await report(s.organizationId, { from: new Date(end.getTime() - r.ms), to: end, bucket: r.bucket }, id);
 
   return (
     <div className="space-y-6">
@@ -44,10 +58,25 @@ export default async function MonitorPage({ params, searchParams }: PageProps<"/
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="card py-4"><dt className="text-sm text-muted">Dernière vérification</dt><dd className="font-medium">{ago(monitor.checkedAt)}</dd></div>
-        <div className="card py-4"><dt className="text-sm text-muted">Disponibilité (page)</dt><dd className="font-medium tabular-nums">{checks.length ? `${((ups / checks.length) * 100).toFixed(1)} %` : "—"}</dd></div>
-        <div className="card py-4"><dt className="text-sm text-muted">Temps moyen</dt><dd className="font-medium tabular-nums">{checks.length ? ms(avg) : "—"}</dd></div>
+        <div className="card py-4"><dt className="text-sm text-muted">Disponibilité, {r.label}</dt><dd className="font-medium tabular-nums">{rep.summary.uptime === null ? "—" : `${rep.summary.uptime.toFixed(rep.summary.uptime === 100 ? 0 : 2).replace(".", ",")} %`}</dd></div>
+        <div className="card py-4"><dt className="text-sm text-muted">Réponse p50 / p95</dt><dd className="font-medium tabular-nums">{rep.summary.p50Ms === null ? "—" : `${ms(rep.summary.p50Ms)} / ${ms(rep.summary.p95Ms!)}`}</dd></div>
         <div className="card py-4"><dt className="text-sm text-muted">Toutes les</dt><dd className="font-medium tabular-nums">{monitor.intervalSeconds} s</dd></div>
       </dl>
+
+      <section className="card space-y-3" aria-labelledby="perf-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="perf-title" className="font-semibold">Disponibilité et temps de réponse</h2>
+          <nav className="flex gap-1 text-sm" aria-label="Période">
+            {(Object.keys(RANGES) as RangeKey[]).map((k) => (
+              <Link key={k} href={`/monitors/${id}?range=${k}`} aria-current={k === range ? "page" : undefined}
+                className={`rounded-md px-2.5 py-1 ${k === range ? "bg-accent text-white" : "text-muted hover:bg-background"}`}>
+                {RANGES[k].label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <ReportCharts points={rep.points} from={rep.from} to={rep.to} bucket={rep.bucket} />
+      </section>
 
       <section className="card overflow-x-auto">
         <h2 className="mb-3 font-semibold">Vérifications récentes</h2>

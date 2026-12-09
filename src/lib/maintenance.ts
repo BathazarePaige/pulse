@@ -22,6 +22,8 @@ export interface MaintenanceReport {
 export const retentionDays = () => Math.max(1, Number(process.env.CHECK_RETENTION_DAYS ?? 7));
 /** Combien de jours on garde les messages lus de la boîte de réception. */
 const INBOX_DAYS = 90;
+/** Combien de jours on garde les agrégats horaires (disponibilité, temps de réponse). 400 par défaut. */
+export const analyticsDays = () => Math.max(31, Number(process.env.ANALYTICS_RETENTION_DAYS ?? 400));
 /** Combien de jours on garde le journal des livraisons de webhooks. */
 const WEBHOOK_LOG_DAYS = 30;
 
@@ -50,6 +52,7 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
     await withTenant(id, async (tx) => {
       idempotencyKeys += (await tx`DELETE FROM idempotency_keys WHERE created_at < now() - interval '1 day'`).count;
       inbox += (await tx`DELETE FROM inbox WHERE read_at < now() - ${INBOX_DAYS + " days"}::interval`).count;
+      await tx`DELETE FROM check_stats_hourly WHERE hour < now() - ${analyticsDays() + " days"}::interval`;
       await tx`DELETE FROM webhook_deliveries WHERE status <> 'queued' AND created_at < now() - ${WEBHOOK_LOG_DAYS + " days"}::interval`;
     });
   }

@@ -130,6 +130,7 @@ aussi l'espace disque (les vérifications en prennent le plus, voir
 | `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails et le retour du SSO (`APP_URL/sso/callback`) |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
+| `ANALYTICS_RETENTION_DAYS` | | ✓ | jours d'agrégats horaires gardés (disponibilité, p50/p95), 400 par défaut |
 | `WORKER_CONCURRENCY` | | ✓ | visites simultanées, 50 par défaut |
 
 `ALLOW_PRIVATE_TARGETS` ne doit **jamais** être à `1` en production : il désactive la

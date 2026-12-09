@@ -19,6 +19,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | 5. Facturation : Stripe Billing (Checkout, portail, webhooks, suspension) + Mobile Money par Tara | ✅ fait (code) · comptes Stripe et Tara à brancher |
 | 6. Droits par plan, usage, quota mensuel, limites de débit de l'API, exceptions à la main | ✅ fait · dépassement facturé reporté |
 | 7. Webhooks sortants signés, emails de facturation et de quota, rappels Mobile Money, rapport hebdomadaire | ✅ fait · email de bienvenue et SSE laissés de côté |
+| 8. Agrégats horaires (p50/p95), graphiques 24 h / 7 j / 30 j, API de rapports, chiffres internes (MRR, churn, essais) | ✅ fait · ClickHouse inutile à ce volume |
 
 ## L'ordre proposé
 
@@ -151,7 +152,7 @@ Les alertes de panne sont faites. Il reste :
 - **Email de bienvenue** et boîte de réception vraiment en direct (SSE au lieu du
   rafraîchissement toutes les 15 s) : optionnels.
 
-## 8. Analytics et rapports · 5 à 7 jours
+## 8. Analytics et rapports · 5 à 7 jours · ✅ fait
 
 **Dépend de :** 1 (rétention) et 6 (mesure d'usage).
 

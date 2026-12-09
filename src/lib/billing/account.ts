@@ -80,6 +80,7 @@ export interface Snapshot {
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   trial?: boolean;
+  interval?: "month" | "year"; // Stripe seulement ; le Mobile Money se paie au mois
 }
 
 /**
@@ -102,7 +103,8 @@ export async function applySnapshotIn(tx: Tx, tenantId: string, snap: Snapshot, 
         provider = ${snap.provider}, plan = ${snap.plan}, status = ${snap.status},
         stripe_subscription_id = ${snap.subscriptionId === undefined ? before.stripeSubscriptionId : snap.subscriptionId},
         current_period_end = ${snap.currentPeriodEnd}, cancel_at_period_end = ${snap.cancelAtPeriodEnd},
-        trial_used = ${before.trialUsed || !!snap.trial}, suspended_at = ${suspendedAt}, updated_at = now()`;
+        trial_used = ${before.trialUsed || !!snap.trial}, suspended_at = ${suspendedAt},
+        billing_interval = ${snap.interval ?? "month"}, updated_at = now()`;
     await tx`UPDATE organizations SET suspended_at = ${suspendedAt} WHERE id = ${tenantId}`;
     const after = await accountIn(tx, tenantId);
 

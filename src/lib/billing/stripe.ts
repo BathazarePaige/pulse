@@ -156,6 +156,7 @@ export async function syncSubscription(subscriptionId: string): Promise<void> {
   await applySnapshot(tenantId, {
     provider: "stripe",
     plan,
+    interval: found?.interval ?? "month",
     status: sub.status as Status,
     subscriptionId: sub.id,
     currentPeriodEnd: item ? new Date(item.current_period_end * 1000) : null,

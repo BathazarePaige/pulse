@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (75 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (79 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -54,6 +54,20 @@ Par le même système (email + Pulse, mêmes reprises), chacun à ceux qu'il con
   temps de réponse moyen et pannes de la semaine, moniteur par moniteur.
 
 Chacun part une seule fois (table `reminders_sent` pour les rappels et le rapport).
+
+## Rapports et analytics
+
+- **Agrégats horaires** par moniteur (`check_stats_hourly`), écrits dans la transaction de
+  chaque vérification : nombre, réussites, temps moyen, et un histogramme des temps qui
+  s'additionne d'heure en heure, d'où les **p50 et p95** sur n'importe quelle période. Ils
+  restent 400 jours (`ANALYTICS_RETENTION_DAYS`), bien après la purge des vérifications brutes.
+- **Page d'un moniteur** : disponibilité et temps de réponse (p50, p95) sur 24 heures,
+  7 jours ou 30 jours, avec survol et tableau des données.
+- **API** : `GET /v1/monitors/{id}/report` et `GET /v1/report` (toute l'organisation),
+  paramètres `from`, `to` (ISO 8601) et `bucket` (`hour`, 31 jours au plus, ou `day`, 400 jours).
+- **Chiffres internes** de l'équipe Pulse : `npm run metrics [-- 30] [--json]` donne les
+  abonnés payants par plan, le MRR (Stripe en euros, Mobile Money en FCFA), les essais en
+  cours, la conversion des essais et le churn sur la période.
 
 ## Webhooks sortants
 
@@ -182,6 +196,7 @@ sont dans `src/lib/billing/plans.ts`.
 | `internal/audit` (chaîne de hash, points de contrôle Ed25519, export, vérification) et `internal/platform/audit` | `src/lib/audit/*`, `scripts/audit-verify.mts`, écrit dans la transaction de l'action au lieu de passer par NATS |
 | `internal/billing` (catalogue, abonnements, essais, prorata, factures, relances, Temporal) | Stripe Billing : `src/lib/billing/*`, `src/app/api/stripe/webhook` |
 | `internal/entitlements`, `internal/metering`, limites de la gateway (Redis) | `src/lib/billing/entitlements.ts`, `usage.ts`, `src/lib/api/ratelimit.ts`, tout dans Postgres |
+| `internal/analytics` (ClickHouse) et les chiffres internes de l'épisode 29 | `src/lib/analytics/*` : agrégats horaires dans Postgres, `scripts/metrics.mts` |
 | `internal/webhooks` (Standard Webhooks, reprises, désactivation) | `src/lib/webhooks/*`, envoyé par le worker |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
@@ -190,7 +205,7 @@ sont dans `src/lib/billing/plans.ts`.
 Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - rôles personnalisés (seuls owner, admin et member existent) ;
-- rapports et analytics (ClickHouse dans le Go), export et effacement des données (RGPD) ;
+- export et effacement des données (RGPD) ;
 - dépassement de quota facturé (le quota bloque, il ne facture pas encore) ;
 - administration interne, flags, observabilité OpenTelemetry.
 

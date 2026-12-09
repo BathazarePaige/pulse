@@ -13,7 +13,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "audit:verify": "tsx scripts/audit-verify.mts",
     "stripe:setup": "tsx --env-file-if-exists=.env.local scripts/stripe-setup.mts",
-    "entitlements:set": "tsx --env-file-if-exists=.env.local scripts/entitlements-set.mts"
+    "entitlements:set": "tsx --env-file-if-exists=.env.local scripts/entitlements-set.mts",
+    "metrics": "tsx --env-file-if-exists=.env.local scripts/metrics.mts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

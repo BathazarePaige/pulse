@@ -10,6 +10,8 @@ import { validSettings, DEFAULT_INTERVAL, type Monitor, type Settings } from "./
 import { check, type ProbeResult } from "./probe";
 import { group } from "../notify/alerts";
 import { emit } from "../webhooks/events";
+import { countCheck } from "../analytics/report";
+import { binOf } from "../analytics/latency";
 import { MONITOR_DOWN, MONITOR_UP } from "../notify/kinds";
 
 // Les opérations du service MonitorService (monitors.proto), pour une organisation.
@@ -220,6 +222,7 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
     }
   }
   await count(tx, tenantId, r.startedAt, { up: r.up });
+  await countCheck(tx, tenantId, monitorId, r.startedAt, r.up, us(r.timings.total), binOf(r.timings.total));
   return {
     id: checkId, monitorId, startedAt: r.startedAt, method: r.method, up: r.up, skipped: false,
     statusCode: r.statusCode, error: r.error, remoteAddress: r.remoteAddress, timings: r.timings,
