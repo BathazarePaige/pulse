@@ -53,6 +53,7 @@ async function Header() {
             ) : (
               <span className="font-medium">{s.organizationName}</span>
             )}
+            <Link href="/settings/security" className="text-muted hover:text-foreground" >Sécurité</Link>
             <span className="text-muted" title={s.email}>{s.role}</span>
             <form action={logOutAction}><button className="text-muted hover:text-foreground">Déconnexion</button></form>
           </div>

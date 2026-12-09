@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (52 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (58 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -40,6 +40,20 @@ et dans Pulse (page Notifications, avec un compteur dans l'en-tête).
   10 s, 30 s, 2 min, 10 min, 30 min puis 1 h, avant d'être marquée en échec.
 - **Préférences** : chacun coupe l'email ou la notification dans Pulse pour lui-même,
   dans Notifications → Réglages.
+
+## Double authentification
+
+Chacun l'active dans **Sécurité** (en-tête) : QR code à scanner avec une application
+(Google Authenticator, 1Password, Authy, Bitwarden…), confirmation par un code, puis dix
+codes de secours affichés une seule fois. Ensuite, la connexion se fait en deux temps :
+le mot de passe, puis le code à six chiffres ou un code de secours.
+
+- Le secret est chiffré en base (AES-256-GCM, clé `ENCRYPTION_KEY`), les codes de secours
+  sont hashés et ne servent qu'une fois, un code de l'application non plus.
+- Les essais de code comptent sur les mêmes limites que les mots de passe.
+- Désactiver ou régénérer les codes de secours demande un code valide, pas seulement la session.
+- La session retient si un second facteur a été vérifié (`second_factor`), pour que le SSO
+  et les organisations qui l'exigent puissent s'en servir.
 
 ## Ce qui a été porté, et où
 
@@ -57,13 +71,14 @@ et dans Pulse (page Notifications, avec un compteur dans l'en-tête).
 | gateway + `api/openapi.yaml` (`/v1/monitors…`, Bearer `pulse_…`, problem+json, Idempotency-Key, PUT déprécié) | `src/app/v1/**/route.ts` |
 | cookie de session de la gateway (httpOnly, SameSite=Lax) | `src/lib/session.ts` |
 | confirmation des pannes (`confirm_after`, `failures`, `failing_since`) | `judge()` et `record()` dans `src/lib/monitor/store.ts` |
+| `internal/identity` 2FA (TOTP, codes de secours, `FinishLogIn`) | `src/lib/identity/totp.ts`, `two-factor.ts`, `finishLogIn()` dans `auth.ts` |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
 
 Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
-- double authentification (TOTP) et SSO OIDC par organisation ;
+- SSO OIDC par organisation ;
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
 - plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;

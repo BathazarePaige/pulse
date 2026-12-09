@@ -2,14 +2,33 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { logInAction, chooseOrganizationAction } from "@/app/actions/auth";
+import { logInAction, chooseOrganizationAction, finishLogInAction } from "@/app/actions/auth";
 import { Field, Message, Submit } from "@/components/form";
 import type { FormState } from "@/app/actions/state";
 
 export function LogInForm({ notice }: { notice?: string }) {
   const [state, action] = useActionState(logInAction, notice ? { ok: notice } : {});
   const [choice, choose] = useActionState(chooseOrganizationAction, {} as FormState);
-  const pick = state.data as { choiceToken: string; choices: { name: string; slug: string }[] } | undefined;
+  const [second, finish] = useActionState(finishLogInAction, {} as FormState);
+  const pick = state.data?.choices ? (state.data as { choiceToken: string; choices: { name: string; slug: string }[] }) : undefined;
+  const pendingToken = (second.data?.pendingToken ?? choice.data?.pendingToken ?? state.data?.pendingToken) as string | undefined;
+
+  if (pendingToken) {
+    return (
+      <form action={finish} className="card space-y-4">
+        <h1 className="text-xl font-semibold">Double authentification</h1>
+        <p className="text-sm text-muted">
+          Entrez les six chiffres de votre application d&apos;authentification, ou un de vos codes de secours.
+        </p>
+        <Message state={second} />
+        <input type="hidden" name="pending_token" value={pendingToken} />
+        <Field label="Code" name="code" inputMode="text" autoComplete="one-time-code" autoFocus required
+          placeholder="123456" state={second} />
+        <Submit>Vérifier</Submit>
+        <Link href="/login" className="block text-sm text-muted hover:underline">Recommencer la connexion</Link>
+      </form>
+    );
+  }
 
   if (pick) {
     return (

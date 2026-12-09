@@ -12,7 +12,8 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 |---|---|
 | Cœur : comptes, organisations, équipe, clés API, moniteurs, sonde HTTP, worker, API `/v1/monitors`, tableau de bord | ✅ fait |
 | Alertes quand un site tombe ou revient : confirmation, regroupement, email + Pulse, reprises, préférences | ✅ fait |
-| 1. Postgres en production : partitions par jour, ménage, pooling, rôles vérifiés, Docker, sauvegardes, CI | ✅ fait (code) · reste à choisir l'hébergeur, voir [DEPLOY.md](DEPLOY.md) |
+| 1. Postgres en production : partitions par jour, ménage, pooling, rôles vérifiés, Docker, sauvegardes, CI | ✅ fait · Postgres auto-hébergé, voir [DEPLOY.md](DEPLOY.md) |
+| 2. Double authentification : TOTP, QR code, codes de secours, connexion en deux temps, secret chiffré | ✅ fait |
 
 ## L'ordre proposé
 
@@ -49,7 +50,7 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 
 **Fini quand :** l'app et le worker tournent sur la base hébergée, et une restauration a été testée.
 
-## 2. Double authentification (TOTP) · 3 jours
+## 2. Double authentification (TOTP) · 3 jours · ✅ fait
 
 **Dépend de :** 1.
 
@@ -92,7 +93,8 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 
 Le projet Go fait tout lui-même : catalogue, abonnements, essais, prorata, factures à
 numéros sans trou, relances, avec Temporal pour les workflows (près de 3 000 lignes).
-**Je recommande de s'appuyer sur Stripe Billing** à la place : il gère les essais, le
+**Choix retenu : Stripe Billing, plus le Mobile Money** pour les clients qui paient
+sans carte (Afrique de l'Ouest et centrale). Stripe Billing à la place : il gère les essais, le
 prorata, les factures, les relances et le portail client. C'est 2 à 3 fois moins de code.
 
 - Catalogue : Free, Pro, Business, en centimes, avec les produits et prix Stripe.
@@ -102,6 +104,11 @@ prorata, les factures, les relances et le portail client. C'est 2 à 3 fois moin
 - Impayé : emails de relance (étape 7), puis suspension. Une organisation suspendue a
   ses moniteurs retirés du planning, et les retrouve au paiement (`standings` en Go).
 - Page « Facturation » : plan, prochaine facture, historique.
+- **Mobile Money** : Stripe ne prélève pas le Mobile Money en abonnement. Pour ces
+  clients, Pulse émet lui-même la facture du mois (dans Stripe, en « envoi de facture »)
+  et la fait payer par un lien de paiement Mobile Money (Orange Money, MTN MoMo) chez un
+  agrégateur ; son webhook marque la facture payée dans Stripe. Rappel avant l'échéance,
+  mêmes relances et même suspension qu'un impayé carte.
 
 **Si tu préfères garder la logique maison du projet Go**, compter plutôt 20 à 25 jours,
 avec un équivalent de Temporal (Inngest, Trigger.dev ou des tâches Postgres).

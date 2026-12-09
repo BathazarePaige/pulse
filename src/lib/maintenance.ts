@@ -24,6 +24,7 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
   const sessions = await sql`DELETE FROM sessions WHERE expires_at < now()`;
   const emailTokens = await sql`DELETE FROM email_tokens WHERE expires_at < now()`;
   const loginAttempts = await sql`DELETE FROM login_attempts WHERE expires_at < now()`;
+  await sql`DELETE FROM pending_logins WHERE expires_at < now()`;
   // Celles-ci sont sous Row-Level Security : on passe organisation par organisation,
   // ce qui garde le worker dans les mêmes règles que l'application.
   let idempotencyKeys = 0;

@@ -7,11 +7,13 @@ import { hashPassword, verifyPassword, needsRehash, validPassword, decoyHash } f
 import { attempt, forgive } from "./throttle";
 import { validOrganization, validEmail } from "./organizations";
 import { send, baseUrl } from "./mail";
+import * as twoFactor from "./two-factor";
 
 const SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // une connexion dure une semaine
 const VERIFY_TTL_MS = 24 * 3600 * 1000; // le lien de vérification, un jour
 const RESET_TTL_MS = 3600 * 1000; // le lien de réinitialisation, une heure
 const CHOICE_TTL_MS = 5 * 60 * 1000; // le temps de choisir une organisation
+const PENDING_TTL_MS = 5 * 60 * 1000; // le temps de taper le code du second facteur
 
 /** Une session ouverte, et ce qu'elle permet dans son organisation. */
 export interface Session {
@@ -24,6 +26,7 @@ export interface Session {
   role: Role;
   permissions: readonly string[];
   expiresAt: Date;
+  secondFactor: boolean; // la session a été ouverte avec un second facteur
 }
 
 /** La réponse unique à toute connexion qui échoue, quelle qu'en soit la raison. */
@@ -36,12 +39,49 @@ interface UserRow {
   verified_at: Date | null;
 }
 
-async function startSession(userId: string, orgId: string): Promise<{ token: string; expiresAt: Date }> {
+async function startSession(
+  userId: string, orgId: string, secondFactor = false,
+): Promise<{ token: string; expiresAt: Date }> {
   const { token, hash } = newToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await sql`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at)
-            VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt})`;
+  await sql`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, second_factor)
+            VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt}, ${secondFactor})`;
   return { token, expiresAt };
+}
+
+/**
+ * Ouvre la session, ou, pour une personne qui a la double authentification, met
+ * la connexion de côté jusqu'à son code et renvoie le jeton qui la retrouve.
+ */
+async function finish(userId: string, orgId: string): Promise<SessionOrPending> {
+  const [u] = await sql<{ on: boolean }[]>`SELECT totp_enabled_at IS NOT NULL AS on FROM users WHERE id = ${userId}`;
+  if (!u.on) return { kind: "session", ...(await startSession(userId, orgId)) };
+  const { token, hash } = newToken();
+  await sql`INSERT INTO pending_logins (token_hash, user_id, organization_id, expires_at)
+            VALUES (${hash}, ${userId}, ${orgId}, ${new Date(Date.now() + PENDING_TTL_MS)})`;
+  return { kind: "pending", pendingToken: token };
+}
+
+export type SessionOrPending =
+  | { kind: "session"; token: string; expiresAt: Date }
+  | { kind: "pending"; pendingToken: string };
+
+/** La seconde moitié d'une connexion : le jeton en attente, et le code qui en fait une session. */
+export async function finishLogIn(pendingToken: string, code: string, clientAddress = "") {
+  const [p] = await sql<{ user_id: string; organization_id: string; email: string }[]>`
+    SELECT p.user_id, p.organization_id, u.email FROM pending_logins p JOIN users u ON u.id = p.user_id
+    WHERE p.token_hash = ${hashToken(pendingToken)} AND p.expires_at > now()`;
+  if (!p) throw new AppError("unauthenticated", "la connexion a expiré, recommencez");
+  // Deviner un code compte comme deviner un mot de passe, sur les mêmes compteurs.
+  const wait = await attempt(p.email, clientAddress);
+  if (wait > 0) {
+    throw new AppError("too_many", "trop de tentatives, réessayez plus tard", undefined, Math.ceil(wait / 1000));
+  }
+  await twoFactor.verify(p.user_id, code);
+  const used = await sql`DELETE FROM pending_logins WHERE token_hash = ${hashToken(pendingToken)} RETURNING 1`;
+  if (used.length === 0) throw new AppError("unauthenticated", "la connexion a expiré, recommencez");
+  await forgive(p.email);
+  return startSession(p.user_id, p.organization_id, true);
 }
 
 async function sendVerification(user: { id: string; email: string }) {
@@ -89,7 +129,7 @@ export interface OrganizationChoice {
 }
 
 export type LogInResult =
-  | { kind: "session"; token: string; expiresAt: Date }
+  | SessionOrPending
   | { kind: "choose"; choiceToken: string; choices: OrganizationChoice[] };
 
 /** Les organisations d'une personne, par ordre d'arrivée. */
@@ -141,7 +181,7 @@ export async function logIn(input: {
     };
   }
   if (!org) throw badLogin(); // dans aucune organisation : autant dire pas de compte
-  return { kind: "session", ...(await startSession(user.id, org.id)) };
+  return finish(user.id, org.id);
 }
 
 // Le jeton de choix prouve qu'un mot de passe vient d'être vérifié, pendant cinq
@@ -168,12 +208,12 @@ function readChoice(token: string): string | null {
 }
 
 /** Termine une connexion qui attendait le choix d'une organisation. */
-export async function chooseOrganization(choiceToken: string, slug: string) {
+export async function chooseOrganization(choiceToken: string, slug: string): Promise<SessionOrPending> {
   const userId = readChoice(choiceToken);
   if (!userId) throw new AppError("unauthenticated", "le choix a expiré, reconnectez-vous");
   const org = (await myOrganizations(userId)).find((o) => o.slug === slug);
   if (!org) throw badLogin();
-  return startSession(userId, org.id);
+  return finish(userId, org.id);
 }
 
 /** Passe une session ouverte dans une autre organisation de la même personne. */
@@ -183,7 +223,7 @@ export async function switchOrganization(token: string, slug: string) {
   const org = (await myOrganizations(s.userId)).find((o) => o.slug === slug);
   if (!org) throw invalid("vous n'êtes pas membre de cette organisation");
   await logOut(token);
-  return startSession(s.userId, org.id);
+  return startSession(s.userId, org.id, s.secondFactor);
 }
 
 export async function logOut(token: string): Promise<void> {
@@ -194,8 +234,8 @@ export async function logOut(token: string): Promise<void> {
 export async function lookupSession(token: string): Promise<Session | null> {
   const [s] = await sql<
     { user_id: string; email: string; verified_at: Date | null; organization_id: string; name: string;
-      slug: string; expires_at: Date }[]
-  >`SELECT s.user_id, u.email, u.verified_at, s.organization_id, o.name, o.slug, s.expires_at
+      slug: string; expires_at: Date; second_factor: boolean }[]
+  >`SELECT s.user_id, u.email, u.verified_at, s.organization_id, o.name, o.slug, s.expires_at, s.second_factor
     FROM sessions s JOIN users u ON u.id = s.user_id JOIN organizations o ON o.id = s.organization_id
     WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`;
   if (!s) return null;
@@ -213,6 +253,7 @@ export async function lookupSession(token: string): Promise<Session | null> {
     role: m.role,
     permissions: permissionsOf(m.role),
     expiresAt: s.expires_at,
+    secondFactor: s.second_factor,
   };
 }
 

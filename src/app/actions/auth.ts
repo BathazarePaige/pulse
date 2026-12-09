@@ -31,6 +31,7 @@ export async function logInAction(_: FormState, f: FormData): Promise<FormState>
       clientAddress: await clientAddress(),
     });
     if (r.kind === "choose") return { data: { choiceToken: r.choiceToken, choices: r.choices } };
+    if (r.kind === "pending") return { data: { pendingToken: r.pendingToken } };
     await setSessionCookie(r.token, r.expiresAt);
     ok = true;
   });
@@ -41,12 +42,26 @@ export async function logInAction(_: FormState, f: FormData): Promise<FormState>
 export async function chooseOrganizationAction(_: FormState, f: FormData): Promise<FormState> {
   let ok = false;
   const state = await act(async () => {
-    const s = await auth.chooseOrganization(str(f, "choice_token"), str(f, "organization_slug"));
-    await setSessionCookie(s.token, s.expiresAt);
+    const r = await auth.chooseOrganization(str(f, "choice_token"), str(f, "organization_slug"));
+    if (r.kind === "pending") return { data: { pendingToken: r.pendingToken } };
+    await setSessionCookie(r.token, r.expiresAt);
     ok = true;
   });
   if (ok) redirect("/monitors");
   return state;
+}
+
+/** Deuxième étape de la connexion, quand la double authentification est active. */
+export async function finishLogInAction(_: FormState, f: FormData): Promise<FormState> {
+  let ok = false;
+  const pendingToken = str(f, "pending_token");
+  const state = await act(async () => {
+    const s = await auth.finishLogIn(pendingToken, str(f, "code"), await clientAddress());
+    await setSessionCookie(s.token, s.expiresAt);
+    ok = true;
+  });
+  if (ok) redirect("/monitors");
+  return { ...state, data: { pendingToken } };
 }
 
 export async function switchOrganizationAction(f: FormData): Promise<void> {

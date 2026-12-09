@@ -81,6 +81,7 @@ describe("identité", () => {
     if (choose.kind !== "choose") return;
     expect(choose.choices.map((c) => c.slug)).toEqual([`acme-${run}`, `bobco-${run}`]);
     const inBobco = await auth.chooseOrganization(choose.choiceToken, `bobco-${run}`);
+    if (inBobco.kind !== "session") throw new Error("pas de session");
     expect(await session(inBobco.token)).toMatchObject({ organizationSlug: `bobco-${run}`, role: "admin" });
 
     // Retirer Bob d'Acme ferme sa session là-bas.

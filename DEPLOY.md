@@ -46,13 +46,72 @@ vérifie à la fin que `pulse_app` est bien soumis à la Row-Level Security, et 
    par le pooler en **mode session** (port 5432 de l'hôte du pooler), ou par la connexion
    directe si votre réseau a l'IPv6.
 
-### AWS RDS, Scaleway, OVH, ou un Postgres à vous
+### AWS RDS, Scaleway, OVH (Postgres géré)
 
 1. Postgres 16 ou plus. Connectez-vous avec l'utilisateur admin et lancez
    `deploy/init-roles.sql` tel quel.
 2. Pas de pooler devant : `DATABASE_PREPARE` reste à `true`. Avec RDS Proxy ou PgBouncer
    en mode transaction, mettez-le à `false`.
 3. Ajoutez `?sslmode=require` aux URL.
+
+### Un Postgres à vous, sur votre serveur (le choix retenu)
+
+Tout ce qu'un hébergeur géré fait pour vous est ici à votre charge : chiffrement, accès
+réseau, sauvegardes continues, mises à jour. Comptez une machine dédiée (ou au moins un
+disque dédié) avec 2 Go de RAM pour commencer.
+
+**Installer** (Debian ou Ubuntu, dépôt officiel du projet Postgres) :
+
+```bash
+sudo apt install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+sudo apt install -y postgresql-17
+sudo -u postgres psql -f deploy/init-roles.sql   # après avoir changé les mots de passe
+```
+
+Ou avec Docker : `docker-compose.yml` lance `postgres:17` avec les rôles. Gardez alors
+le volume de données sur un disque à vous, pas dans le conteneur.
+
+**`postgresql.conf`** (dans `/etc/postgresql/17/main/`) :
+
+```ini
+listen_addresses = 'localhost,10.0.0.5'   # l'adresse privée, jamais 0.0.0.0 sur Internet
+password_encryption = scram-sha-256
+ssl = on                                   # certificat Let's Encrypt ou interne
+max_connections = 100                      # ≥ (copies de l'app + du worker) × DATABASE_POOL_SIZE + 10
+shared_buffers = 512MB                     # environ 25 % de la RAM
+effective_cache_size = 1536MB              # environ 75 % de la RAM
+wal_level = replica                        # pour les sauvegardes continues
+log_min_duration_statement = 500ms         # les requêtes lentes dans le journal
+```
+
+**`pg_hba.conf`** : n'autorisez que les machines de l'application et du worker, en TLS.
+
+```
+hostssl  pulse     pulse_app,pulse_owner  10.0.0.0/24   scram-sha-256
+hostssl  pulse     pulse_backup           10.0.0.9/32   scram-sha-256
+```
+
+Fermez le port 5432 au pare-feu pour tout le reste (`ufw allow from 10.0.0.0/24 to any port 5432`).
+Les URL prennent `?sslmode=verify-full` si le certificat est signé, `require` sinon.
+
+**Pooler** : inutile au départ. Au-delà de quelques copies de l'application, mettez
+PgBouncer en mode transaction devant, et `DATABASE_PREPARE=false`.
+
+**Sauvegardes continues** : un Postgres à vous n'a pas de restauration à un instant
+donné tout seul. Installez [pgBackRest](https://pgbackrest.org) (ou WAL-G) vers un
+stockage objet hors de la machine (S3, Scaleway Object Storage, Backblaze B2…) :
+archivage des WAL en continu, une sauvegarde complète par semaine, une différentielle
+par jour. Gardez aussi le `pg_dump` quotidien de `ops/backup.sh` (section 5), et
+l'exercice de restauration mensuel.
+
+**Mises à jour** : les versions mineures (`apt upgrade`, redémarrage de Postgres) tous
+les trimestres au moins, pour les correctifs de sécurité. Les versions majeures avec
+`pg_upgradecluster`, après un exercice de restauration sur la nouvelle version.
+
+**Surveillance** : `GET /api/health` de l'application dit si la base répond. Surveillez
+aussi l'espace disque (les vérifications en prennent le plus, voir
+`CHECK_RETENTION_DAYS`) et l'âge du dernier WAL archivé par pgBackRest.
 
 ## 2. Les variables d'environnement
 
@@ -63,6 +122,7 @@ vérifie à la fin que `pulse_app` est bien soumis à la Row-Level Security, et 
 | `DATABASE_POOL_SIZE` | ✓ | ✓ | connexions par processus, 10 par défaut |
 | `MIGRATION_DATABASE_URL` | | ✓ | URL directe de `pulse_owner`, pour `npm run migrate` |
 | `SESSION_SECRET` | ✓ | | `openssl rand -base64 32` |
+| `ENCRYPTION_KEY` | ✓ | | `openssl rand -base64 32`. Chiffre les secrets de double authentification. **À sauvegarder à part de la base** : sans elle, plus personne ne peut se connecter avec son code |
 | `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
@@ -94,7 +154,7 @@ Sans Docker : `npm ci && npm run build`, puis `npm run migrate`, `npm start` et 
 
 - crée les partitions de vérifications des 3 prochains jours ;
 - supprime celles qui ont plus de `CHECK_RETENTION_DAYS` jours, un `DROP` par jour, sans `VACUUM` ;
-- purge les sessions, liens d'email, tentatives de connexion et clés d'idempotence
+- purge les sessions, connexions en attente de code, liens d'email, tentatives de connexion et clés d'idempotence
   expirés, et les notifications lues depuis plus de 90 jours.
 
 Il le fait par la fonction `maintain_check_partitions`, qui appartient à `pulse_owner` :
