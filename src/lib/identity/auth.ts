@@ -9,6 +9,8 @@ import { validOrganization, validEmail } from "./organizations";
 import { send, baseUrl } from "./mail";
 import * as twoFactor from "./two-factor";
 import { passwordAllowed } from "./sso";
+import { record, changed } from "../audit/trail";
+import { person, type Origin } from "../audit/actor";
 
 const SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // une connexion dure une semaine
 const VERIFY_TTL_MS = 24 * 3600 * 1000; // le lien de vérification, un jour
@@ -29,6 +31,7 @@ export interface Session {
   expiresAt: Date;
   secondFactor: boolean; // la session a été ouverte avec un second facteur
   via: "password" | "sso"; // comment la session a été ouverte
+  origin?: Origin; // d'où vient la requête en cours, pour le journal d'audit
 }
 
 /** La réponse unique à toute connexion qui échoue, quelle qu'en soit la raison. */
@@ -42,12 +45,18 @@ interface UserRow {
 }
 
 export async function startSession(
-  userId: string, orgId: string, secondFactor = false, via: "password" | "sso" = "password",
+  userId: string, orgId: string, secondFactor = false, via: "password" | "sso" = "password", from: Origin = {},
 ): Promise<{ token: string; expiresAt: Date }> {
   const { token, hash } = newToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await sql`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, second_factor, via)
-            VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt}, ${secondFactor}, ${via})`;
+  await withTenant(orgId, async (tx) => {
+    await tx`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, second_factor, via)
+             VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt}, ${secondFactor}, ${via})`;
+    const [u] = await tx<{ email: string }[]>`SELECT email FROM users WHERE id = ${userId}`;
+    await record(tx, orgId, person(userId, u.email, from), "person.signed_in",
+      { kind: "person", id: userId, name: u.email },
+      changed("via", "", via), ...(secondFactor ? [changed("second_factor", "", true)] : []));
+  });
   return { token, expiresAt };
 }
 
@@ -55,9 +64,9 @@ export async function startSession(
  * Ouvre la session, ou, pour une personne qui a la double authentification, met
  * la connexion de côté jusqu'à son code et renvoie le jeton qui la retrouve.
  */
-async function finish(userId: string, orgId: string): Promise<SessionOrPending> {
+async function finish(userId: string, orgId: string, from: Origin = {}): Promise<SessionOrPending> {
   const [u] = await sql<{ on: boolean }[]>`SELECT totp_enabled_at IS NOT NULL AS on FROM users WHERE id = ${userId}`;
-  if (!u.on) return { kind: "session", ...(await startSession(userId, orgId)) };
+  if (!u.on) return { kind: "session", ...(await startSession(userId, orgId, false, "password", from)) };
   const { token, hash } = newToken();
   await sql`INSERT INTO pending_logins (token_hash, user_id, organization_id, expires_at)
             VALUES (${hash}, ${userId}, ${orgId}, ${new Date(Date.now() + PENDING_TTL_MS)})`;
@@ -83,7 +92,7 @@ export async function finishLogIn(pendingToken: string, code: string, clientAddr
   const used = await sql`DELETE FROM pending_logins WHERE token_hash = ${hashToken(pendingToken)} RETURNING 1`;
   if (used.length === 0) throw new AppError("unauthenticated", "la connexion a expiré, recommencez");
   await forgive(p.email);
-  return startSession(p.user_id, p.organization_id, true);
+  return startSession(p.user_id, p.organization_id, true, "password", { address: clientAddress || undefined });
 }
 
 async function sendVerification(user: { id: string; email: string }) {
@@ -99,6 +108,7 @@ export async function signUp(input: {
   password: string;
   organizationName: string;
   organizationSlug: string;
+  origin?: Origin;
 }): Promise<{ token: string; expiresAt: Date }> {
   const email = validEmail(input.email);
   const bad = validPassword(input.password);
@@ -113,8 +123,13 @@ export async function signUp(input: {
       await tx`INSERT INTO users (id, email, password_hash) VALUES (${userId}, ${email}, ${passwordHash})`;
       await tx`INSERT INTO organizations (id, name, slug) VALUES (${orgId}, ${name}, ${slug})`;
       await tx`SELECT set_config('app.tenant_id', ${orgId}, true)`;
+      const memberId = newId();
       await tx`INSERT INTO members (id, tenant_id, user_id, email, role)
-               VALUES (${newId()}, ${orgId}, ${userId}, ${email}, 'owner')`;
+               VALUES (${memberId}, ${orgId}, ${userId}, ${email}, 'owner')`;
+      const me = person(userId, email, input.origin);
+      await record(tx, orgId, me, "organization.created", { kind: "organization", id: orgId, name },
+        changed("slug", "", slug));
+      await record(tx, orgId, me, "member.joined", { kind: "member", id: memberId, name: email }, changed("role", "", "owner"));
     });
   } catch (err) {
     if (isUniqueViolation(err, "users_email_key")) throw conflict("cette adresse a déjà un compte");
@@ -122,7 +137,7 @@ export async function signUp(input: {
     throw err;
   }
   await sendVerification({ id: userId, email });
-  return startSession(userId, orgId);
+  return startSession(userId, orgId, false, "password", input.origin);
 }
 
 export interface OrganizationChoice {
@@ -184,7 +199,7 @@ export async function logIn(input: {
   }
   if (!org) throw badLogin(); // dans aucune organisation : autant dire pas de compte
   await passwordAllowed(user.id, org.id);
-  return finish(user.id, org.id);
+  return finish(user.id, org.id, { address: input.clientAddress || undefined });
 }
 
 // Le jeton de choix prouve qu'un mot de passe vient d'être vérifié, pendant cinq
@@ -229,7 +244,7 @@ export async function switchOrganization(token: string, slug: string) {
   // Une organisation qui exige le SSO s'ouvre par son fournisseur, pas depuis une autre.
   await passwordAllowed(s.userId, org.id);
   await logOut(token);
-  return startSession(s.userId, org.id, s.secondFactor, s.via);
+  return startSession(s.userId, org.id, s.secondFactor, s.via, s.origin);
 }
 
 export async function logOut(token: string): Promise<void> {
@@ -343,8 +358,11 @@ export async function acceptInvitation(input: {
         await tx`INSERT INTO users (id, email, password_hash, verified_at)
                  VALUES (${userId}, ${inv.email}, ${passwordHash!}, now())`;
       }
+      const memberId = newId();
       await tx`INSERT INTO members (id, tenant_id, user_id, email, role)
-               VALUES (${newId()}, ${org.id}, ${userId!}, ${inv.email}, ${inv.role})`;
+               VALUES (${memberId}, ${org.id}, ${userId!}, ${inv.email}, ${inv.role})`;
+      await record(tx, org.id, person(userId!, inv.email), "member.joined", { kind: "member", id: memberId, name: inv.email },
+        changed("role", "", inv.role), changed("via", "", "invitation"));
     });
   } catch (err) {
     if (isUniqueViolation(err, "users_email_key")) {

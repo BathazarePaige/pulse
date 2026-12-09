@@ -1,5 +1,6 @@
 // Alertes de bout en bout contre la base : panne confirmée, regroupement,
 // préférences, envoi et boîte de réception.
+import { pulse } from "../src/lib/audit/actor";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql, withTenant } from "../src/lib/db";
 import * as auth from "../src/lib/identity/auth";
@@ -40,8 +41,8 @@ describe("alertes", () => {
     await expect(inbox.setPreference(bob, "nope", "email", false)).rejects.toMatchObject({ code: "invalid" });
 
     const t = ada.organizationId;
-    const m1 = await monitors.createMonitor(t, { name: "API", url: "http://127.0.0.1:1/" });
-    const m2 = await monitors.createMonitor(t, { name: "Site", url: "http://127.0.0.1:1/" });
+    const m1 = await monitors.createMonitor(t, { name: "API", url: "http://127.0.0.1:1/" }, pulse("test"));
+    const m2 = await monitors.createMonitor(t, { name: "Site", url: "http://127.0.0.1:1/" }, pulse("test"));
 
     await turn(t, m1.id);
     expect((await monitors.getMonitor(t, m1.id)).status).toBe("unknown");

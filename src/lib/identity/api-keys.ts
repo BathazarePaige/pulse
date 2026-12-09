@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { ofSession, type Actor } from "../audit/actor";
+import { record, changed } from "../audit/trail";
 import { sql, withTenant } from "../db";
 import { invalid, notFound } from "../errors";
 import { newId, randomText, isUuid } from "../ids";
@@ -29,6 +31,7 @@ export interface KeyCaller {
   keyId: string;
   organizationId: string;
   permissions: string[];
+  actor: Actor; // qui écrit dans le journal d'audit : la clé, ou la personne du cookie
 }
 
 export function listKeys(who: Session): Promise<ApiKey[]> {
@@ -58,15 +61,20 @@ export async function createKey(who: Session, name: string, scopes: string[], ex
              VALUES (${id}, ${who.organizationId}, ${name}, ${prefix}, ${hashSecret(secret)}, ${scopes},
                      ${who.userId}, ${expiresAt})`;
     await tx`INSERT INTO api_key_prefixes (prefix, tenant_id) VALUES (${prefix}, ${who.organizationId})`;
+    await record(tx, who.organizationId, ofSession(who), "api_key.created", { kind: "api_key", id: prefix, name },
+      changed("scopes", "", scopes.join(" ")), ...(expiresAt ? [changed("expires_at", "", expiresAt.toISOString())] : []));
   });
   return { id, name, prefix, scopes, expiresAt, secret: `${prefix}_${secret}` };
 }
 
 export async function revokeKey(who: Session, id: string) {
   if (!isUuid(id)) throw invalid("id doit être un UUID");
-  const rows = await withTenant(who.organizationId, (tx) =>
-    tx`UPDATE api_keys SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL RETURNING id`);
-  if (rows.length === 0) throw notFound("pas de clé de ce nom");
+  await withTenant(who.organizationId, async (tx) => {
+    const [k] = await tx<{ prefix: string; name: string }[]>`
+      UPDATE api_keys SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL RETURNING prefix, name`;
+    if (!k) throw notFound("pas de clé de ce nom");
+    await record(tx, who.organizationId, ofSession(who), "api_key.revoked", { kind: "api_key", id: k.prefix, name: k.name });
+  });
 }
 
 /** Vérifie une clé présentée dans Authorization: Bearer. Renvoie null si elle ne vaut rien. */
@@ -81,14 +89,17 @@ export async function authenticateKey(key: string): Promise<KeyCaller | null> {
   const [p] = await sql<{ tenant_id: string }[]>`SELECT tenant_id FROM api_key_prefixes WHERE prefix = ${prefix}`;
   if (!p) return null;
   return withTenant(p.tenant_id, async (tx) => {
-    const [k] = await tx<{ id: string; secret_hash: Buffer; scopes: string[] }[]>`
-      SELECT id, secret_hash, scopes FROM api_keys
+    const [k] = await tx<{ id: string; name: string; secret_hash: Buffer; scopes: string[] }[]>`
+      SELECT id, name, secret_hash, scopes FROM api_keys
       WHERE prefix = ${prefix} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`;
     if (!k) return null;
     const got = hashSecret(secret);
     if (got.length !== k.secret_hash.length || !timingSafeEqual(got, k.secret_hash)) return null;
     await tx`UPDATE api_keys SET last_used_at = now() WHERE id = ${k.id}
              AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`;
-    return { keyId: k.id, organizationId: p.tenant_id, permissions: k.scopes };
+    return {
+      keyId: k.id, organizationId: p.tenant_id, permissions: k.scopes,
+      actor: { kind: "key", id: prefix, name: k.name } satisfies Actor,
+    };
   });
 }

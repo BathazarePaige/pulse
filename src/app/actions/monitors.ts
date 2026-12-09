@@ -1,5 +1,6 @@
 "use server";
 
+import { ofSession } from "@/lib/audit/actor";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
@@ -20,7 +21,7 @@ export async function createMonitorAction(_: FormState, f: FormData): Promise<Fo
   let id = "";
   const state = await act(async () => {
     const who = await requirePermission(MonitorsWrite);
-    id = (await store.createMonitor(who.organizationId, settings(f))).id;
+    id = (await store.createMonitor(who.organizationId, settings(f), ofSession(who))).id;
   });
   if (id) redirect(`/monitors/${id}`);
   return state;
@@ -29,7 +30,7 @@ export async function createMonitorAction(_: FormState, f: FormData): Promise<Fo
 export async function updateMonitorAction(id: string, _: FormState, f: FormData): Promise<FormState> {
   return act(async () => {
     const who = await requirePermission(MonitorsWrite);
-    await store.updateMonitor(who.organizationId, id, settings(f));
+    await store.updateMonitor(who.organizationId, id, settings(f), ofSession(who));
     revalidatePath(`/monitors/${id}`);
     return { ok: "Réglages enregistrés." };
   });
@@ -46,12 +47,12 @@ export async function runCheckAction(id: string): Promise<FormState> {
 
 export async function setPausedAction(id: string, paused: boolean): Promise<void> {
   const who = await requirePermission(MonitorsWrite);
-  await store.setPaused(who.organizationId, id, paused);
+  await store.setPaused(who.organizationId, id, paused, ofSession(who));
   revalidatePath(`/monitors/${id}`);
 }
 
 export async function deleteMonitorAction(id: string): Promise<void> {
   const who = await requirePermission(MonitorsWrite);
-  await store.deleteMonitor(who.organizationId, id);
+  await store.deleteMonitor(who.organizationId, id, ofSession(who));
   redirect("/monitors");
 }

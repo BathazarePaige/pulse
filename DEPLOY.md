@@ -123,6 +123,7 @@ aussi l'espace disque (les vérifications en prennent le plus, voir
 | `MIGRATION_DATABASE_URL` | | ✓ | URL directe de `pulse_owner`, pour `npm run migrate` |
 | `SESSION_SECRET` | ✓ | | `openssl rand -base64 32` |
 | `ENCRYPTION_KEY` | ✓ | | `openssl rand -base64 32`. Chiffre les secrets de double authentification. **À sauvegarder à part de la base** : sans elle, plus personne ne peut se connecter avec son code |
+| `AUDIT_SIGNING_KEY` | ✓ | ✓ | `openssl rand -base64 32`. Signe chaque jour le journal d'audit. Gardez-la hors de la base, et ne la changez pas sans garder l'ancienne clé publique pour vérifier les vieux exports |
 | `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails et le retour du SSO (`APP_URL/sso/callback`) |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
@@ -153,6 +154,7 @@ Sans Docker : `npm ci && npm run build`, puis `npm run migrate`, `npm start` et 
 ## 4. Ce que fait le worker, chaque heure
 
 - crée les partitions de vérifications des 3 prochains jours ;
+- signe un point de contrôle sur le journal d'audit de chaque organisation qui a avancé (une fois par jour) ;
 - supprime celles qui ont plus de `CHECK_RETENTION_DAYS` jours, un `DROP` par jour, sans `VACUUM` ;
 - purge les sessions, connexions en attente de code, liens d'email, tentatives de connexion et clés d'idempotence
   expirés, et les notifications lues depuis plus de 90 jours.

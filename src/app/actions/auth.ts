@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import * as auth from "@/lib/identity/auth";
-import { setSessionCookie, clearSessionCookie, sessionToken, clientAddress, getSession } from "@/lib/session";
+import { setSessionCookie, clearSessionCookie, sessionToken, clientAddress, getSession, origin } from "@/lib/session";
 import { act, str, type FormState } from "./state";
 
 export async function signUpAction(_: FormState, f: FormData): Promise<FormState> {
@@ -13,6 +13,7 @@ export async function signUpAction(_: FormState, f: FormData): Promise<FormState
       password: str(f, "password"),
       organizationName: str(f, "organization_name"),
       organizationSlug: str(f, "organization_slug"),
+      origin: await origin(),
     });
     await setSessionCookie(s.token, s.expiresAt);
     ok = true;

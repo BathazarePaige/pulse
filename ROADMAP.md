@@ -15,6 +15,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | 1. Postgres en production : partitions par jour, ménage, pooling, rôles vérifiés, Docker, sauvegardes, CI | ✅ fait · Postgres auto-hébergé, voir [DEPLOY.md](DEPLOY.md) |
 | 2. Double authentification : TOTP, QR code, codes de secours, connexion en deux temps, secret chiffré | ✅ fait |
 | 3. SSO par organisation : OIDC + PKCE, première connexion, domaines, SSO obligatoire, garde anti-SSRF | ✅ fait |
+| 4. Journal d'audit : même transaction, chaîne de hash, points de contrôle signés, API, export vérifiable | ✅ fait |
 
 ## L'ordre proposé
 
@@ -75,7 +76,7 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 - La découverte de l'issuer passe par la garde anti-SSRF déjà écrite pour la sonde.
 - Plus tard (étape 6) : réserver le SSO aux plans qui l'incluent.
 
-## 4. Journal d'audit · 4 jours
+## 4. Journal d'audit · 4 jours · ✅ fait
 
 **Dépend de :** 1.
 

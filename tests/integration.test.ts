@@ -7,6 +7,7 @@ import * as members from "../src/lib/identity/members";
 import * as keys from "../src/lib/identity/api-keys";
 import * as monitors from "../src/lib/monitor/store";
 import { claim, runTurn } from "../src/lib/monitor/scheduler";
+import { ofSession } from "../src/lib/audit/actor";
 
 const run = Math.random().toString(36).slice(2, 8);
 const PW = "correct horse battery";
@@ -110,7 +111,7 @@ describe("moniteurs et isolation", () => {
 
     const created: Awaited<ReturnType<typeof monitors.createMonitor>>[] = [];
     for (let i = 0; i < 3; i++) {
-      created.push(await monitors.createMonitor(ada.organizationId, { name: `M${i}`, url: "http://127.0.0.1:9/", confirmAfter: i === 0 ? 1 : 2 }));
+      created.push(await monitors.createMonitor(ada.organizationId, { name: `M${i}`, url: "http://127.0.0.1:9/", confirmAfter: i === 0 ? 1 : 2 }, ofSession(ada)));
     }
     const p1 = await monitors.listMonitors(ada.organizationId, { limit: 2 });
     expect(p1.monitors).toHaveLength(2);
@@ -121,16 +122,16 @@ describe("moniteurs et isolation", () => {
     // Une autre organisation ne voit rien, même avec le bon ID.
     expect((await monitors.listMonitors(bob.organizationId)).monitors).toHaveLength(0);
     await expect(monitors.getMonitor(bob.organizationId, created[0].id)).rejects.toMatchObject({ code: "not_found" });
-    await expect(monitors.deleteMonitor(bob.organizationId, created[0].id)).rejects.toMatchObject({ code: "not_found" });
+    await expect(monitors.deleteMonitor(bob.organizationId, created[0].id, ofSession(bob))).rejects.toMatchObject({ code: "not_found" });
     // Même du SQL brut sous le tenant de Bob ne voit pas les lignes d'Acme.
     const raw = await withTenant(bob.organizationId, (tx) => tx`SELECT id FROM monitors WHERE id = ${created[0].id}`);
     expect(raw).toHaveLength(0);
     // Et sans tenant, rien du tout.
     expect(await sql`SELECT id FROM monitors`).toHaveLength(0);
 
-    const upd = await monitors.updateMonitor(ada.organizationId, created[0].id, { intervalSeconds: 120 });
+    const upd = await monitors.updateMonitor(ada.organizationId, created[0].id, { intervalSeconds: 120 }, ofSession(ada));
     expect(upd).toMatchObject({ name: "M0", intervalSeconds: 120 });
-    const paused = await monitors.setPaused(ada.organizationId, created[1].id, true);
+    const paused = await monitors.setPaused(ada.organizationId, created[1].id, true, ofSession(ada));
     expect(paused.paused).toBe(true);
 
     // Le planificateur prend les tours dus (deux : le troisième est en pause).

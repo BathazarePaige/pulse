@@ -1,4 +1,6 @@
 import { AppError, STATUS } from "../errors";
+import { connection } from "next/server";
+import { person } from "../audit/actor";
 import { authenticateKey, type KeyCaller } from "../identity/api-keys";
 import { lookupSession } from "../identity/auth";
 import { COOKIE } from "../session";
@@ -48,9 +50,14 @@ export const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
 /** Qui appelle : une clé API dans Authorization, ou à défaut le cookie de session. */
 export async function caller(req: Request): Promise<KeyCaller | null> {
   const auth = req.headers.get("authorization");
+  const from = {
+    address: req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip") || undefined,
+    client: req.headers.get("user-agent")?.slice(0, 200) || undefined,
+  };
   if (auth) {
     const m = /^Bearer\s+(\S+)$/i.exec(auth);
-    return m ? authenticateKey(m[1]) : null;
+    const k = m ? await authenticateKey(m[1]) : null;
+    return k && { ...k, actor: { ...k.actor, ...from } };
   }
   // Le cookie ne vaut que pour lire : une écriture doit porter une clé, jamais
   // un cookie qu'un autre site pourrait faire envoyer.
@@ -58,7 +65,9 @@ export async function caller(req: Request): Promise<KeyCaller | null> {
   const cookie = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
   if (!cookie) return null;
   const s = await lookupSession(decodeURIComponent(cookie.slice(COOKIE.length + 1)));
-  return s ? { keyId: "", organizationId: s.organizationId, permissions: [...s.permissions] } : null;
+  return s ? {
+    keyId: "", organizationId: s.organizationId, permissions: [...s.permissions], actor: person(s.userId, s.email, from),
+  } : null;
 }
 
 type Handler<P> = (req: Request, who: KeyCaller, params: P) => Promise<Response>;
@@ -67,6 +76,7 @@ type Handler<P> = (req: Request, who: KeyCaller, params: P) => Promise<Response>
 export function route<P = Record<string, never>>(permission: string, h: Handler<P>) {
   return async (req: Request, ctx: { params: Promise<P> }): Promise<Response> => {
     try {
+      await connection(); // une réponse de l'API dépend toujours de qui appelle : jamais prérendue
       const who = await caller(req);
       if (!who) return problem(401, "envoyez une clé API : Authorization: Bearer pulse_...");
       if (!who.permissions.includes(permission)) return problem(403, `il faut la permission ${permission}`);

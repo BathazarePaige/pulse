@@ -1,4 +1,6 @@
 import { withTenant, type Tx } from "../db";
+import * as audit from "../audit/trail";
+import type { Actor } from "../audit/actor";
 import { notFound, invalid } from "../errors";
 import { newId, isUuid } from "../ids";
 import { pageSize, encodeCursor, decodeCursor } from "../paging";
@@ -37,7 +39,7 @@ async function one(tx: Tx, monitorId: string): Promise<Monitor> {
   return m;
 }
 
-export function createMonitor(tenantId: string, input: Partial<Settings>, tx?: Tx): Promise<Monitor> {
+export function createMonitor(tenantId: string, input: Partial<Settings>, actor: Actor, tx?: Tx): Promise<Monitor> {
   const s = validSettings(input);
   const run = async (tx: Tx) => {
     const monitorId = newId();
@@ -49,6 +51,8 @@ export function createMonitor(tenantId: string, input: Partial<Settings>, tx?: T
       RETURNING ${MONITOR_COLS(tx)}`;
     // Le premier tour tout de suite : un nouveau moniteur a un statut en quelques secondes.
     await tx`INSERT INTO schedule (monitor_id, tenant_id, due_at) VALUES (${monitorId}, ${tenantId}, now())`;
+    await audit.record(tx, tenantId, actor, "monitor.created", { kind: "monitor", id: m.id, name: m.name },
+      ...diff(null, s));
     return m;
   };
   return tx ? run(tx) : withTenant(tenantId, run);
@@ -73,7 +77,7 @@ export function listMonitors(tenantId: string, opts: { limit?: number; cursor?: 
 }
 
 /** Change les réglages envoyés, et seulement eux (comme un PATCH). */
-export function updateMonitor(tenantId: string, monitorId: string, changes: Partial<Settings>): Promise<Monitor> {
+export function updateMonitor(tenantId: string, monitorId: string, changes: Partial<Settings>, actor: Actor): Promise<Monitor> {
   return withTenant(tenantId, async (tx) => {
     const current = await one(tx, id(monitorId));
     const s = validSettings({ ...current, ...stripUndefined(changes) });
@@ -87,6 +91,8 @@ export function updateMonitor(tenantId: string, monitorId: string, changes: Part
       await tx`UPDATE schedule SET due_at = least(due_at, now() + ${s.intervalSeconds + " seconds"}::interval)
                WHERE monitor_id = ${m.id}`;
     }
+    const d = diff(current, s);
+    if (d.length) await audit.record(tx, tenantId, actor, "monitor.changed", { kind: "monitor", id: m.id, name: m.name }, ...d);
     return m;
   });
 }
@@ -95,11 +101,13 @@ function stripUndefined<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-export function setPaused(tenantId: string, monitorId: string, paused: boolean): Promise<Monitor> {
+export function setPaused(tenantId: string, monitorId: string, paused: boolean, actor: Actor): Promise<Monitor> {
   return withTenant(tenantId, async (tx) => {
     const [m] = await tx<Monitor[]>`
       UPDATE monitors SET paused = ${paused} WHERE id = ${id(monitorId)} RETURNING ${MONITOR_COLS(tx)}`;
     if (!m) throw notFound("pas de moniteur de ce nom");
+    await audit.record(tx, tenantId, actor, "monitor.changed", { kind: "monitor", id: m.id, name: m.name },
+      audit.changed("paused", !paused, paused));
     if (paused) {
       await tx`DELETE FROM schedule WHERE monitor_id = ${m.id}`;
     } else {
@@ -110,9 +118,25 @@ export function setPaused(tenantId: string, monitorId: string, paused: boolean):
   });
 }
 
-export async function deleteMonitor(tenantId: string, monitorId: string): Promise<void> {
-  const rows = await withTenant(tenantId, (tx) => tx`DELETE FROM monitors WHERE id = ${id(monitorId)} RETURNING id`);
-  if (rows.length === 0) throw notFound("pas de moniteur de ce nom");
+export async function deleteMonitor(tenantId: string, monitorId: string, actor: Actor): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const [m] = await tx<{ id: string; name: string; url: string }[]>`
+      DELETE FROM monitors WHERE id = ${id(monitorId)} RETURNING id, name, url`;
+    if (!m) throw notFound("pas de moniteur de ce nom");
+    await audit.record(tx, tenantId, actor, "monitor.deleted", { kind: "monitor", id: m.id, name: m.name }, audit.changed("url", m.url, ""));
+  });
+}
+
+const AUDITED: (keyof Settings)[] = ["name", "url", "intervalSeconds", "timeoutSeconds", "expectedStatus", "confirmAfter"];
+const FIELD: Record<string, string> = {
+  name: "name", url: "url", intervalSeconds: "interval_seconds", timeoutSeconds: "timeout_seconds",
+  expectedStatus: "expected_status", confirmAfter: "confirm_after",
+};
+
+/** Les réglages qui changent, pour le journal d'audit. */
+function diff(before: Partial<Settings> | null, after: Settings) {
+  return AUDITED.filter((k) => String(before?.[k] ?? "") !== String(after[k] ?? ""))
+    .map((k) => audit.changed(FIELD[k], before?.[k], after[k]));
 }
 
 /** Ce qu'on croit d'un moniteur après une vérification. */

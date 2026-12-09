@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (60 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (62 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -73,6 +73,22 @@ Les membres se connectent depuis la page de connexion, avec le slug de l'organis
 - L'issuer est une adresse tapée par un client : toutes les requêtes vers lui passent par
   la garde anti-SSRF de la sonde (`src/lib/guarded-fetch.ts`). Le secret est chiffré en base.
 
+## Journal d'audit
+
+Page **Journal** (owners et admins, permission `audit:read`) et API `GET /v1/audit/entries`
+(curseur, filtres `action` et `actor`). Sont tracés : création de l'organisation, connexions,
+invitations, arrivées, changements de rôle, retraits, clés API, moniteurs (avec l'avant/après
+de chaque réglage), SSO, et l'export lui-même. Chaque entrée dit qui (personne ou clé API),
+quoi, sur quoi, quand et depuis quelle adresse.
+
+- Écrite **dans la même transaction** que l'action : pas d'action sans trace, pas de trace
+  sans action. Un champ dont le nom ressemble à un secret est refusé.
+- **Chaîne de hash par organisation** (SHA-256 de l'entrée précédente + l'entrée), et un
+  trigger qui refuse toute modification ou suppression, même au propriétaire des tables.
+- **Point de contrôle signé** (Ed25519, `AUDIT_SIGNING_KEY`) chaque jour par le worker.
+- **Export vérifiable hors ligne** : `GET /v1/audit/export`, puis
+  `npm run audit:verify -- pulse-audit-AAAA-MM-JJ.json`.
+
 ## Ce qui a été porté, et où
 
 | Go | Next.js |
@@ -91,6 +107,7 @@ Les membres se connectent depuis la page de connexion, avec le slug de l'organis
 | confirmation des pannes (`confirm_after`, `failures`, `failing_since`) | `judge()` et `record()` dans `src/lib/monitor/store.ts` |
 | `internal/identity` 2FA (TOTP, codes de secours, `FinishLogIn`) | `src/lib/identity/totp.ts`, `two-factor.ts`, `finishLogIn()` dans `auth.ts` |
 | `internal/identity` SSO (`StartSSO`/`FinishSSO`, connexions, `PasswordAllowed`) | `src/lib/identity/sso.ts`, `src/app/sso/*` |
+| `internal/audit` (chaîne de hash, points de contrôle Ed25519, export, vérification) et `internal/platform/audit` | `src/lib/audit/*`, `scripts/audit-verify.mts`, écrit dans la transaction de l'action au lieu de passer par NATS |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
@@ -100,7 +117,7 @@ Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
 - plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;
-- mesure d'usage et rapports (ClickHouse), journal d'audit, export et effacement des données ;
+- mesure d'usage et rapports (ClickHouse), export et effacement des données (RGPD) ;
 - administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.
 
 Les services Go utilisaient NATS, Temporal, Redis et ClickHouse. Cette version n'a besoin

@@ -8,6 +8,8 @@ import { OrganizationManage, type Role } from "../authz";
 import { baseUrl } from "./mail";
 import { startSession } from "./auth";
 import type { Session } from "./auth";
+import { record, changed } from "../audit/trail";
+import { ofSession, person, type Origin } from "../audit/actor";
 
 // Connexion par le fournisseur d'identité d'une organisation (OpenID Connect) :
 // Google Workspace, Microsoft Entra, Okta… Port de internal/identity/sso.go.
@@ -151,6 +153,11 @@ export async function setConnection(s: Session, input: {
              ON CONFLICT (tenant_id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
                client_secret_sealed = excluded.client_secret_sealed, default_role = excluded.default_role,
                allowed_domains = excluded.allowed_domains, enforced = excluded.enforced, updated_at = now()`;
+    await record(tx, s.organizationId, ofSession(s), "sso.configured", { kind: "sso_connection", id: s.organizationId, name: issuer },
+      changed("issuer", before?.issuer, issuer), changed("client_id", before?.client_id, clientId),
+      changed("default_role", before?.default_role, input.defaultRole),
+      changed("allowed_domains", before?.allowed_domains.join(" "), allowedDomains.join(" ")),
+      changed("enforced", before?.enforced, input.enforced));
     if (input.enforced) {
       await tx`DELETE FROM sessions WHERE organization_id = ${s.organizationId} AND via = 'password'
                AND user_id NOT IN (SELECT user_id FROM members WHERE role = 'owner' AND user_id IS NOT NULL)`;
@@ -162,8 +169,11 @@ export async function setConnection(s: Session, input: {
 /** Supprime la connexion : les mots de passe marchent à nouveau. */
 export async function removeConnection(s: Session): Promise<void> {
   mustManage(s);
-  const gone = await withTenant(s.organizationId, (tx) => tx`DELETE FROM sso_connections RETURNING 1`);
-  if (gone.length === 0) throw notFound("cette organisation n'a pas de SSO");
+  await withTenant(s.organizationId, async (tx) => {
+    const [gone] = await tx<{ issuer: string }[]>`DELETE FROM sso_connections RETURNING issuer`;
+    if (!gone) throw notFound("cette organisation n'a pas de SSO");
+    await record(tx, s.organizationId, ofSession(s), "sso.removed", { kind: "sso_connection", id: s.organizationId, name: gone.issuer });
+  });
 }
 
 /**
@@ -242,7 +252,7 @@ export async function startSSO(slug: string): Promise<string> {
  * Le retour du navigateur : on échange le code contre un ID token, serveur à serveur,
  * avec notre secret et le verifier PKCE. Ouvre une session dans l'organisation.
  */
-export async function finishSSO(query: URLSearchParams): Promise<{ token: string; expiresAt: Date }> {
+export async function finishSSO(query: URLSearchParams, from: Origin = {}): Promise<{ token: string; expiresAt: Date }> {
   const state = query.get("state") ?? "";
   // On prend l'état et on l'efface : quoi qu'il arrive ensuite, il a servi.
   const [waiting] = await sql<{ organization_id: string; nonce: string; verifier: string }[]>`
@@ -285,7 +295,7 @@ export async function finishSSO(query: URLSearchParams): Promise<{ token: string
     throw forbidden(SSO_ERRORS.domain);
   }
   const userId = await ssoLogin(orgId, row, claims.sub, email);
-  return startSession(userId, orgId, false, "sso");
+  return startSession(userId, orgId, false, "sso", from);
 }
 
 /**
@@ -315,9 +325,11 @@ export async function ssoLogin(orgId: string, row: Pick<Row, "issuer" | "default
       }
       const [isMember] = await tx`SELECT 1 FROM members WHERE user_id = ${userId}`;
       if (!isMember) {
-        await tx`INSERT INTO members (id, tenant_id, user_id, email, role)
+        const [m] = await tx<{ id: string }[]>`INSERT INTO members (id, tenant_id, user_id, email, role)
                  VALUES (${newId()}, ${orgId}, ${userId}, ${email}, ${row.default_role})
-                 ON CONFLICT (tenant_id, email) DO UPDATE SET user_id = excluded.user_id`;
+                 ON CONFLICT (tenant_id, email) DO UPDATE SET user_id = excluded.user_id RETURNING id`;
+        await record(tx, orgId, person(userId, email), "member.joined", { kind: "member", id: m.id, name: email },
+          changed("role", "", row.default_role), changed("via", "", "sso"));
       }
       return userId;
     });

@@ -1,4 +1,6 @@
 import { withTenant, isUniqueViolation, type Tx } from "../db";
+import { record, changed } from "../audit/trail";
+import { ofSession } from "../audit/actor";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { newId, newToken, isUuid } from "../ids";
 import { covers, isRole, permissionsOf, type Role } from "../authz";
@@ -66,6 +68,8 @@ export async function inviteMember(who: Session, rawEmail: string, rawRole: stri
       await tx`DELETE FROM invitations WHERE email = ${email}`;
       await tx`INSERT INTO invitations (id, tenant_id, email, role, token_hash, invited_by, expires_at)
                VALUES (${id}, ${who.organizationId}, ${email}, ${r}, ${hash}, ${who.userId}, ${expiresAt})`;
+      await record(tx, who.organizationId, ofSession(who), "member.invited", { kind: "invitation", id, name: email },
+        changed("role", "", r));
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw conflict("cette adresse a déjà une invitation");
@@ -78,8 +82,11 @@ export async function inviteMember(who: Session, rawEmail: string, rawRole: stri
 
 export async function revokeInvitation(who: Session, id: string) {
   if (!isUuid(id)) throw invalid("id doit être un UUID");
-  const rows = await withTenant(who.organizationId, (tx) => tx`DELETE FROM invitations WHERE id = ${id} RETURNING id`);
-  if (rows.length === 0) throw notFound("pas d'invitation de ce nom");
+  await withTenant(who.organizationId, async (tx) => {
+    const [inv] = await tx<{ email: string }[]>`DELETE FROM invitations WHERE id = ${id} RETURNING email`;
+    if (!inv) throw notFound("pas d'invitation de ce nom");
+    await record(tx, who.organizationId, ofSession(who), "invitation.revoked", { kind: "invitation", id, name: inv.email });
+  });
 }
 
 async function memberFor(tx: Tx, id: string): Promise<Member> {
@@ -110,6 +117,10 @@ export function changeRole(who: Session, memberId: string, rawRole: string): Pro
     const [updated] = await tx<Member[]>`
       UPDATE members SET role = ${r} WHERE id = ${m.id}
       RETURNING id, email, role, user_id AS "userId", created_at AS "createdAt"`;
+    if (m.role !== r) {
+      await record(tx, who.organizationId, ofSession(who), "member.role_changed", { kind: "member", id: m.id, name: m.email },
+        changed("role", m.role, r));
+    }
     return updated;
   });
 }
@@ -121,6 +132,8 @@ export function removeMember(who: Session, memberId: string): Promise<void> {
     mayGive(who, permissionsOf(m.role));
     await keepOneOwner(tx, m);
     await tx`DELETE FROM members WHERE id = ${m.id}`;
+    await record(tx, who.organizationId, ofSession(who), "member.removed", { kind: "member", id: m.id, name: m.email },
+      changed("role", m.role, ""));
     if (m.userId) {
       await tx`DELETE FROM sessions WHERE user_id = ${m.userId} AND organization_id = ${who.organizationId}`;
     }

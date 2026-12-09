@@ -17,7 +17,7 @@ export const POST = route(MonitorsWrite, async (req, who) => {
   try {
     const res = await once(who.organizationId, req.headers.get("idempotency-key"), b, async (tx) => ({
       status: 201,
-      body: monitorJSON(await createMonitor(who.organizationId, settings, tx)),
+      body: monitorJSON(await createMonitor(who.organizationId, settings, who.actor, tx)),
     }));
     return json(res.body, res.status, res.replayed ? { "Idempotent-Replayed": "true" } : {});
   } catch (err) {

@@ -1,4 +1,5 @@
 import { sql, withTenant } from "./db";
+import { signCheckpoints } from "./audit/trail";
 
 // Le ménage, fait par le worker une fois par heure : les partitions de
 // vérifications à venir et celles qui ont dépassé la rétention, et tout ce qui a expiré.
@@ -10,6 +11,7 @@ export interface MaintenanceReport {
   loginAttempts: number;
   idempotencyKeys: number;
   inbox: number;
+  auditCheckpoints: number;
 }
 
 /** Combien de jours on garde les vérifications brutes. 7 par défaut, comme le projet Go. */
@@ -37,7 +39,15 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
       inbox += (await tx`DELETE FROM inbox WHERE read_at < now() - ${INBOX_DAYS + " days"}::interval`).count;
     });
   }
+  // Un point de contrôle signé par jour sur chaque journal d'audit qui a avancé.
+  let auditCheckpoints = 0;
+  try {
+    auditCheckpoints = await signCheckpoints();
+  } catch (err) {
+    console.error("[audit] points de contrôle non signés :", err);
+  }
   return {
+    auditCheckpoints,
     partitionsDropped: dropped,
     sessions: sessions.count,
     emailTokens: emailTokens.count,
