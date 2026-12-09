@@ -8,6 +8,7 @@ import { attempt, forgive } from "./throttle";
 import { validOrganization, validEmail } from "./organizations";
 import { send, baseUrl } from "./mail";
 import * as twoFactor from "./two-factor";
+import { passwordAllowed } from "./sso";
 
 const SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // une connexion dure une semaine
 const VERIFY_TTL_MS = 24 * 3600 * 1000; // le lien de vérification, un jour
@@ -27,6 +28,7 @@ export interface Session {
   permissions: readonly string[];
   expiresAt: Date;
   secondFactor: boolean; // la session a été ouverte avec un second facteur
+  via: "password" | "sso"; // comment la session a été ouverte
 }
 
 /** La réponse unique à toute connexion qui échoue, quelle qu'en soit la raison. */
@@ -35,17 +37,17 @@ const badLogin = () => new AppError("unauthenticated", "email, mot de passe ou o
 interface UserRow {
   id: string;
   email: string;
-  password_hash: string;
+  password_hash: string | null;
   verified_at: Date | null;
 }
 
-async function startSession(
-  userId: string, orgId: string, secondFactor = false,
+export async function startSession(
+  userId: string, orgId: string, secondFactor = false, via: "password" | "sso" = "password",
 ): Promise<{ token: string; expiresAt: Date }> {
   const { token, hash } = newToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await sql`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, second_factor)
-            VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt}, ${secondFactor})`;
+  await sql`INSERT INTO sessions (token_hash, user_id, organization_id, expires_at, second_factor, via)
+            VALUES (${hash}, ${userId}, ${orgId}, ${expiresAt}, ${secondFactor}, ${via})`;
   return { token, expiresAt };
 }
 
@@ -164,7 +166,7 @@ export async function logIn(input: {
   const ok = await verifyPassword(user?.password_hash || (await decoyHash()), input.password);
   if (!user || !ok) throw badLogin();
   await forgive(email);
-  if (needsRehash(user.password_hash)) {
+  if (user.password_hash && needsRehash(user.password_hash)) {
     const fresh = await hashPassword(input.password);
     await sql`UPDATE users SET password_hash = ${fresh} WHERE id = ${user.id}`;
   }
@@ -181,6 +183,7 @@ export async function logIn(input: {
     };
   }
   if (!org) throw badLogin(); // dans aucune organisation : autant dire pas de compte
+  await passwordAllowed(user.id, org.id);
   return finish(user.id, org.id);
 }
 
@@ -213,6 +216,7 @@ export async function chooseOrganization(choiceToken: string, slug: string): Pro
   if (!userId) throw new AppError("unauthenticated", "le choix a expiré, reconnectez-vous");
   const org = (await myOrganizations(userId)).find((o) => o.slug === slug);
   if (!org) throw badLogin();
+  await passwordAllowed(userId, org.id);
   return finish(userId, org.id);
 }
 
@@ -222,8 +226,10 @@ export async function switchOrganization(token: string, slug: string) {
   if (!s) throw new AppError("unauthenticated", "session expirée");
   const org = (await myOrganizations(s.userId)).find((o) => o.slug === slug);
   if (!org) throw invalid("vous n'êtes pas membre de cette organisation");
+  // Une organisation qui exige le SSO s'ouvre par son fournisseur, pas depuis une autre.
+  await passwordAllowed(s.userId, org.id);
   await logOut(token);
-  return startSession(s.userId, org.id, s.secondFactor);
+  return startSession(s.userId, org.id, s.secondFactor, s.via);
 }
 
 export async function logOut(token: string): Promise<void> {
@@ -234,8 +240,8 @@ export async function logOut(token: string): Promise<void> {
 export async function lookupSession(token: string): Promise<Session | null> {
   const [s] = await sql<
     { user_id: string; email: string; verified_at: Date | null; organization_id: string; name: string;
-      slug: string; expires_at: Date; second_factor: boolean }[]
-  >`SELECT s.user_id, u.email, u.verified_at, s.organization_id, o.name, o.slug, s.expires_at, s.second_factor
+      slug: string; expires_at: Date; second_factor: boolean; via: "password" | "sso" }[]
+  >`SELECT s.user_id, u.email, u.verified_at, s.organization_id, o.name, o.slug, s.expires_at, s.second_factor, s.via
     FROM sessions s JOIN users u ON u.id = s.user_id JOIN organizations o ON o.id = s.organization_id
     WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`;
   if (!s) return null;
@@ -254,6 +260,7 @@ export async function lookupSession(token: string): Promise<Session | null> {
     permissions: permissionsOf(m.role),
     expiresAt: s.expires_at,
     secondFactor: s.second_factor,
+    via: s.via,
   };
 }
 

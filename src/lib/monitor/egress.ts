@@ -1,4 +1,5 @@
-import { BlockList, isIP } from "node:net";
+import dns from "node:dns";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 
 // Ce qui n'est pas l'internet public. Une adresse choisie par un client ne doit
 // jamais nous faire appeler notre propre réseau (SSRF). Listes de l'IANA,
@@ -68,3 +69,21 @@ export function guard(addr: string): void {
   const what = classify(addr);
   if (what) throw new Refusal(addr, what);
 }
+
+// N'importe quel nom peut pointer vers une adresse privée. On résout nous-mêmes,
+// et on ne donne au socket qu'une adresse que la garde accepte.
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, { all: true }, (err, addresses) => {
+    if (err) return callback(err, "", 0);
+    const ok = addresses.find((a) => classify(a.address) === null);
+    if (!ok) {
+      const first = addresses[0];
+      return callback(new Refusal(first.address, classify(first.address)!) as NodeJS.ErrnoException, "", 0);
+    }
+    if ((options as { all?: boolean }).all) {
+      (callback as unknown as (e: null, a: dns.LookupAddress[]) => void)(null, [ok]);
+    } else {
+      callback(null, ok.address, ok.family);
+    }
+  });
+};

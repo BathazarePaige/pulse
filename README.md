@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (58 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (60 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -55,6 +55,24 @@ le mot de passe, puis le code à six chiffres ou un code de secours.
 - La session retient si un second facteur a été vérifié (`second_factor`), pour que le SSO
   et les organisations qui l'exigent puissent s'en servir.
 
+## SSO par organisation
+
+Un owner branche le fournisseur d'identité de l'organisation dans **SSO** (en-tête) :
+issuer OpenID Connect, client ID et secret, rôle donné à la première connexion, domaines
+d'email acceptés. Chez le fournisseur, l'adresse de redirection est `APP_URL/sso/callback`.
+Les membres se connectent depuis la page de connexion, avec le slug de l'organisation.
+
+- Flux code + PKCE, `state` à usage unique (10 min) et `nonce` ; l'ID token est vérifié
+  (signature, issuer, audience, expiration) avec `openid-client`. L'email doit être vérifié
+  par le fournisseur.
+- La première connexion crée le compte (sans mot de passe) et l'adhésion. Le lien se fait
+  ensuite par le `sub` du fournisseur, qui ne change pas quand l'email change. Une adresse
+  qui a déjà un compte Pulse hors de l'organisation n'est pas reprise.
+- **SSO obligatoire** : le mot de passe n'ouvre plus l'organisation, sauf pour les owners,
+  et les sessions par mot de passe des autres membres sont fermées.
+- L'issuer est une adresse tapée par un client : toutes les requêtes vers lui passent par
+  la garde anti-SSRF de la sonde (`src/lib/guarded-fetch.ts`). Le secret est chiffré en base.
+
 ## Ce qui a été porté, et où
 
 | Go | Next.js |
@@ -72,13 +90,13 @@ le mot de passe, puis le code à six chiffres ou un code de secours.
 | cookie de session de la gateway (httpOnly, SameSite=Lax) | `src/lib/session.ts` |
 | confirmation des pannes (`confirm_after`, `failures`, `failing_since`) | `judge()` et `record()` dans `src/lib/monitor/store.ts` |
 | `internal/identity` 2FA (TOTP, codes de secours, `FinishLogIn`) | `src/lib/identity/totp.ts`, `two-factor.ts`, `finishLogIn()` dans `auth.ts` |
+| `internal/identity` SSO (`StartSSO`/`FinishSSO`, connexions, `PasswordAllowed`) | `src/lib/identity/sso.ts`, `src/app/sso/*` |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
 
 Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
-- SSO OIDC par organisation ;
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
 - plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;

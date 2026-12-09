@@ -1,9 +1,8 @@
 import http from "node:http";
 import https from "node:https";
-import dns from "node:dns";
-import { isIP, type LookupFunction } from "node:net";
+import { isIP } from "node:net";
 import { performance } from "node:perf_hooks";
-import { Refusal, guard, classify } from "./egress";
+import { Refusal, guard, guardedLookup } from "./egress";
 
 // Une visite à l'adresse d'un client : une requête HTTP construite exprès, qui
 // dit si l'adresse répond et où le temps est passé. Port de internal/monitor/probe.
@@ -47,24 +46,6 @@ export async function check(t: Target): Promise<ProbeResult> {
   const get = await ask(t, "GET", deadline);
   return { ...get, method: "HEAD,GET" };
 }
-
-// N'importe quel nom peut pointer vers une adresse privée. On résout nous-mêmes,
-// et on ne donne au socket qu'une adresse que la garde accepte.
-const guardedLookup: LookupFunction = (hostname, options, callback) => {
-  dns.lookup(hostname, { all: true }, (err, addresses) => {
-    if (err) return callback(err, "", 0);
-    const ok = addresses.find((a) => classify(a.address) === null);
-    if (!ok) {
-      const first = addresses[0];
-      return callback(new Refusal(first.address, classify(first.address)!) as NodeJS.ErrnoException, "", 0);
-    }
-    if ((options as { all?: boolean }).all) {
-      (callback as unknown as (e: null, a: dns.LookupAddress[]) => void)(null, [ok]);
-    } else {
-      callback(null, ok.address, ok.family);
-    }
-  });
-};
 
 class Visit {
   start = performance.now();

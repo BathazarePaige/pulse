@@ -7,7 +7,8 @@ export type ErrorCode =
   | "forbidden"
   | "not_found"
   | "conflict"
-  | "too_many";
+  | "too_many"
+  | "unavailable";
 
 export class AppError extends Error {
   constructor(
@@ -32,4 +33,5 @@ export const STATUS: Record<ErrorCode, number> = {
   not_found: 404,
   conflict: 409,
   too_many: 429,
+  unavailable: 503,
 };

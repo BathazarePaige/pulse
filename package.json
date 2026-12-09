@@ -16,6 +16,7 @@
     "@node-rs/argon2": "^2.2.2",
     "next": "16.5.1",
     "nodemailer": "^10.6.5",
+    "openid-client": "^6.9.1",
     "postgres": "^4.3.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",

@@ -6,7 +6,7 @@ import { logInAction, chooseOrganizationAction, finishLogInAction } from "@/app/
 import { Field, Message, Submit } from "@/components/form";
 import type { FormState } from "@/app/actions/state";
 
-export function LogInForm({ notice }: { notice?: string }) {
+export function LogInForm({ notice, ssoError, organization }: { notice?: string; ssoError?: string; organization?: string }) {
   const [state, action] = useActionState(logInAction, notice ? { ok: notice } : {});
   const [choice, choose] = useActionState(chooseOrganizationAction, {} as FormState);
   const [second, finish] = useActionState(finishLogInAction, {} as FormState);
@@ -53,7 +53,7 @@ export function LogInForm({ notice }: { notice?: string }) {
     );
   }
 
-  return (
+  const passwordForm = (
     <form action={action} className="card space-y-4">
       <h1 className="text-xl font-semibold">Connexion</h1>
       <Message state={state} />
@@ -65,5 +65,19 @@ export function LogInForm({ notice }: { notice?: string }) {
         <Link href="/signup" className="text-accent hover:underline">Créer un compte</Link>
       </div>
     </form>
+  );
+  return (
+    <div className="space-y-4">
+      {passwordForm}
+      <details className="card" open={!!ssoError}>
+        <summary className="cursor-pointer text-sm font-medium">Se connecter avec le SSO de son organisation</summary>
+        <form action="/sso/start" method="get" className="mt-4 space-y-3">
+          <Message state={{ error: ssoError }} />
+          <Field label="Organisation (slug)" name="organization" defaultValue={organization} required
+            placeholder="acme" autoComplete="organization" />
+          <button type="submit" className="btn-ghost w-full">Continuer chez le fournisseur d&apos;identité</button>
+        </form>
+      </details>
+    </div>
   );
 }

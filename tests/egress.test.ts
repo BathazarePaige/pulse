@@ -11,3 +11,13 @@ describe("egress guard", () => {
     expect(classify(a)).toBeNull();
   });
 });
+
+describe("guardedFetch", () => {
+  it("refuse une adresse privée, écrite ou résolue", async () => {
+    const { guardedFetch } = await import("../src/lib/guarded-fetch");
+    delete process.env.ALLOW_PRIVATE_TARGETS;
+    await expect(guardedFetch("https://169.254.169.254/latest/meta-data")).rejects.toThrow(/link-local/);
+    await expect(guardedFetch("http://localhost:1/")).rejects.toThrow(/loopback/);
+    await expect(guardedFetch("file:///etc/passwd")).rejects.toThrow(/protocole/);
+  });
+});

@@ -123,7 +123,7 @@ aussi l'espace disque (les vérifications en prennent le plus, voir
 | `MIGRATION_DATABASE_URL` | | ✓ | URL directe de `pulse_owner`, pour `npm run migrate` |
 | `SESSION_SECRET` | ✓ | | `openssl rand -base64 32` |
 | `ENCRYPTION_KEY` | ✓ | | `openssl rand -base64 32`. Chiffre les secrets de double authentification. **À sauvegarder à part de la base** : sans elle, plus personne ne peut se connecter avec son code |
-| `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails |
+| `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails et le retour du SSO (`APP_URL/sso/callback`) |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
 | `WORKER_CONCURRENCY` | | ✓ | visites simultanées, 50 par défaut |

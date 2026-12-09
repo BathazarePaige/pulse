@@ -14,6 +14,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | Alertes quand un site tombe ou revient : confirmation, regroupement, email + Pulse, reprises, préférences | ✅ fait |
 | 1. Postgres en production : partitions par jour, ménage, pooling, rôles vérifiés, Docker, sauvegardes, CI | ✅ fait · Postgres auto-hébergé, voir [DEPLOY.md](DEPLOY.md) |
 | 2. Double authentification : TOTP, QR code, codes de secours, connexion en deux temps, secret chiffré | ✅ fait |
+| 3. SSO par organisation : OIDC + PKCE, première connexion, domaines, SSO obligatoire, garde anti-SSRF | ✅ fait |
 
 ## L'ordre proposé
 
@@ -61,7 +62,7 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 - Le secret TOTP chiffré en base (clé dans une variable d'environnement), pas en clair.
 - La session retient si un second facteur a été vérifié.
 
-## 3. SSO par organisation (OIDC) · 5 jours
+## 3. SSO par organisation (OIDC) · 5 jours · ✅ fait
 
 **Dépend de :** 2 (même flux de connexion en deux temps).
 
