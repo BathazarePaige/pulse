@@ -9,6 +9,12 @@ export const sql: postgres.Sql =
   postgres(process.env.DATABASE_URL ?? "postgres://pulse_app:app@localhost:5432/pulse", {
     max: Number(process.env.DATABASE_POOL_SIZE ?? 10),
     idle_timeout: 30,
+    connect_timeout: 10,
+    // Derrière PgBouncer en mode transaction (Supabase, Neon « pooled »), les requêtes
+    // préparées ne survivent pas d'une transaction à l'autre : DATABASE_PREPARE=false.
+    prepare: process.env.DATABASE_PREPARE !== "false",
+    // Le TLS est demandé par l'URL (?sslmode=require), comme chez tous les hébergeurs.
+    onnotice: () => {},
   });
 
 if (process.env.NODE_ENV !== "production") globalForDb.sql = sql;

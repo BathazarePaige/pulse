@@ -12,6 +12,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 |---|---|
 | Cœur : comptes, organisations, équipe, clés API, moniteurs, sonde HTTP, worker, API `/v1/monitors`, tableau de bord | ✅ fait |
 | Alertes quand un site tombe ou revient : confirmation, regroupement, email + Pulse, reprises, préférences | ✅ fait |
+| 1. Postgres en production : partitions par jour, ménage, pooling, rôles vérifiés, Docker, sauvegardes, CI | ✅ fait (code) · reste à choisir l'hébergeur, voir [DEPLOY.md](DEPLOY.md) |
 
 ## L'ordre proposé
 
@@ -30,7 +31,7 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 
 ---
 
-## 1. Postgres en production · 2 à 3 jours
+## 1. Postgres en production · 2 à 3 jours · ✅ fait
 
 **Pourquoi d'abord :** tout le reste en dépend. Aujourd'hui la base tourne en local.
 

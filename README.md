@@ -19,11 +19,13 @@ npm run worker                # dans un 2e terminal : les vérifications planifi
 
 Sans Docker, lancez `deploy/init-roles.sql` en superutilisateur sur votre Postgres (16 ou plus).
 
+Pour la production (Neon, Supabase, RDS…), voir [DEPLOY.md](DEPLOY.md).
+
 Les emails (alertes, vérification, mot de passe oublié, invitation) partent par SMTP si
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (49 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (52 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 

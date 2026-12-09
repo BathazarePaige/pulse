@@ -1,0 +1,62 @@
+import { sql, withTenant } from "./db";
+
+// Le ménage, fait par le worker une fois par heure : les partitions de
+// vérifications à venir et celles qui ont dépassé la rétention, et tout ce qui a expiré.
+
+export interface MaintenanceReport {
+  partitionsDropped: number;
+  sessions: number;
+  emailTokens: number;
+  loginAttempts: number;
+  idempotencyKeys: number;
+  inbox: number;
+}
+
+/** Combien de jours on garde les vérifications brutes. 7 par défaut, comme le projet Go. */
+export const retentionDays = () => Math.max(1, Number(process.env.CHECK_RETENTION_DAYS ?? 7));
+/** Combien de jours on garde les messages lus de la boîte de réception. */
+const INBOX_DAYS = 90;
+
+export async function runMaintenance(): Promise<MaintenanceReport> {
+  const [{ dropped }] = await sql<{ dropped: number }[]>`
+    SELECT maintain_check_partitions(${retentionDays()}, 3) AS dropped`;
+  // Ces tables n'appartiennent à aucune organisation : un seul DELETE chacune.
+  const sessions = await sql`DELETE FROM sessions WHERE expires_at < now()`;
+  const emailTokens = await sql`DELETE FROM email_tokens WHERE expires_at < now()`;
+  const loginAttempts = await sql`DELETE FROM login_attempts WHERE expires_at < now()`;
+  // Celles-ci sont sous Row-Level Security : on passe organisation par organisation,
+  // ce qui garde le worker dans les mêmes règles que l'application.
+  let idempotencyKeys = 0;
+  let inbox = 0;
+  const orgs = await sql<{ id: string }[]>`SELECT id FROM organizations`;
+  for (const { id } of orgs) {
+    await withTenant(id, async (tx) => {
+      idempotencyKeys += (await tx`DELETE FROM idempotency_keys WHERE created_at < now() - interval '1 day'`).count;
+      inbox += (await tx`DELETE FROM inbox WHERE read_at < now() - ${INBOX_DAYS + " days"}::interval`).count;
+    });
+  }
+  return {
+    partitionsDropped: dropped,
+    sessions: sessions.count,
+    emailTokens: emailTokens.count,
+    loginAttempts: loginAttempts.count,
+    idempotencyKeys,
+    inbox,
+  };
+}
+
+/** Une fois tout de suite, puis toutes les heures, jusqu'à ce que signal soit annulé. */
+export async function runMaintenanceLoop(signal: AbortSignal, log: (m: string) => void): Promise<void> {
+  while (!signal.aborted) {
+    try {
+      const r = await runMaintenance();
+      log(`ménage : ${JSON.stringify(r)}`);
+    } catch (err) {
+      log(`ménage en échec : ${err}`);
+    }
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, 3600_000);
+      signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+    });
+  }
+}

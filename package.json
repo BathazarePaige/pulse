@@ -10,7 +10,7 @@
     "worker": "tsx --env-file-if-exists=.env.local scripts/worker.mts",
     "migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

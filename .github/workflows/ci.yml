@@ -1,0 +1,50 @@
+# À chaque push et pull request : migrations sur une base neuve, types, lint,
+# tests (unitaires et d'intégration), build, puis un exercice de restauration.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16  # même version majeure que le pg_dump d'Ubuntu 24.04
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://pulse_app:app@localhost:5432/pulse
+      MIGRATION_DATABASE_URL: postgres://pulse_owner:owner@localhost:5432/pulse
+      BACKUP_DATABASE_URL: postgres://pulse_backup:backup@localhost:5432/pulse
+      DRILL_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+      SESSION_SECRET: ci-only
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Rôles et base
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE pulse_owner LOGIN PASSWORD 'owner'" \
+            -c "CREATE ROLE pulse_app LOGIN PASSWORD 'app'" \
+            -c "CREATE ROLE pulse_backup LOGIN PASSWORD 'backup' BYPASSRLS" \
+            -c "GRANT pg_read_all_data TO pulse_backup" \
+            -c "CREATE DATABASE pulse OWNER pulse_owner"
+      - name: Migrations (deux fois : la seconde ne doit rien faire)
+        run: npm run migrate && npm run migrate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Sauvegarde et exercice de restauration
+        run: sh ops/backup.sh && sh ops/drill.sh

@@ -5,3 +5,7 @@
 CREATE ROLE pulse_owner LOGIN PASSWORD 'owner';
 CREATE ROLE pulse_app LOGIN PASSWORD 'app';
 CREATE DATABASE pulse OWNER pulse_owner;
+-- pulse_backup lit tout, pour pg_dump, et n'écrit rien. Il lui faut BYPASSRLS :
+-- la Row-Level Security est forcée même pour le propriétaire des tables.
+CREATE ROLE pulse_backup LOGIN PASSWORD 'backup' BYPASSRLS;
+GRANT pg_read_all_data TO pulse_backup;

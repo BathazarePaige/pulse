@@ -1,6 +1,7 @@
-// Le worker : les vérifications planifiées, et l'envoi des alertes. npm run worker
+// Le worker : les vérifications planifiées, l'envoi des alertes et le ménage. npm run worker
 import { runScheduler } from "../src/lib/monitor/scheduler";
 import { runSender } from "../src/lib/notify/sender";
+import { runMaintenanceLoop } from "../src/lib/maintenance";
 import { sql } from "../src/lib/db";
 
 const ac = new AbortController();
@@ -18,6 +19,10 @@ const opts = {
   log: (m: string) => console.warn(`[worker] ${m}`),
 };
 console.info(`[worker] démarré (${JSON.stringify(opts)})`);
-await Promise.all([runScheduler(opts, ac.signal), runSender(ac.signal, opts.log)]);
+await Promise.all([
+  runScheduler(opts, ac.signal),
+  runSender(ac.signal, opts.log),
+  runMaintenanceLoop(ac.signal, (m) => console.info(`[worker] ${m}`)),
+]);
 await sql.end();
 console.info("[worker] arrêté");
