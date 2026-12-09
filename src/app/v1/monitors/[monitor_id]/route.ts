@@ -24,6 +24,7 @@ export const PUT = route<P>(MonitorsWrite, async (req, who, { monitor_id }) => {
     intervalSeconds: s.intervalSeconds ?? DEFAULT_INTERVAL,
     timeoutSeconds: s.timeoutSeconds ?? DEFAULT_TIMEOUT,
     expectedStatus: s.expectedStatus ?? 0,
+    confirmAfter: 0,
   });
   return json(monitorJSON(m), 200, {
     Deprecation: "@1797897600", // 2026-12-22

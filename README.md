@@ -19,10 +19,25 @@ npm run worker                # dans un 2e terminal : les vérifications planifi
 
 Sans Docker, lancez `deploy/init-roles.sql` en superutilisateur sur votre Postgres (16 ou plus).
 
-Les emails (vérification, mot de passe oublié, invitation) sont écrits dans le journal
-du serveur, ligne `[mail]`. Branchez un vrai fournisseur dans `src/lib/identity/mail.ts`.
+Les emails (alertes, vérification, mot de passe oublié, invitation) partent par SMTP si
+`SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
+ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (40 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (49 tests ; ceux d'intégration ont besoin de la base migrée).
+
+## Alertes
+
+Quand un moniteur tombe ou revient, chaque membre de l'organisation est prévenu par email
+et dans Pulse (page Notifications, avec un compteur dans l'en-tête).
+
+- **Pas de fausse alerte** : un moniteur n'est down qu'après N échecs de suite (2 par
+  défaut, réglable de 1 à 5 par moniteur). Une réussite le remet up tout de suite.
+- **Regroupement** : une alerte attend 20 s qu'une autre la rejoigne, et chaque nouvelle
+  relance l'attente, jusqu'à 2 min. Cinquante moniteurs qui tombent ensemble font un seul message.
+- **Livraisons fiables** : chaque email est une livraison enregistrée, réessayée après
+  10 s, 30 s, 2 min, 10 min, 30 min puis 1 h, avant d'être marquée en échec.
+- **Préférences** : chacun coupe l'email ou la notification dans Pulse pour lui-même,
+  dans Notifications → Réglages.
 
 ## Ce qui a été porté, et où
 
@@ -39,6 +54,8 @@ Tests : `npm test` (40 tests ; ceux d'intégration ont besoin de la base migrée
 | scheduler + file JetStream + workers prober + partage équitable par tenant | `src/lib/monitor/scheduler.ts` : table `schedule`, `FOR UPDATE SKIP LOCKED`, quota par tenant et par lot |
 | gateway + `api/openapi.yaml` (`/v1/monitors…`, Bearer `pulse_…`, problem+json, Idempotency-Key, PUT déprécié) | `src/app/v1/**/route.ts` |
 | cookie de session de la gateway (httpOnly, SameSite=Lax) | `src/lib/session.ts` |
+| confirmation des pannes (`confirm_after`, `failures`, `failing_since`) | `judge()` et `record()` dans `src/lib/monitor/store.ts` |
+| `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
 
@@ -46,7 +63,7 @@ Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - double authentification (TOTP) et SSO OIDC par organisation ;
 - rôles personnalisés (seuls owner, admin et member existent) ;
-- notifications et alertes (email quand un moniteur tombe), webhooks sortants ;
+- webhooks sortants ;
 - plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;
 - mesure d'usage et rapports (ClickHouse), journal d'audit, export et effacement des données ;
 - administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.

@@ -109,7 +109,7 @@ describe("moniteurs et isolation", () => {
 
     const created: Awaited<ReturnType<typeof monitors.createMonitor>>[] = [];
     for (let i = 0; i < 3; i++) {
-      created.push(await monitors.createMonitor(ada.organizationId, { name: `M${i}`, url: "http://127.0.0.1:9/" }));
+      created.push(await monitors.createMonitor(ada.organizationId, { name: `M${i}`, url: "http://127.0.0.1:9/", confirmAfter: i === 0 ? 1 : 2 }));
     }
     const p1 = await monitors.listMonitors(ada.organizationId, { limit: 2 });
     expect(p1.monitors).toHaveLength(2);
@@ -139,7 +139,8 @@ describe("moniteurs et isolation", () => {
     expect(turns.map((t) => t.monitor_id).sort()).toEqual([created[0].id, created[2].id].sort());
     await Promise.all(turns.map(runTurn));
     const m0 = await monitors.getMonitor(ada.organizationId, created[0].id);
-    expect(m0.status).toBe("down");
+    expect(m0.status).toBe("down"); // M0 est réglé sur confirm_after = 1
+    expect((await monitors.getMonitor(ada.organizationId, created[2].id)).status).toBe("unknown"); // M2 : 1 échec sur 2
     const checks = await monitors.listChecks(ada.organizationId, created[0].id);
     expect(checks.checks[0]).toMatchObject({ up: false, error: "la connexion a été refusée" });
     // Le tour suivant est planifié dans l'intervalle, pas tout de suite.

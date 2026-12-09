@@ -4,6 +4,8 @@ import { newId, isUuid } from "../ids";
 import { pageSize, encodeCursor, decodeCursor } from "../paging";
 import { validSettings, type Monitor, type Settings } from "./monitor";
 import { check, type ProbeResult } from "./probe";
+import { group } from "../notify/alerts";
+import { MONITOR_DOWN, MONITOR_UP } from "../notify/kinds";
 
 // Les opérations du service MonitorService (monitors.proto), pour une organisation.
 
@@ -22,7 +24,7 @@ export interface Check {
 
 const MONITOR_COLS = (tx: Tx) => tx`
   id, name, url, interval_seconds AS "intervalSeconds", timeout_seconds AS "timeoutSeconds",
-  expected_status AS "expectedStatus", paused, status, checked_at AS "checkedAt", created_at AS "createdAt"`;
+  expected_status AS "expectedStatus", confirm_after AS "confirmAfter", paused, status, checked_at AS "checkedAt", created_at AS "createdAt"`;
 
 function id(raw: string, field = "id"): string {
   if (!isUuid(raw)) throw invalid(`${field} doit être un UUID`, field);
@@ -40,9 +42,10 @@ export function createMonitor(tenantId: string, input: Partial<Settings>, tx?: T
   const run = async (tx: Tx) => {
     const monitorId = newId();
     const [m] = await tx<Monitor[]>`
-      INSERT INTO monitors (id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status)
+      INSERT INTO monitors (id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status,
+                            confirm_after)
       VALUES (${monitorId}, ${tenantId}, ${s.name}, ${s.url}, ${s.intervalSeconds}, ${s.timeoutSeconds},
-              ${s.expectedStatus})
+              ${s.expectedStatus}, ${s.confirmAfter})
       RETURNING ${MONITOR_COLS(tx)}`;
     // Le premier tour tout de suite : un nouveau moniteur a un statut en quelques secondes.
     await tx`INSERT INTO schedule (monitor_id, tenant_id, due_at) VALUES (${monitorId}, ${tenantId}, now())`;
@@ -76,7 +79,8 @@ export function updateMonitor(tenantId: string, monitorId: string, changes: Part
     const s = validSettings({ ...current, ...stripUndefined(changes) });
     const [m] = await tx<Monitor[]>`
       UPDATE monitors SET name = ${s.name}, url = ${s.url}, interval_seconds = ${s.intervalSeconds},
-        timeout_seconds = ${s.timeoutSeconds}, expected_status = ${s.expectedStatus}
+        timeout_seconds = ${s.timeoutSeconds}, expected_status = ${s.expectedStatus},
+        confirm_after = ${s.confirmAfter}
       WHERE id = ${current.id} RETURNING ${MONITOR_COLS(tx)}`;
     // Un nouvel intervalle compte à partir de maintenant.
     if (s.intervalSeconds !== current.intervalSeconds && !m.paused) {
@@ -111,7 +115,29 @@ export async function deleteMonitor(tenantId: string, monitorId: string): Promis
   if (rows.length === 0) throw notFound("pas de moniteur de ce nom");
 }
 
-/** Enregistre ce qu'une visite a trouvé, et met le statut du moniteur à jour. */
+/** Ce qu'on croit d'un moniteur après une vérification. */
+export interface State {
+  status: "unknown" | "up" | "down";
+  failures: number; // vérifications ratées de suite
+  failingSince: Date | null; // quand la première a commencé
+}
+
+/**
+ * Ce que veut dire une vérification. Une vérification réussie veut dire up, tout de
+ * suite. Une ratée est comptée, et le moniteur n'est down qu'une fois confirmAfter
+ * ratées de suite. Jusque-là il reste comme il était : pas de clignotement.
+ */
+export function judge(current: State, confirmAfter: number, r: Pick<ProbeResult, "up" | "startedAt">): State {
+  if (r.up) return { status: "up", failures: 0, failingSince: null };
+  const next: State = { status: current.status, failures: current.failures + 1, failingSince: current.failingSince ?? r.startedAt };
+  if (next.failures >= confirmAfter) next.status = "down";
+  return next;
+}
+
+/**
+ * Enregistre ce qu'une visite a trouvé, met l'état du moniteur à jour, et
+ * prévient l'équipe quand il tombe (une fois sûr) ou revient. Tout dans la même transaction.
+ */
 export async function record(tx: Tx, tenantId: string, monitorId: string, r: ProbeResult): Promise<Check> {
   const us = (ms: number) => Math.round(ms * 1000);
   const checkId = newId();
@@ -121,10 +147,27 @@ export async function record(tx: Tx, tenantId: string, monitorId: string, r: Pro
     VALUES (${checkId}, ${tenantId}, ${monitorId}, ${r.startedAt}, ${r.method}, ${r.up}, ${r.statusCode},
       ${r.error}, ${r.remoteAddress}, ${us(r.timings.dns)}, ${us(r.timings.connect)}, ${us(r.timings.tls)},
       ${us(r.timings.firstByte)}, ${us(r.timings.total)})`;
-  // Un résultat plus ancien que le dernier connu ne change pas le statut.
-  await tx`
-    UPDATE monitors SET status = ${r.up ? "up" : "down"}, checked_at = ${r.startedAt}
-    WHERE id = ${monitorId} AND (checked_at IS NULL OR checked_at <= ${r.startedAt})`;
+  const [m] = await tx<(State & { name: string; confirmAfter: number; checkedAt: Date | null })[]>`
+    SELECT name, status, failures, failing_since AS "failingSince", confirm_after AS "confirmAfter",
+           checked_at AS "checkedAt"
+    FROM monitors WHERE id = ${monitorId} FOR UPDATE`;
+  // Un résultat plus ancien que le dernier connu ne change rien à l'état.
+  if (m && (m.checkedAt === null || m.checkedAt <= r.startedAt)) {
+    const next = judge(m, m.confirmAfter, r);
+    await tx`UPDATE monitors SET status = ${next.status}, checked_at = ${r.startedAt}, failures = ${next.failures},
+             failing_since = ${next.failingSince} WHERE id = ${monitorId}`;
+    // Une première vérification qui trouve tout bien n'est pas une nouvelle, un échec isolé non plus.
+    if (next.status === "down" && m.status !== "down") {
+      await group(tx, tenantId, MONITOR_DOWN, {
+        monitorId, name: m.name, error: r.error, since: next.failingSince!.toISOString(),
+      }, r.startedAt);
+    } else if (next.status === "up" && m.status === "down") {
+      const since = m.failingSince ?? r.startedAt;
+      await group(tx, tenantId, MONITOR_UP, {
+        monitorId, name: m.name, downForMs: r.startedAt.getTime() - since.getTime(),
+      }, r.startedAt);
+    }
+  }
   return {
     id: checkId, monitorId, startedAt: r.startedAt, method: r.method, up: r.up, skipped: false,
     statusCode: r.statusCode, error: r.error, remoteAddress: r.remoteAddress, timings: r.timings,

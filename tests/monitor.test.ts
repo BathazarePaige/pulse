@@ -6,7 +6,7 @@ describe("validSettings", () => {
 
   it("remplit les valeurs par défaut et nettoie", () => {
     expect(validSettings(base)).toEqual({
-      name: "Shop", url: "https://shop.acme.test/health", intervalSeconds: 60, timeoutSeconds: 10, expectedStatus: 0,
+      name: "Shop", url: "https://shop.acme.test/health", intervalSeconds: 60, timeoutSeconds: 10, expectedStatus: 0, confirmAfter: 2,
     });
   });
 

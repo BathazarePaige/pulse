@@ -15,6 +15,7 @@
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
     "next": "16.5.1",
+    "nodemailer": "^10.6.5",
     "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

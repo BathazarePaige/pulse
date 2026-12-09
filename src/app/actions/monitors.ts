@@ -13,6 +13,7 @@ const settings = (f: FormData) => ({
   intervalSeconds: num(f, "interval_seconds"),
   timeoutSeconds: num(f, "timeout_seconds"),
   expectedStatus: num(f, "expected_status") ?? 0,
+  confirmAfter: num(f, "confirm_after"),
 });
 
 export async function createMonitorAction(_: FormState, f: FormData): Promise<FormState> {

@@ -4,6 +4,8 @@ import { requireSession } from "@/lib/session";
 import { myOrganizations } from "@/lib/identity/auth";
 import { logOutAction, switchOrganizationAction } from "@/app/actions/auth";
 import { MembersRead, APIKeysManage } from "@/lib/authz";
+import { unreadCount } from "@/lib/notify/inbox";
+import { InboxBadge } from "@/components/inbox-badge";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -19,7 +21,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 // L'en-tête lit la session : il arrive en streaming, et le reste de la page n'attend pas.
 async function Header() {
   const s = await requireSession();
-  const orgs = await myOrganizations(s.userId);
+  const [orgs, unread] = await Promise.all([myOrganizations(s.userId), unreadCount(s)]);
   const nav = [
     { href: "/monitors", label: "Moniteurs", show: true },
     { href: "/team", label: "Équipe", show: s.permissions.includes(MembersRead) },
@@ -38,6 +40,7 @@ async function Header() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <InboxBadge initial={unread} />
             {orgs.length > 1 ? (
               <form action={switchOrganizationAction} className="flex items-center gap-1">
                 <label htmlFor="org" className="sr-only">Organisation</label>
