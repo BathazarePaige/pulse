@@ -124,6 +124,8 @@ aussi l'espace disque (les vérifications en prennent le plus, voir
 | `SESSION_SECRET` | ✓ | | `openssl rand -base64 32` |
 | `ENCRYPTION_KEY` | ✓ | | `openssl rand -base64 32`. Chiffre les secrets de double authentification. **À sauvegarder à part de la base** : sans elle, plus personne ne peut se connecter avec son code |
 | `AUDIT_SIGNING_KEY` | ✓ | ✓ | `openssl rand -base64 32`. Signe chaque jour le journal d'audit. Gardez-la hors de la base, et ne la changez pas sans garder l'ancienne clé publique pour vérifier les vieux exports |
+| `STRIPE_SECRET_KEY` | ✓ | | clé **restreinte** (`rk_…`) de Stripe, voir section 6 |
+| `STRIPE_WEBHOOK_SECRET` | ✓ | | secret de l'endpoint de webhook (`whsec_…`) |
 | `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails et le retour du SSO (`APP_URL/sso/callback`) |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
@@ -180,3 +182,30 @@ DRILL_ADMIN_URL=postgres://postgres:...@localhost:5432/postgres sh ops/drill.sh
 L'exercice contrôle la somme du fichier, les migrations, la Row-Level Security, qu'aucun
 moniteur n'est orphelin et que `pulse_app` ne voit rien sans organisation. La CI le
 lance à chaque push.
+
+## 6. Facturation (Stripe Billing)
+
+1. Dans Stripe, travaillez d'abord dans une **sandbox** (Dashboard → Sandboxes), pas en live.
+2. Créez une **clé restreinte** avec : Customers (écriture), Checkout Sessions (écriture),
+   Customer portal (écriture), Subscriptions (lecture), Prices et Products (écriture pour
+   l'étape suivante, lecture ensuite), Invoices (lecture), Charges (lecture).
+3. Créez les produits et les prix : `STRIPE_SECRET_KEY=… npm run stripe:setup`. Relancer ne
+   crée rien de plus ; un prix changé dans `src/lib/billing/plans.ts` crée un nouveau prix,
+   les abonnés existants gardent l'ancien.
+4. **Portail client** (Settings → Billing → Customer portal) : autorisez le changement de
+   plan entre les trois produits Pulse, la résiliation en fin de période, la mise à jour
+   de la carte et l'historique des factures.
+5. **Webhook** : endpoint `https://votre-domaine/api/stripe/webhook`, avec ces événements
+   et seulement eux : `checkout.session.completed`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`,
+   `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid`,
+   `invoice.payment_failed`, `charge.dispute.created`, `charge.refunded`,
+   `radar.early_fraud_warning.created`. Son secret va dans `STRIPE_WEBHOOK_SECRET`.
+   En local : `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+6. **Relances** (Settings → Billing → Subscriptions and emails) : réessais intelligents, et
+   après le dernier essai, passer l'abonnement en **unpaid** (pas « annuler ») : Pulse
+   suspend alors l'organisation, et la rouvre au paiement.
+7. **Taxes** : les produits portent le code fiscal SaaS. Pour facturer la TVA, activez
+   Stripe Tax et ajoutez vos enregistrements (pays où vous êtes immatriculé) avant de
+   mettre `automatic_tax` dans `startCheckout` : sans enregistrement actif, Stripe ne
+   collecte rien, sans erreur.

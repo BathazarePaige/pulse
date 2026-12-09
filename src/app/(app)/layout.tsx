@@ -28,6 +28,7 @@ async function Header() {
     { href: "/api-keys", label: "Clés API", show: s.permissions.includes(APIKeysManage) },
     { href: "/audit", label: "Journal", show: s.permissions.includes(AuditRead) },
     { href: "/settings/sso", label: "SSO", show: s.permissions.includes(OrganizationManage) },
+    { href: "/billing", label: "Facturation", show: s.permissions.includes(OrganizationManage) },
   ];
   return (
     <>

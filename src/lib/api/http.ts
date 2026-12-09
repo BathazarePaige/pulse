@@ -75,8 +75,8 @@ type Handler<P> = (req: Request, who: KeyCaller, params: P) => Promise<Response>
 /** Enveloppe un handler : authentifie, vérifie la permission, et rend les erreurs en problem+json. */
 export function route<P = Record<string, never>>(permission: string, h: Handler<P>) {
   return async (req: Request, ctx: { params: Promise<P> }): Promise<Response> => {
+    await connection(); // une réponse de l'API dépend toujours de qui appelle : jamais prérendue
     try {
-      await connection(); // une réponse de l'API dépend toujours de qui appelle : jamais prérendue
       const who = await caller(req);
       if (!who) return problem(401, "envoyez une clé API : Authorization: Bearer pulse_...");
       if (!who.permissions.includes(permission)) return problem(403, `il faut la permission ${permission}`);

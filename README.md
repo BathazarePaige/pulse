@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (62 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (65 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -89,6 +89,22 @@ quoi, sur quoi, quand et depuis quelle adresse.
 - **Export vérifiable hors ligne** : `GET /v1/audit/export`, puis
   `npm run audit:verify -- pulse-audit-AAAA-MM-JJ.json`.
 
+## Facturation
+
+Page **Facturation** (owners). Plans Gratuit, Starter (9 €), Pro (29 €) et Business (99 €)
+par mois, ou à l'année, avec 14 jours d'essai la première fois. Le catalogue et les limites
+sont dans `src/lib/billing/plans.ts`.
+
+- **Stripe Billing** : Stripe Checkout pour s'abonner, le portail client de Stripe pour
+  changer de carte ou de plan, résilier, et retrouver ses factures.
+- **Webhooks** (`/api/stripe/webhook`) : signature vérifiée, chaque événement traité une
+  seule fois, et l'abonnement relu chez Stripe plutôt que pris dans l'événement (les
+  événements arrivent dans le désordre).
+- **Impayé** : pendant les relances de Stripe, le plan reste. Au bout (`unpaid`),
+  l'organisation est **suspendue** : plus de vérifications jusqu'au paiement, puis tout repart.
+- Changements de plan, de statut, suspensions, factures payées ou ratées, litiges : dans le journal d'audit.
+- Configuration : DEPLOY.md, section 6.
+
 ## Ce qui a été porté, et où
 
 | Go | Next.js |
@@ -108,6 +124,7 @@ quoi, sur quoi, quand et depuis quelle adresse.
 | `internal/identity` 2FA (TOTP, codes de secours, `FinishLogIn`) | `src/lib/identity/totp.ts`, `two-factor.ts`, `finishLogIn()` dans `auth.ts` |
 | `internal/identity` SSO (`StartSSO`/`FinishSSO`, connexions, `PasswordAllowed`) | `src/lib/identity/sso.ts`, `src/app/sso/*` |
 | `internal/audit` (chaîne de hash, points de contrôle Ed25519, export, vérification) et `internal/platform/audit` | `src/lib/audit/*`, `scripts/audit-verify.mts`, écrit dans la transaction de l'action au lieu de passer par NATS |
+| `internal/billing` (catalogue, abonnements, essais, prorata, factures, relances, Temporal) | Stripe Billing : `src/lib/billing/*`, `src/app/api/stripe/webhook` |
 | `internal/notify` : regroupement des alertes, livraisons, envois avec reprises, préférences, boîte de réception | `src/lib/notify/*`, envoyé par le même worker |
 
 ## Pas encore porté
@@ -116,7 +133,7 @@ Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
-- plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;
+- paiement par Mobile Money ; droits par plan et quotas (étape 6) ;
 - mesure d'usage et rapports (ClickHouse), export et effacement des données (RGPD) ;
 - administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.
 

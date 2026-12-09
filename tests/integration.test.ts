@@ -156,7 +156,7 @@ describe("moniteurs et isolation", () => {
     const k = await keys.createKey(ada, "CI", ["monitors:read"]);
     expect(k.secret).toMatch(/^pulse_[a-z2-7]{12}_[A-Z2-7]{26}$/);
     expect(await keys.authenticateKey(k.secret)).toMatchObject({ organizationId: ada.organizationId, permissions: ["monitors:read"] });
-    expect(await keys.authenticateKey(k.secret.slice(0, -1) + "A")).toBeNull();
+    expect(await keys.authenticateKey(k.secret.slice(0, -1) + (k.secret.endsWith("A") ? "B" : "A"))).toBeNull();
     await keys.revokeKey(ada, k.id);
     expect(await keys.authenticateKey(k.secret)).toBeNull();
   });

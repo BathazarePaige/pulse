@@ -28,6 +28,8 @@ export async function claim(opts: SchedulerOptions): Promise<Turn[]> {
              row_number() OVER (PARTITION BY tenant_id ORDER BY due_at) AS rank
       FROM schedule
       WHERE due_at <= now() AND (claimed_until IS NULL OR claimed_until < now())
+        -- Une organisation suspendue pour impayé attend : ses tours repartent au paiement.
+        AND tenant_id NOT IN (SELECT id FROM organizations WHERE suspended_at IS NOT NULL)
     ), picked AS (
       SELECT s.monitor_id FROM schedule s JOIN due d USING (monitor_id)
       WHERE d.rank <= ${opts.perTenant}
