@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { subscribeAction, portalAction, mobileMoneyAction, checkMobileMoneyAction } from "@/app/actions/billing";
 import { Message, Submit } from "@/components/form";
+import { PhoneField } from "./phone-field";
 import type { FormState } from "@/app/actions/state";
 
 export function PlanButton({ plan, trial }: { plan: string; trial: number }) {
@@ -34,24 +35,48 @@ export function PortalButton() {
   );
 }
 
+const CHANNEL_LABELS = [
+  { id: "push", title: "Sur mon téléphone", hint: "MTN, Orange, Moov, Airtel, Wave…" },
+  { id: "card", title: "Carte bancaire", hint: "page carte sécurisée Tara" },
+  { id: "web", title: "Page web Tara", hint: "PayPal, carte, portefeuilles" },
+] as const;
+
 export function MobileMoneyForm({ plans, months }: { plans: { id: string; label: string }[]; months: readonly number[] }) {
   const [state, action] = useActionState(mobileMoneyAction, {} as FormState);
+  const [channel, setChannel] = useState<string>("push");
+  const waiting = state.data?.waiting as string | undefined;
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3">
-      <div className="w-full"><Message state={state} /></div>
-      <div>
-        <label htmlFor="mm-plan" className="label">Plan</label>
-        <select id="mm-plan" name="plan" className="input">
-          {plans.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
+    <form action={action} className="space-y-4">
+      <Message state={state} />
+      {waiting && <CheckPaymentButton invoiceId={waiting} />}
+      <div className="flex flex-wrap gap-3">
+        <div>
+          <label htmlFor="mm-plan" className="label">Plan</label>
+          <select id="mm-plan" name="plan" className="input">
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="mm-months" className="label">Durée</label>
+          <select id="mm-months" name="months" className="input" defaultValue="1">
+            {months.map((m) => <option key={m} value={m}>{m} mois</option>)}
+          </select>
+        </div>
       </div>
-      <div>
-        <label htmlFor="mm-months" className="label">Durée</label>
-        <select id="mm-months" name="months" className="input" defaultValue="1">
-          {months.map((m) => <option key={m} value={m}>{m} mois</option>)}
-        </select>
-      </div>
-      <Submit>Payer en Mobile Money</Submit>
+      <fieldset>
+        <legend className="label">Comment payer</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {CHANNEL_LABELS.map((c) => (
+            <label key={c.id} className={`cursor-pointer rounded-md border p-3 text-sm ${channel === c.id ? "border-accent bg-accent/5" : "border-line"}`}>
+              <input type="radio" name="channel" value={c.id} checked={channel === c.id} onChange={() => setChannel(c.id)} className="sr-only" />
+              <span className="block font-medium">{c.title}</span>
+              <span className="text-xs text-muted">{c.hint}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {channel === "push" && <PhoneField invalid={state.field} />}
+      <Submit>{channel === "push" ? "Envoyer la demande de paiement" : "Continuer vers le paiement"}</Submit>
     </form>
   );
 }

@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (79 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (81 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -150,10 +150,19 @@ sont dans `src/lib/billing/plans.ts`.
 - **Impayé** : pendant les relances de Stripe, le plan reste. Au bout (`unpaid`),
   l'organisation est **suspendue** : plus de vérifications jusqu'au paiement, puis tout repart.
 - Changements de plan, de statut, suspensions, factures payées ou ratées, litiges : dans le journal d'audit.
-- **Mobile Money** (Tara : Orange Money, MTN MoMo, Wave, carte) : pas de prélèvement.
-  L'owner paie 1, 3, 6 ou 12 mois d'avance par un lien Tara, en FCFA (5 900, 19 000 ou
-  65 000 FCFA par mois). Le paiement est reconfirmé auprès de Tara avant de compter, et
-  prolonge le plan ; à l'échéance (plus 3 jours de grâce), l'organisation repasse au plan gratuit.
+- **Mobile Money** (Tara by Dikalo) : pas de prélèvement. L'owner paie 1, 3, 6 ou 12 mois
+  d'avance en FCFA (5 900, 19 000 ou 65 000 FCFA par mois), par l'un des trois canaux Tara :
+  - **Sur mon téléphone** : demande push (`/mobilepay`) à valider avec son code, ou page Wave
+    (`network: "wave"`, `authUrl`). Champ multi-pays (Cameroun, Côte d'Ivoire, Sénégal, Gabon,
+    Congo, RD Congo, Bénin, Burkina Faso, Guinée) : pays détecté quand on colle un numéro
+    avec son indicatif, opérateur reconnu à son préfixe et montré en grand, sélecteur de
+    secours si le préfixe est inconnu. Numéro envoyé en E.164 sans `+`. RD Congo et Guinée
+    (CDF, GNF) passent par la carte ou la page web tant qu'un taux n'est pas fixé.
+  - **Carte bancaire** (`cardLink`) et **page web Tara** (`generalLink` : PayPal, carte…).
+  Chaque paiement est relu auprès de Tara (`/transactions/status`) avant de compter : un
+  webhook ne suffit jamais. Le webhook est en HTTPS, retrouvé par un jeton haché propre à la
+  facture. Le paiement prolonge le plan ; à l'échéance (plus 3 jours de grâce), l'organisation
+  repasse au plan gratuit.
 - Configuration : DEPLOY.md, sections 6 et 7.
 
 ## Droits par plan, usage et quotas

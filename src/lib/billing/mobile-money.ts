@@ -8,7 +8,8 @@ import { baseUrl } from "../identity/mail";
 import type { Session } from "../identity/auth";
 import { accountIn, applySnapshotIn } from "./account";
 import { PAID, PLANS, isPlan, type PlanId } from "./plans";
-import { paymentLink, transactionStatus } from "./tara";
+import { mobilePay, paymentLink, transactionStatus } from "./tara";
+import { paysInFcfa, validPhone, type PhoneInput } from "./phones";
 import { timingSafeEqual } from "node:crypto";
 
 // Le Mobile Money : pas de prélèvement automatique. Pulse émet une facture de 1 à 12
@@ -16,6 +17,24 @@ import { timingSafeEqual } from "node:crypto";
 // et chaque paiement confirmé auprès de Tara prolonge le plan d'autant.
 
 export const MONTHS = [1, 3, 6, 12] as const;
+
+/** Les trois canaux Tara : sur mon téléphone (push USSD, ou Wave), carte bancaire, page web Tara. */
+export const CHANNELS = ["push", "card", "web"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export interface Payment { channel: Channel; phone?: PhoneInput }
+
+/** Ce que la personne fait ensuite : aller sur une page (carte, web, Wave), ou valider sur son téléphone. */
+export type Next = { id: string; url: string } | { id: string; url: null; approveOnPhone: true };
+
+/** L'adresse de notification : en HTTPS, Tara refuse le reste (ONLY_HTTPS_LINKS_ALLOWED). */
+function webhookUrl(invoiceId: string, token: string): string {
+  const url = `${baseUrl()}/api/tara/webhook?invoice=${invoiceId}&token=${token}`;
+  if (!url.startsWith("https://") && process.env.ALLOW_PRIVATE_TARGETS !== "1") {
+    throw new AppError("unavailable", "APP_URL doit être en https : Tara n'envoie ses notifications qu'en https");
+  }
+  return url;
+}
 const OPEN_DAYS = 7; // une facture non payée expire au bout d'une semaine
 
 export interface MMInvoice {
@@ -25,13 +44,16 @@ export interface MMInvoice {
   months: number;
   amountXaf: number;
   status: "open" | "paid" | "expired";
+  channel: Channel;
+  phone: string | null;
+  operator: string | null;
   paymentUrl: string | null;
   paidUntil: Date | null;
   createdAt: Date;
   paidAt: Date | null;
 }
 
-const COLS = (tx: Tx) => tx`id, number, plan, months, amount_xaf AS "amountXaf", status, payment_url AS "paymentUrl",
+const COLS = (tx: Tx) => tx`id, number, plan, months, amount_xaf AS "amountXaf", status, channel, phone, operator, payment_url AS "paymentUrl",
   paid_until AS "paidUntil", created_at AS "createdAt", paid_at AS "paidAt"`;
 
 export const listInvoices = (tenantId: string) =>
@@ -52,11 +74,20 @@ export function addMonths(d: Date, months: number): Date {
  * Émet une facture et son lien de paiement. Une organisation qui paie par carte
  * (abonnement Stripe en cours) change de moyen de paiement en résiliant d'abord.
  */
-export async function createInvoice(s: Session, rawPlan: string, rawMonths: number): Promise<{ id: string; url: string }> {
+export async function createInvoice(s: Session, rawPlan: string, rawMonths: number, pay: Payment = { channel: "web" }): Promise<Next> {
   if (!s.permissions.includes(OrganizationManage)) throw forbidden("seul un owner gère la facturation");
   if (!isPlan(rawPlan) || !PAID.includes(rawPlan)) throw invalid("plan inconnu", "plan");
   const months = Number(rawMonths);
   if (!(MONTHS as readonly number[]).includes(months)) throw invalid("durée inconnue", "months");
+  if (!(CHANNELS as readonly string[]).includes(pay.channel)) throw invalid("canal de paiement inconnu", "channel");
+  let phone: ReturnType<typeof validPhone> | null = null;
+  if (pay.channel === "push") {
+    phone = validPhone(pay.phone ?? { country: "", national: "", operator: "" });
+    if ("error" in phone) throw invalid(phone.error, phone.field);
+    if (!paysInFcfa(phone.country)) {
+      throw invalid(`le paiement sur le téléphone n'est pas encore ouvert pour ${phone.country.name} (${phone.country.currency}) : payez par carte ou par la page web Tara`, "country");
+    }
+  }
   const plan = PLANS[rawPlan];
   const id = newId();
   const { token, hash } = newToken();
@@ -69,30 +100,38 @@ export async function createInvoice(s: Session, rawPlan: string, rawMonths: numb
     const year = new Date().getUTCFullYear();
     const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int + 1 AS n FROM mm_invoices WHERE number LIKE ${`MM-${year}-%`}`;
     const number = `MM-${year}-${String(n).padStart(4, "0")}`;
-    await tx`INSERT INTO mm_invoices (id, tenant_id, number, plan, months, amount_xaf, created_by)
-             VALUES (${id}, ${s.organizationId}, ${number}, ${plan.id}, ${months}, ${plan.xaf * months}, ${s.userId})`;
+    const p = phone && !("error" in phone) ? phone : null;
+    await tx`INSERT INTO mm_invoices (id, tenant_id, number, plan, months, amount_xaf, created_by, channel, phone, country, operator)
+             VALUES (${id}, ${s.organizationId}, ${number}, ${plan.id}, ${months}, ${plan.xaf * months}, ${s.userId},
+                     ${pay.channel}, ${p?.e164 ?? null}, ${p?.country.code ?? null}, ${p?.operator.id ?? null})`;
     await tx`INSERT INTO mm_webhook_keys (invoice_id, tenant_id, token_hash) VALUES (${id}, ${s.organizationId}, ${hash})`;
     await audit.record(tx, s.organizationId, ofSession(s), "invoice.created", { kind: "invoice", id, name: number },
       audit.changed("plan", "", plan.id), audit.changed("months", "", months), audit.changed("amount", "", `${plan.xaf * months} XAF`));
     return number;
   });
-  let url: string;
+  const name = `Pulse ${plan.name} · ${months} mois`;
+  let url: string | null;
   try {
-    url = await paymentLink({
-    productId: id,
-    name: `Pulse ${plan.name} · ${months} mois`,
-    description: `${s.organizationName} · facture ${number}`,
-    amountXaf: plan.xaf * months,
-    webhookUrl: `${baseUrl()}/api/tara/webhook?invoice=${id}&token=${token}`,
-    returnUrl: `${baseUrl()}/billing?mm=${id}`,
-    });
+    const hook = webhookUrl(id, token);
+    if (phone && !("error" in phone)) {
+      // Le téléphone : la demande part tout de suite ; Wave renvoie une page de validation.
+      url = (await mobilePay({
+        productId: id, name, amountXaf: plan.xaf * months, phone: phone.e164, wave: !!phone.operator.wave, webhookUrl: hook,
+      })).redirect;
+    } else {
+      const links = await paymentLink({
+        productId: id, name, description: `${s.organizationName} · facture ${number}`, amountXaf: plan.xaf * months,
+        webhookUrl: hook, returnUrl: `${baseUrl()}/billing?mm=${id}`,
+      });
+      url = pay.channel === "card" ? (links.card ?? links.general) : links.general;
+    }
   } catch (err) {
-    // Pas de lien, pas de facture à payer : elle est close tout de suite.
+    // Rien n'est parti : la facture est close tout de suite.
     await withTenant(s.organizationId, (tx) => tx`UPDATE mm_invoices SET status = 'expired' WHERE id = ${id}`);
     throw err;
   }
   await withTenant(s.organizationId, (tx) => tx`UPDATE mm_invoices SET payment_url = ${url} WHERE id = ${id}`);
-  return { id, url };
+  return url ? { id, url } : { id, url: null, approveOnPhone: true };
 }
 
 /** La facture d'un webhook, si le jeton de son adresse est le bon. */

@@ -30,10 +30,22 @@ export async function portalAction(): Promise<FormState> {
 }
 
 export async function mobileMoneyAction(_: FormState, f: FormData): Promise<FormState> {
-  let url = "";
+  let url: string | null = null;
   const state = await act(async () => {
     const s = await requireSession();
-    url = (await mm.createInvoice(s, str(f, "plan"), Number(str(f, "months")))).url;
+    const channel = str(f, "channel") as mm.Channel;
+    const next = await mm.createInvoice(s, str(f, "plan"), Number(str(f, "months")), {
+      channel,
+      phone: channel === "push" ? { country: str(f, "country"), national: str(f, "phone"), operator: str(f, "operator") } : undefined,
+    });
+    url = next.url;
+    if (!next.url) {
+      revalidatePath("/billing");
+      return {
+        ok: "Demande envoyée sur votre téléphone : validez-la avec votre code secret Mobile Money, puis vérifiez le paiement.",
+        data: { waiting: next.id },
+      };
+    }
   });
   if (url) redirect(url);
   return state;

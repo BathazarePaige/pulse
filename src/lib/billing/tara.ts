@@ -30,7 +30,7 @@ async function post(path: string, payload: Record<string, unknown>): Promise<Tar
   try {
     res = await doFetch(`${BASE}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      headers: { "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({ apiKey, businessId, ...payload }),
       signal: AbortSignal.timeout(60_000), // pas de nouvel essai automatique chez Tara : on borne
     });
@@ -46,7 +46,9 @@ async function post(path: string, payload: Record<string, unknown>): Promise<Tar
   return data;
 }
 
-/** Un lien de paiement (Mobile Money, Wave, carte…) pour un montant en FCFA. */
+export interface Links { general: string; card: string | null }
+
+/** Les liens de paiement d'un montant en FCFA : la page Tara (tous moyens) et la page carte. */
 export async function paymentLink(input: {
   productId: string;
   name: string;
@@ -54,7 +56,7 @@ export async function paymentLink(input: {
   amountXaf: number;
   webhookUrl: string;
   returnUrl: string;
-}): Promise<string> {
+}): Promise<Links> {
   if (!Number.isInteger(input.amountXaf) || input.amountXaf <= 0) throw new Error("montant FCFA entier attendu");
   const data = await post("/paymentlinks", {
     productId: input.productId,
@@ -70,7 +72,52 @@ export async function paymentLink(input: {
     console.error("[tara] pas de lien dans la réponse", data);
     throw new AppError("unavailable", "le service de paiement n'a pas donné de lien");
   }
-  return url;
+  const card = typeof data.cardLink === "string" && data.cardLink.startsWith("https://") ? data.cardLink : null;
+  return { general: url, card };
+}
+
+/** authUrl (Wave) est une chaîne JSON {"url": …}, parfois déjà un objet, parfois l'URL nue. */
+export function waveUrl(authUrl: unknown): string | null {
+  let u: unknown = authUrl;
+  if (typeof authUrl === "string") {
+    try {
+      u = JSON.parse(authUrl);
+    } catch {
+      u = authUrl;
+    }
+  }
+  const url = typeof u === "string" ? u : u && typeof u === "object" && "url" in u ? String((u as { url: unknown }).url) : null;
+  return url && url.startsWith("https://") ? url : null;
+}
+
+/**
+ * Une demande de paiement envoyée au téléphone (push USSD), ou pour Wave une page de
+ * validation où envoyer la personne (redirect). Le numéro : indicatif compris, sans +.
+ */
+export async function mobilePay(input: {
+  productId: string;
+  name: string;
+  amountXaf: number;
+  phone: string;
+  wave: boolean;
+  webhookUrl: string;
+}): Promise<{ redirect: string | null; vendor: string | null }> {
+  if (!Number.isInteger(input.amountXaf) || input.amountXaf <= 0) throw new Error("montant FCFA entier attendu");
+  if (!/^\d{11,13}$/.test(input.phone)) throw new Error("numéro E.164 sans + attendu");
+  const data = await post("/mobilepay", {
+    productId: input.productId,
+    productName: input.name,
+    productPrice: input.amountXaf,
+    phoneNumber: input.phone,
+    webHookUrl: input.webhookUrl,
+    ...(input.wave ? { network: "wave" } : {}),
+  });
+  const redirect = waveUrl(data.authUrl) ?? waveUrl(data.outlink);
+  if (input.wave && !redirect) {
+    console.error("[tara] Wave sans authUrl", data);
+    throw new AppError("unavailable", "Wave n'a pas donné de page de validation, réessayez ou choisissez un autre moyen");
+  }
+  return { redirect, vendor: typeof data.vendor === "string" ? data.vendor : null };
 }
 
 export type TaraStatus = "SUCCESS" | "PENDING" | "FAILURE";
@@ -81,6 +128,7 @@ export async function transactionStatus(productId: string): Promise<TaraStatus> 
     if (err instanceof AppError && /refusé/.test(err.message)) return { status: "FAILURE" };
     throw err;
   });
+  // SUCCESS | FAILURE | PENDING | ERROR : seul un succès compte, ERROR vaut un échec.
   const s = norm(data.status);
   return s === "SUCCESS" || s === "PAID" ? "SUCCESS" : s === "PENDING" ? "PENDING" : "FAILURE";
 }
