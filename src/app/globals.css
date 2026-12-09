@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f7f5;
+  --surface: #ffffff;
+  --foreground: #1c1c1a;
+  --muted: #6b6b66;
+  --line: #e4e4df;
+  --accent: #1f6f5c;
+  --up: #1f8a4c;
+  --down: #c2362b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #121211;
+    --surface: #1b1b1a;
+    --foreground: #ececea;
+    --muted: #9a9a94;
+    --line: #2c2c2a;
+    --accent: #4fb59b;
+    --up: #4cc27f;
+    --down: #ef6b5f;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+@layer components {
+  .card { @apply rounded-lg border border-line bg-surface p-5; }
+  .input { @apply w-full rounded-md border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
+  .label { @apply mb-1 block text-sm font-medium; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50; }
+  .btn-ghost { @apply inline-flex items-center justify-center rounded-md border border-line bg-surface px-3 py-1.5 text-sm hover:bg-background disabled:opacity-50; }
+  .btn-danger { @apply inline-flex items-center justify-center rounded-md border border-down/40 px-3 py-1.5 text-sm text-down hover:bg-down/10 disabled:opacity-50; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply border-b border-line pb-2 font-medium text-muted; }
+  .table td { @apply border-b border-line py-2.5 pr-3 align-middle; }
+}

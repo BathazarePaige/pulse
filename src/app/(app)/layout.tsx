@@ -1,0 +1,65 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { requireSession } from "@/lib/session";
+import { myOrganizations } from "@/lib/identity/auth";
+import { logOutAction, switchOrganizationAction } from "@/app/actions/auth";
+import { MembersRead, APIKeysManage } from "@/lib/authz";
+
+export default function AppLayout({ children }: LayoutProps<"/">) {
+  return (
+    <>
+      <Suspense fallback={<header className="h-[57px] border-b border-line bg-surface" />}>
+        <Header />
+      </Suspense>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+    </>
+  );
+}
+
+// L'en-tête lit la session : il arrive en streaming, et le reste de la page n'attend pas.
+async function Header() {
+  const s = await requireSession();
+  const orgs = await myOrganizations(s.userId);
+  const nav = [
+    { href: "/monitors", label: "Moniteurs", show: true },
+    { href: "/team", label: "Équipe", show: s.permissions.includes(MembersRead) },
+    { href: "/api-keys", label: "Clés API", show: s.permissions.includes(APIKeysManage) },
+  ];
+  return (
+    <>
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+          <Link href="/monitors" className="flex items-center gap-2 font-semibold">
+            <span className="size-2.5 rounded-full bg-accent" aria-hidden /> Pulse
+          </Link>
+          <nav className="flex gap-4 text-sm">
+            {nav.filter((n) => n.show).map((n) => (
+              <Link key={n.href} href={n.href} className="text-muted hover:text-foreground">{n.label}</Link>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            {orgs.length > 1 ? (
+              <form action={switchOrganizationAction} className="flex items-center gap-1">
+                <label htmlFor="org" className="sr-only">Organisation</label>
+                <select id="org" name="organization_slug" defaultValue={s.organizationSlug}
+                  className="rounded-md border border-line bg-surface px-2 py-1">
+                  {orgs.map((o) => <option key={o.slug} value={o.slug}>{o.name}</option>)}
+                </select>
+                <button className="btn-ghost">Changer</button>
+              </form>
+            ) : (
+              <span className="font-medium">{s.organizationName}</span>
+            )}
+            <span className="text-muted" title={s.email}>{s.role}</span>
+            <form action={logOutAction}><button className="text-muted hover:text-foreground">Déconnexion</button></form>
+          </div>
+        </div>
+      </header>
+      {!s.verified && (
+        <div className="bg-accent/10 px-4 py-2 text-center text-sm">
+          Vérifiez votre adresse {s.email} avec le lien que nous vous avons envoyé.
+        </div>
+      )}
+    </>
+  );
+}

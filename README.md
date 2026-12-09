@@ -1,0 +1,70 @@
+# Pulse en Next.js
+
+Réécriture en TypeScript, React et Next.js 16 (App Router) du backend Go
+[dev-marker/pulse](https://github.com/dev-marker/pulse). Cette première étape porte
+le **cœur produit** : comptes, organisations, équipe, moniteurs, vérifications HTTP,
+planification, clés API et l'API publique `/v1/monitors`. Elle ajoute aussi l'interface
+web, que le projet Go n'avait pas.
+
+## Démarrer
+
+```bash
+npm install
+docker compose up -d          # Postgres, avec les rôles pulse_owner et pulse_app
+cp .env.example .env.local    # puis ALLOW_PRIVATE_TARGETS=1 pour surveiller localhost
+npm run migrate               # crée le schéma
+npm run dev                   # l'application, sur http://localhost:3000
+npm run worker                # dans un 2e terminal : les vérifications planifiées
+```
+
+Sans Docker, lancez `deploy/init-roles.sql` en superutilisateur sur votre Postgres (16 ou plus).
+
+Les emails (vérification, mot de passe oublié, invitation) sont écrits dans le journal
+du serveur, ligne `[mail]`. Branchez un vrai fournisseur dans `src/lib/identity/mail.ts`.
+
+Tests : `npm test` (40 tests ; ceux d'intégration ont besoin de la base migrée).
+
+## Ce qui a été porté, et où
+
+| Go | Next.js |
+|---|---|
+| `internal/identity` (auth, sessions, membres, invitations, clés API) | `src/lib/identity/*` |
+| `internal/identity/password` (argon2id, RFC 9106) | `src/lib/identity/password.ts`, même format de hash : les hashes Go restent valides |
+| throttle de connexion dans Redis (5 par email, 20 par adresse, 15 min) | table `login_attempts` dans Postgres |
+| `internal/platform/authz` (rôles owner/admin/member, « ne pas donner plus que ce qu'on a ») | `src/lib/authz.ts` |
+| Row-Level Security par tenant, `app.tenant_id` | identique : `migrations/0001_init.sql`, `withTenant()` dans `src/lib/db.ts` |
+| `internal/monitor` (validation, CRUD, pagination par curseur) | `src/lib/monitor/store.ts`, `monitor.ts` |
+| `internal/monitor/probe` (HEAD puis GET, timings DNS/connexion/TLS/1er octet, 3 redirections) | `src/lib/monitor/probe.ts` |
+| `internal/platform/egress` (garde anti-SSRF, plages IANA) | `src/lib/monitor/egress.ts` |
+| scheduler + file JetStream + workers prober + partage équitable par tenant | `src/lib/monitor/scheduler.ts` : table `schedule`, `FOR UPDATE SKIP LOCKED`, quota par tenant et par lot |
+| gateway + `api/openapi.yaml` (`/v1/monitors…`, Bearer `pulse_…`, problem+json, Idempotency-Key, PUT déprécié) | `src/app/v1/**/route.ts` |
+| cookie de session de la gateway (httpOnly, SameSite=Lax) | `src/lib/session.ts` |
+
+## Pas encore porté
+
+Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
+
+- double authentification (TOTP) et SSO OIDC par organisation ;
+- rôles personnalisés (seuls owner, admin et member existent) ;
+- notifications et alertes (email quand un moniteur tombe), webhooks sortants ;
+- plans, abonnements, facturation Stripe, relances, droits par plan et quotas ;
+- mesure d'usage et rapports (ClickHouse), journal d'audit, export et effacement des données ;
+- administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.
+
+Les services Go utilisaient NATS, Temporal, Redis et ClickHouse. Cette version n'a besoin
+que de Postgres. Les parties qui restent à porter pourront en réintroduire certains si
+le volume l'exige.
+
+## Organisation du code
+
+```
+migrations/            schéma SQL (RLS comprise)
+scripts/migrate.mts    applique les migrations
+scripts/worker.mts     le worker des vérifications
+src/lib/               logique métier, sans dépendance à React
+src/app/(auth)/        connexion, inscription, invitation, mot de passe
+src/app/(app)/         tableau de bord : moniteurs, équipe, clés API
+src/app/actions/       server actions des formulaires
+src/app/v1/            API publique JSON
+tests/                 tests unitaires et d'intégration (vitest)
+```

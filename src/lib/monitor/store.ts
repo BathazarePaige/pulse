@@ -1,0 +1,180 @@
+import { withTenant, type Tx } from "../db";
+import { notFound, invalid } from "../errors";
+import { newId, isUuid } from "../ids";
+import { pageSize, encodeCursor, decodeCursor } from "../paging";
+import { validSettings, type Monitor, type Settings } from "./monitor";
+import { check, type ProbeResult } from "./probe";
+
+// Les opérations du service MonitorService (monitors.proto), pour une organisation.
+
+export interface Check {
+  id: string;
+  monitorId: string;
+  startedAt: Date;
+  method: string;
+  up: boolean;
+  skipped: boolean;
+  statusCode: number;
+  error: string;
+  remoteAddress: string;
+  timings: { dns: number; connect: number; tls: number; firstByte: number; total: number };
+}
+
+const MONITOR_COLS = (tx: Tx) => tx`
+  id, name, url, interval_seconds AS "intervalSeconds", timeout_seconds AS "timeoutSeconds",
+  expected_status AS "expectedStatus", paused, status, checked_at AS "checkedAt", created_at AS "createdAt"`;
+
+function id(raw: string, field = "id"): string {
+  if (!isUuid(raw)) throw invalid(`${field} doit être un UUID`, field);
+  return raw;
+}
+
+async function one(tx: Tx, monitorId: string): Promise<Monitor> {
+  const [m] = await tx<Monitor[]>`SELECT ${MONITOR_COLS(tx)} FROM monitors WHERE id = ${monitorId}`;
+  if (!m) throw notFound("pas de moniteur de ce nom");
+  return m;
+}
+
+export function createMonitor(tenantId: string, input: Partial<Settings>, tx?: Tx): Promise<Monitor> {
+  const s = validSettings(input);
+  const run = async (tx: Tx) => {
+    const monitorId = newId();
+    const [m] = await tx<Monitor[]>`
+      INSERT INTO monitors (id, tenant_id, name, url, interval_seconds, timeout_seconds, expected_status)
+      VALUES (${monitorId}, ${tenantId}, ${s.name}, ${s.url}, ${s.intervalSeconds}, ${s.timeoutSeconds},
+              ${s.expectedStatus})
+      RETURNING ${MONITOR_COLS(tx)}`;
+    // Le premier tour tout de suite : un nouveau moniteur a un statut en quelques secondes.
+    await tx`INSERT INTO schedule (monitor_id, tenant_id, due_at) VALUES (${monitorId}, ${tenantId}, now())`;
+    return m;
+  };
+  return tx ? run(tx) : withTenant(tenantId, run);
+}
+
+export function getMonitor(tenantId: string, monitorId: string): Promise<Monitor> {
+  return withTenant(tenantId, (tx) => one(tx, id(monitorId)));
+}
+
+export function listMonitors(tenantId: string, opts: { limit?: number; cursor?: string | null } = {}) {
+  const size = pageSize(opts.limit);
+  const after = decodeCursor(opts.cursor);
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx<Monitor[]>`
+      SELECT ${MONITOR_COLS(tx)} FROM monitors
+      ${after ? tx`WHERE id > ${after}` : tx``}
+      ORDER BY id LIMIT ${size + 1}`;
+    const more = rows.length > size;
+    const monitors = rows.slice(0, size);
+    return { monitors, nextCursor: more ? encodeCursor(monitors[monitors.length - 1].id) : undefined };
+  });
+}
+
+/** Change les réglages envoyés, et seulement eux (comme un PATCH). */
+export function updateMonitor(tenantId: string, monitorId: string, changes: Partial<Settings>): Promise<Monitor> {
+  return withTenant(tenantId, async (tx) => {
+    const current = await one(tx, id(monitorId));
+    const s = validSettings({ ...current, ...stripUndefined(changes) });
+    const [m] = await tx<Monitor[]>`
+      UPDATE monitors SET name = ${s.name}, url = ${s.url}, interval_seconds = ${s.intervalSeconds},
+        timeout_seconds = ${s.timeoutSeconds}, expected_status = ${s.expectedStatus}
+      WHERE id = ${current.id} RETURNING ${MONITOR_COLS(tx)}`;
+    // Un nouvel intervalle compte à partir de maintenant.
+    if (s.intervalSeconds !== current.intervalSeconds && !m.paused) {
+      await tx`UPDATE schedule SET due_at = least(due_at, now() + ${s.intervalSeconds + " seconds"}::interval)
+               WHERE monitor_id = ${m.id}`;
+    }
+    return m;
+  });
+}
+
+function stripUndefined<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
+export function setPaused(tenantId: string, monitorId: string, paused: boolean): Promise<Monitor> {
+  return withTenant(tenantId, async (tx) => {
+    const [m] = await tx<Monitor[]>`
+      UPDATE monitors SET paused = ${paused} WHERE id = ${id(monitorId)} RETURNING ${MONITOR_COLS(tx)}`;
+    if (!m) throw notFound("pas de moniteur de ce nom");
+    if (paused) {
+      await tx`DELETE FROM schedule WHERE monitor_id = ${m.id}`;
+    } else {
+      await tx`INSERT INTO schedule (monitor_id, tenant_id, due_at) VALUES (${m.id}, ${tenantId}, now())
+               ON CONFLICT (monitor_id) DO NOTHING`;
+    }
+    return m;
+  });
+}
+
+export async function deleteMonitor(tenantId: string, monitorId: string): Promise<void> {
+  const rows = await withTenant(tenantId, (tx) => tx`DELETE FROM monitors WHERE id = ${id(monitorId)} RETURNING id`);
+  if (rows.length === 0) throw notFound("pas de moniteur de ce nom");
+}
+
+/** Enregistre ce qu'une visite a trouvé, et met le statut du moniteur à jour. */
+export async function record(tx: Tx, tenantId: string, monitorId: string, r: ProbeResult): Promise<Check> {
+  const us = (ms: number) => Math.round(ms * 1000);
+  const checkId = newId();
+  await tx`
+    INSERT INTO check_results (id, tenant_id, monitor_id, started_at, method, up, status_code, error,
+      remote_address, dns_us, connect_us, tls_us, first_byte_us, total_us)
+    VALUES (${checkId}, ${tenantId}, ${monitorId}, ${r.startedAt}, ${r.method}, ${r.up}, ${r.statusCode},
+      ${r.error}, ${r.remoteAddress}, ${us(r.timings.dns)}, ${us(r.timings.connect)}, ${us(r.timings.tls)},
+      ${us(r.timings.firstByte)}, ${us(r.timings.total)})`;
+  // Un résultat plus ancien que le dernier connu ne change pas le statut.
+  await tx`
+    UPDATE monitors SET status = ${r.up ? "up" : "down"}, checked_at = ${r.startedAt}
+    WHERE id = ${monitorId} AND (checked_at IS NULL OR checked_at <= ${r.startedAt})`;
+  return {
+    id: checkId, monitorId, startedAt: r.startedAt, method: r.method, up: r.up, skipped: false,
+    statusCode: r.statusCode, error: r.error, remoteAddress: r.remoteAddress, timings: r.timings,
+  };
+}
+
+/** Vérifie un moniteur tout de suite, et garde le résultat. */
+export async function runCheck(tenantId: string, monitorId: string): Promise<Check> {
+  const m = await getMonitor(tenantId, monitorId);
+  const r = await check({ url: m.url, timeoutMs: m.timeoutSeconds * 1000, expectStatus: m.expectedStatus });
+  return withTenant(tenantId, (tx) => record(tx, tenantId, m.id, r));
+}
+
+export function listChecks(
+  tenantId: string, monitorId: string, opts: { limit?: number; cursor?: string | null } = {},
+) {
+  const size = pageSize(opts.limit);
+  const before = decodeCursor(opts.cursor);
+  return withTenant(tenantId, async (tx) => {
+    await one(tx, id(monitorId, "monitor_id"));
+    const rows = await tx<
+      { id: string; monitor_id: string; started_at: Date; method: string; up: boolean; skipped: boolean;
+        status_code: number; error: string; remote_address: string; dns_us: number; connect_us: number;
+        tls_us: number; first_byte_us: number; total_us: number }[]
+    >`SELECT * FROM check_results WHERE monitor_id = ${monitorId}
+      ${before ? tx`AND id < ${before}` : tx``}
+      ORDER BY id DESC LIMIT ${size + 1}`;
+    const ms = (us: number) => us / 1000;
+    const checks: Check[] = rows.slice(0, size).map((c) => ({
+      id: c.id, monitorId: c.monitor_id, startedAt: c.started_at, method: c.method, up: c.up,
+      skipped: c.skipped, statusCode: c.status_code, error: c.error, remoteAddress: c.remote_address,
+      timings: { dns: ms(c.dns_us), connect: ms(c.connect_us), tls: ms(c.tls_us),
+        firstByte: ms(c.first_byte_us), total: ms(c.total_us) },
+    }));
+    const more = rows.length > size;
+    return { checks, nextCursor: more ? encodeCursor(checks[checks.length - 1].id) : undefined };
+  });
+}
+
+/** Les chiffres d'un tableau de bord : combien de moniteurs dans chaque état. */
+export function summary(tenantId: string) {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx<{ status: string; paused: boolean; n: number }[]>`
+      SELECT status, paused, count(*)::int AS n FROM monitors GROUP BY status, paused`;
+    const out = { total: 0, up: 0, down: 0, unknown: 0, paused: 0 };
+    for (const r of rows) {
+      out.total += r.n;
+      if (r.paused) out.paused += r.n;
+      else out[r.status as "up" | "down" | "unknown"] += r.n;
+    }
+    return out;
+  });
+}

@@ -1,0 +1,30 @@
+"use client";
+
+import { useActionState } from "react";
+import { Field, Message, Submit } from "@/components/form";
+import type { FormState } from "@/app/actions/state";
+
+type Values = { name: string; url: string; intervalSeconds: number; timeoutSeconds: number; expectedStatus: number };
+
+export function MonitorForm({
+  action, values, submit,
+}: { action: (s: FormState, f: FormData) => Promise<FormState>; values?: Values; submit: string }) {
+  const [state, formAction] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-4">
+      <Message state={state} />
+      <Field label="Nom" name="name" required maxLength={100} defaultValue={values?.name} state={state} />
+      <Field label="Adresse" name="url" type="url" required placeholder="https://example.com/health"
+        defaultValue={values?.url} state={state} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Intervalle (s)" name="interval_seconds" type="number" min={30} max={86400}
+          defaultValue={values?.intervalSeconds ?? 60} state={state} />
+        <Field label="Délai max (s)" name="timeout_seconds" type="number" min={1} max={20}
+          defaultValue={values?.timeoutSeconds ?? 10} state={state} />
+        <Field label="Code attendu" name="expected_status" type="number" min={0} max={599}
+          defaultValue={values?.expectedStatus ?? 0} hint="0 = n'importe quel 2xx" state={state} />
+      </div>
+      <Submit>{submit}</Submit>
+    </form>
+  );
+}
