@@ -16,6 +16,7 @@ Ce sont des ordres de grandeur, établis à partir de la taille du code Go corre
 | 2. Double authentification : TOTP, QR code, codes de secours, connexion en deux temps, secret chiffré | ✅ fait |
 | 3. SSO par organisation : OIDC + PKCE, première connexion, domaines, SSO obligatoire, garde anti-SSRF | ✅ fait |
 | 4. Journal d'audit : même transaction, chaîne de hash, points de contrôle signés, API, export vérifiable | ✅ fait |
+| 5. Facturation : Stripe Billing (Checkout, portail, webhooks, suspension) + Mobile Money par Tara | ✅ fait (code) · comptes Stripe et Tara à brancher |
 
 ## L'ordre proposé
 
@@ -89,7 +90,7 @@ Total : **environ 45 à 60 jours**, soit 9 à 12 semaines pour une personne seul
 - API `/v1/audit/entries` (pagination par curseur) et export JSON vérifiable hors ligne.
 - Page « Journal » dans le tableau de bord, réservée à `audit:read`.
 
-## 5. Facturation · 10 à 12 jours
+## 5. Facturation · 10 à 12 jours · ✅ fait
 
 **Dépend de :** 1, et 4 pour tracer les changements de plan.
 
@@ -106,11 +107,10 @@ prorata, les factures, les relances et le portail client. C'est 2 à 3 fois moin
 - Impayé : emails de relance (étape 7), puis suspension. Une organisation suspendue a
   ses moniteurs retirés du planning, et les retrouve au paiement (`standings` en Go).
 - Page « Facturation » : plan, prochaine facture, historique.
-- **Mobile Money** : Stripe ne prélève pas le Mobile Money en abonnement. Pour ces
-  clients, Pulse émet lui-même la facture du mois (dans Stripe, en « envoi de facture »)
-  et la fait payer par un lien de paiement Mobile Money (Orange Money, MTN MoMo) chez un
-  agrégateur ; son webhook marque la facture payée dans Stripe. Rappel avant l'échéance,
-  mêmes relances et même suspension qu'un impayé carte.
+- **Mobile Money** (fait avec Tara) : Stripe ne prélève pas le Mobile Money en abonnement.
+  Pulse émet donc lui-même une facture de 1 à 12 mois en FCFA, payée par un lien Tara ;
+  le paiement, reconfirmé auprès de Tara, prolonge le plan. Les rappels avant échéance
+  viennent avec l'étape 7.
 
 **Si tu préfères garder la logique maison du projet Go**, compter plutôt 20 à 25 jours,
 avec un équivalent de Temporal (Inngest, Trigger.dev ou des tâches Postgres).

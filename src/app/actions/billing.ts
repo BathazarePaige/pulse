@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { startCheckout, openPortal, auditCheckoutStarted } from "@/lib/billing/stripe";
+import * as mm from "@/lib/billing/mobile-money";
+import { ofSession } from "@/lib/audit/actor";
+import { revalidatePath } from "next/cache";
 import { act, str, type FormState } from "./state";
 
 export async function subscribeAction(_: FormState, f: FormData): Promise<FormState> {
@@ -24,4 +27,23 @@ export async function portalAction(): Promise<FormState> {
   });
   if (url) redirect(url);
   return state;
+}
+
+export async function mobileMoneyAction(_: FormState, f: FormData): Promise<FormState> {
+  let url = "";
+  const state = await act(async () => {
+    const s = await requireSession();
+    url = (await mm.createInvoice(s, str(f, "plan"), Number(str(f, "months")))).url;
+  });
+  if (url) redirect(url);
+  return state;
+}
+
+export async function checkMobileMoneyAction(invoiceId: string): Promise<FormState> {
+  return act(async () => {
+    const s = await requireSession();
+    const status = await mm.confirmPayment(s.organizationId, invoiceId, undefined, ofSession(s));
+    revalidatePath("/billing");
+    return status === "paid" ? { ok: "Paiement reçu : merci !" } : { error: "Pas encore de paiement confirmé pour cette facture." };
+  });
 }

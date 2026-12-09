@@ -126,6 +126,7 @@ aussi l'espace disque (les vérifications en prennent le plus, voir
 | `AUDIT_SIGNING_KEY` | ✓ | ✓ | `openssl rand -base64 32`. Signe chaque jour le journal d'audit. Gardez-la hors de la base, et ne la changez pas sans garder l'ancienne clé publique pour vérifier les vieux exports |
 | `STRIPE_SECRET_KEY` | ✓ | | clé **restreinte** (`rk_…`) de Stripe, voir section 6 |
 | `STRIPE_WEBHOOK_SECRET` | ✓ | | secret de l'endpoint de webhook (`whsec_…`) |
+| `TARA_API_KEY`, `TARA_BUSINESS_ID` | ✓ | ✓ | Mobile Money par Tara, voir section 7 |
 | `APP_URL` | ✓ | ✓ | l'adresse publique, pour les liens des emails et le retour du SSO (`APP_URL/sso/callback`) |
 | `SMTP_URL`, `MAIL_FROM` | ✓ | ✓ | l'envoi des emails |
 | `CHECK_RETENTION_DAYS` | | ✓ | jours de vérifications brutes gardés, 7 par défaut |
@@ -209,3 +210,19 @@ lance à chaque push.
    Stripe Tax et ajoutez vos enregistrements (pays où vous êtes immatriculé) avant de
    mettre `automatic_tax` dans `startCheckout` : sans enregistrement actif, Stripe ne
    collecte rien, sans erreur.
+
+## 7. Mobile Money (Tara)
+
+1. Dans le dashboard Tara, générez la clé de **sandbox** d'abord (même adresse d'API : le
+   mode sandbox se règle côté Tara, par business), puis celle de production.
+2. `TARA_API_KEY` et `TARA_BUSINESS_ID` sur l'application et le worker. La clé reste côté
+   serveur : avec le businessId, elle permet des virements sortants.
+3. `APP_URL` en **https** : chaque facture donne à Tara l'adresse
+   `APP_URL/api/tara/webhook?invoice=…&token=…`, et Tara n'appelle que du https.
+4. Tara ne signe pas ses webhooks de façon documentée, et ne les renvoie pas tout seul.
+   Pulse ne croit donc pas un webhook : il redemande le statut à Tara
+   (`/transactions/status`) avant de compter un paiement, et le jeton de l'adresse retrouve
+   la facture. Si un webhook se perd, le bouton « Vérifier le paiement » de la page
+   Facturation fait la même chose, ou « renvoyer le webhook » dans le dashboard Tara.
+5. Demandez à Tara la spécification de leur signature HMAC : quand elle existe, on
+   l'ajoutera à `src/app/api/tara/webhook/route.ts` en plus de la reconfirmation.

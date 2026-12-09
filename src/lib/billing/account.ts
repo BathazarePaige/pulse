@@ -85,8 +85,13 @@ export interface Snapshot {
  * Un impayé au bout des relances (unpaid) suspend : plus de vérifications jusqu'au
  * paiement. Tout changement visible est noté dans le journal d'audit.
  */
-export async function applySnapshot(tenantId: string, snap: Snapshot, actor: Actor = pulse("billing")): Promise<Account> {
-  return withTenant(tenantId, async (tx) => {
+export function applySnapshot(tenantId: string, snap: Snapshot, actor: Actor = pulse("billing")): Promise<Account> {
+  return withTenant(tenantId, (tx) => applySnapshotIn(tx, tenantId, snap, actor));
+}
+
+/** Comme applySnapshot, dans une transaction déjà dans l'organisation. */
+export async function applySnapshotIn(tx: Tx, tenantId: string, snap: Snapshot, actor: Actor): Promise<Account> {
+  {
     const before = await accountIn(tx, tenantId, true);
     const suspend = snap.status === "unpaid";
     const reactivate = LIVE.includes(snap.status) && before.suspendedAt !== null;
@@ -115,5 +120,5 @@ export async function applySnapshot(tenantId: string, snap: Snapshot, actor: Act
       await audit.record(tx, tenantId, actor, "organization.reactivated", { kind: "organization", id: tenantId });
     }
     return after;
-  });
+  }
 }

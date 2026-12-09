@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { subscribeAction, portalAction } from "@/app/actions/billing";
+import { subscribeAction, portalAction, mobileMoneyAction, checkMobileMoneyAction } from "@/app/actions/billing";
 import { Message, Submit } from "@/components/form";
 import type { FormState } from "@/app/actions/state";
 
@@ -30,6 +30,38 @@ export function PortalButton() {
     <form action={action} className="space-y-2">
       <Message state={state} />
       <Submit className="btn-ghost">Gérer l&apos;abonnement</Submit>
+    </form>
+  );
+}
+
+export function MobileMoneyForm({ plans, months }: { plans: { id: string; label: string }[]; months: readonly number[] }) {
+  const [state, action] = useActionState(mobileMoneyAction, {} as FormState);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3">
+      <div className="w-full"><Message state={state} /></div>
+      <div>
+        <label htmlFor="mm-plan" className="label">Plan</label>
+        <select id="mm-plan" name="plan" className="input">
+          {plans.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="mm-months" className="label">Durée</label>
+        <select id="mm-months" name="months" className="input" defaultValue="1">
+          {months.map((m) => <option key={m} value={m}>{m} mois</option>)}
+        </select>
+      </div>
+      <Submit>Payer en Mobile Money</Submit>
+    </form>
+  );
+}
+
+export function CheckPaymentButton({ invoiceId }: { invoiceId: string }) {
+  const [state, action] = useActionState(checkMobileMoneyAction.bind(null, invoiceId), {} as FormState);
+  return (
+    <form action={action} className="inline-flex items-center gap-2">
+      <Submit className="text-sm text-accent hover:underline">Vérifier le paiement</Submit>
+      {(state.ok || state.error) && <span className={`text-xs ${state.ok ? "text-up" : "text-muted"}`}>{state.ok ?? state.error}</span>}
     </form>
   );
 }

@@ -4,7 +4,9 @@ import { OrganizationManage } from "@/lib/authz";
 import { getAccount, effectivePlan } from "@/lib/billing/account";
 import { recentInvoices, stripeConfigured } from "@/lib/billing/stripe";
 import { PLANS, PAID, TRIAL_DAYS, eur, xaf } from "@/lib/billing/plans";
-import { PlanButton, PortalButton } from "./forms";
+import { PlanButton, PortalButton, MobileMoneyForm, CheckPaymentButton } from "./forms";
+import { listInvoices, MONTHS } from "@/lib/billing/mobile-money";
+import { taraConfigured } from "@/lib/billing/tara";
 
 const STATUS: Record<string, string> = {
   none: "Pas d'abonnement", trialing: "Essai gratuit", active: "Actif", past_due: "Paiement en retard",
@@ -15,10 +17,13 @@ const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: 
 export default async function BillingPage({ searchParams }: PageProps<"/billing">) {
   const s = await requireSession();
   if (!s.permissions.includes(OrganizationManage)) redirect("/monitors");
-  const { checkout } = await searchParams;
-  const [a, invoices] = await Promise.all([getAccount(s.organizationId), recentInvoices(s.organizationId).catch(() => [])]);
+  const { checkout, mm } = await searchParams;
+  const [a, invoices, mmInvoices] = await Promise.all([
+    getAccount(s.organizationId), recentInvoices(s.organizationId).catch(() => []), listInvoices(s.organizationId),
+  ]);
+  const mmOn = taraConfigured();
   const plan = effectivePlan(a);
-  const live = ["trialing", "active", "past_due"].includes(a.status);
+  const live = a.provider === "stripe" && ["trialing", "active", "past_due"].includes(a.status);
   const configured = stripeConfigured();
 
   return (
@@ -41,6 +46,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
           <p className="text-xl font-semibold">{plan.name}</p>
           <p className="text-sm text-muted">
             {STATUS[a.status] ?? a.status}
+            {a.provider === "mobile_money" && a.currentPeriodEnd && ` · payé en Mobile Money jusqu'au ${day(a.currentPeriodEnd)}`}
             {a.currentPeriodEnd && live && (a.cancelAtPeriodEnd
               ? ` · se termine le ${day(a.currentPeriodEnd)}`
               : a.status === "trialing" ? ` · essai jusqu'au ${day(a.currentPeriodEnd)}` : ` · renouvellement le ${day(a.currentPeriodEnd)}`)}
@@ -81,8 +87,54 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
         </section>
       )}
 
+      {mm && (
+        <p role="status" className="rounded-md bg-background px-3 py-2 text-sm">
+          De retour du paiement Mobile Money : la confirmation arrive en général en moins d&apos;une minute.
+          Sinon, utilisez « Vérifier le paiement » ci-dessous.
+        </p>
+      )}
+      {!live && (
+        <section className="card space-y-3">
+          <div>
+            <h2 className="font-semibold">Payer en Mobile Money</h2>
+            <p className="text-sm text-muted">
+              Orange Money, MTN MoMo, Wave ou carte, par Tara. Pas de prélèvement : vous payez 1 à 12 mois
+              d&apos;avance, et vous recevez un rappel avant la fin.
+            </p>
+          </div>
+          {mmOn ? (
+            <MobileMoneyForm months={MONTHS}
+              plans={PAID.map((id) => ({ id, label: `${PLANS[id].name} · ${xaf(PLANS[id].xaf)} / mois` }))} />
+          ) : (
+            <p className="text-sm text-muted">Pas encore configuré sur ce serveur (TARA_API_KEY, TARA_BUSINESS_ID).</p>
+          )}
+        </section>
+      )}
+
+      {mmInvoices.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="mb-3 font-semibold">Factures Mobile Money</h2>
+          <table className="table">
+            <thead><tr><th>Numéro</th><th>Date</th><th>Plan</th><th>Montant</th><th>Statut</th><th /></tr></thead>
+            <tbody>
+              {mmInvoices.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.number}</td><td>{day(i.createdAt)}</td>
+                  <td>{PLANS[i.plan]?.name} · {i.months} mois</td><td>{xaf(i.amountXaf)}</td>
+                  <td>{i.status === "paid" ? `Payée${i.paidUntil ? `, jusqu'au ${day(i.paidUntil)}` : ""}` : i.status === "open" ? "À payer" : "Expirée"}</td>
+                  <td className="space-x-3">
+                    {i.status === "open" && i.paymentUrl && <a href={i.paymentUrl} className="text-accent hover:underline">Payer</a>}
+                    {i.status !== "paid" && <CheckPaymentButton invoiceId={i.id} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <section className="card overflow-x-auto">
-        <h2 className="mb-3 font-semibold">Factures</h2>
+        <h2 className="mb-3 font-semibold">Factures par carte</h2>
         {invoices.length === 0 ? <p className="text-sm text-muted">Aucune facture pour l&apos;instant.</p> : (
           <table className="table">
             <thead><tr><th>Date</th><th>Numéro</th><th>Montant</th><th>Statut</th><th /></tr></thead>

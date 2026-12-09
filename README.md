@@ -25,7 +25,7 @@ Les emails (alertes, vérification, mot de passe oublié, invitation) partent pa
 `SMTP_URL` est renseigné (Resend, Postmark, SES, Brevo… donnent tous une URL SMTP). Sinon
 ils sont écrits dans le journal du worker ou du serveur, ligne `[mail]`.
 
-Tests : `npm test` (65 tests ; ceux d'intégration ont besoin de la base migrée).
+Tests : `npm test` (67 tests ; ceux d'intégration ont besoin de la base migrée).
 
 ## Alertes
 
@@ -103,7 +103,11 @@ sont dans `src/lib/billing/plans.ts`.
 - **Impayé** : pendant les relances de Stripe, le plan reste. Au bout (`unpaid`),
   l'organisation est **suspendue** : plus de vérifications jusqu'au paiement, puis tout repart.
 - Changements de plan, de statut, suspensions, factures payées ou ratées, litiges : dans le journal d'audit.
-- Configuration : DEPLOY.md, section 6.
+- **Mobile Money** (Tara : Orange Money, MTN MoMo, Wave, carte) : pas de prélèvement.
+  L'owner paie 1, 3, 6 ou 12 mois d'avance par un lien Tara, en FCFA (5 900, 19 000 ou
+  65 000 FCFA par mois). Le paiement est reconfirmé auprès de Tara avant de compter, et
+  prolonge le plan ; à l'échéance (plus 3 jours de grâce), l'organisation repasse au plan gratuit.
+- Configuration : DEPLOY.md, sections 6 et 7.
 
 ## Ce qui a été porté, et où
 
@@ -133,7 +137,7 @@ Ces parties du projet Go restent à faire, par ordre d'intérêt probable :
 
 - rôles personnalisés (seuls owner, admin et member existent) ;
 - webhooks sortants ;
-- paiement par Mobile Money ; droits par plan et quotas (étape 6) ;
+- droits par plan et quotas (étape 6) ;
 - mesure d'usage et rapports (ClickHouse), export et effacement des données (RGPD) ;
 - administration interne, flags, observabilité OpenTelemetry, rate limiting de l'API.
 
